@@ -522,6 +522,9 @@ const EXTRAS = [
   `${SCOPE} .tape-label-axes{color:#006f8a}`,
   `${SCOPE} .open-lyl-project-icon{color:#006f8a}`,
   `${SCOPE} .command-palette-group{color:#9090a8}`,
+  // "Delete history" stays a white tile in upstream's dark theme too; on the navy panel it is a dark red one.
+  `${SCOPE} .history-view-actions .delete-history{color:#ff8a7a;background:#2a1a22;border-color:#6b3540}`,
+  `${SCOPE} .history-view-actions .delete-history:hover:not(:disabled){background:#3a2029}`,
   // A dimmed cyan button under dark ink reads 1.9:1: a waiting primary button gets a look of its own, not opacity.
   `${STRONG} .edge-modifier-footer .primary:disabled{opacity:1;color:#8fc3d2;background:#16394a;border-color:#24566a}`,
   `${STRONG} .export-dialog-footer .export-primary-button:disabled{opacity:1;color:#8fc3d2;background:#16394a;border-color:#24566a;box-shadow:none}`,
