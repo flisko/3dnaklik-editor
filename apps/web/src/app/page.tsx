@@ -43,7 +43,7 @@ import { loadTextFonts } from "@/lib/textFonts";
 import { loadStoredCustomFonts } from "@/lib/customFontStore";
 import { fetchServerDefaults, type NewDesignsOnServerSetting } from "@/lib/serverDefaults";
 import { setServerSimpleMode } from "@/lib/simpleMode";
-import { resumeProjectId } from "@/lib/resumeParam";
+import { withResumedProject } from "@/lib/resumeParam";
 import { useSimpleMode } from "@/lib/useSimpleMode";
 import { applyAppTheme, getAppThemePreference, hasStoredAppTheme, readStoredAppTheme, resolveAppTheme, setAppTheme, storeAppTheme, subscribeToAppTheme, type AppThemePreference, type ResolvedAppTheme } from "@/lib/appTheme";
 import { hydrateEditorHistoryState, notesForHistoryIndex, projectSceneFingerprint, type EditorHistoryEntry } from "@/lib/editorHistory";
@@ -1539,9 +1539,9 @@ export default function Home() {
       });
     }
 
-    const params = new URLSearchParams(window.location.search);
     // 3DnaKlik: framed by the main site, resume=1 reopens the design worked on last (resumeParam.ts).
-    const requestedProjectId = params.get("project") ?? resumeProjectId(params, storedProjects);
+    const params = withResumedProject(new URLSearchParams(window.location.search), storedProjects, window.history);
+    const requestedProjectId = params.get("project");
     const requestedProject = requestedProjectId ? storedProjects.find((project) => project.id === requestedProjectId) : undefined;
     if (params.get("editor") === "1" && requestedProject && takeUnfinishedOpening(window.localStorage, requestedProject.id)) {
       // The last opening of this design never finished, most likely the browser ran out of memory:

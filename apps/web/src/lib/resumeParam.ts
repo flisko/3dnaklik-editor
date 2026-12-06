@@ -15,3 +15,21 @@ export function resumeProjectId(
   }
   return latest?.id ?? null;
 }
+
+/**
+ * For the page: when a design is resumed, the address names it from then on (project=, no resume=), exactly as if
+ * the visitor had opened that design, and the parameters to go on with are the rewritten ones.
+ */
+export function withResumedProject(
+  params: URLSearchParams,
+  projects: readonly { id: string; updatedAt: number }[],
+  history: Pick<History, "replaceState">,
+): URLSearchParams {
+  const id = resumeProjectId(params, projects);
+  if (!id) return params;
+  const next = new URLSearchParams(params);
+  next.delete("resume");
+  next.set("project", id);
+  history.replaceState(null, "", `/?${next.toString()}`);
+  return next;
+}
