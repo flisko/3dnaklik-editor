@@ -1,3 +1,62 @@
+# 3DnaKlik fork: 3DnaKlik 3D Editor
+
+**3DnaKlik 3D Editor** (Slovenian: *3DnaKlik 3D urejevalnik*) is the free browser CAD editor of the Slovenian
+3D printing service [3DnaKlik](https://3dnaklik.si). It is a **modified version of
+[layerling](https://github.com/henmedia/layerling)**, itself a modified version of
+[SketchForge-3D](https://github.com/Formsmith746/SketchForge-3D), and like them it is licensed under the
+**GNU Affero General Public License v3.0 only** (`AGPL-3.0-only`, see [LICENSE](LICENSE)). The copyright of
+layerling's and SketchForge's contributors stands as written in the upstream README below; the changes of this fork
+(since December 2026) are by 3DnaKlik and are under the same licence. The source of what runs is this repository:
+<https://github.com/flisko/3dnaklik-editor>, linked from the footer of every page.
+
+**Where it runs:** the static export, at the root of <https://tools.3dnaklik.si>, framed by a page on
+<https://3dnaklik.si> that receives the finished model and opens the instant quote. It is not meant to be indexed
+(`noindex`, `robots.txt` disallows all) and may only be framed by `3dnaklik.si` origins (`vercel.json`).
+
+**Build:** Node 22.18 or newer, then `npm ci && npm run export`; the site is in `apps/web/.next-export/`.
+`npm run ci` runs the type check and the unit tests. Importing the repository in Vercel needs no settings:
+`vercel.json` holds the install and build commands, the output directory and the headers.
+
+**Sync with upstream:**
+
+```sh
+git remote add upstream https://github.com/henmedia/layerling.git   # once
+git fetch upstream --tags
+git merge v1.195.0        # the upstream release tag to take
+npm ci && npm run ci && npm run export
+```
+
+On a conflict in a brand asset keep ours (`git checkout --ours <file>`). If `tests/unit/forkBrandName.test.ts`
+fails after a merge, upstream added or reworded a sentence that names the program: add or adjust its wording in
+`apps/web/src/lib/brandName.ts` (English and Slovenian; other languages are renamed by rule).
+
+**Fork-specific files** (everything else is upstream's):
+
+- New: `vercel.json`, `apps/web/.env.production` and `apps/web/.env.development` (identical; the installation's
+  settings), `apps/web/src/lib/brandName.ts` (the product name, put in by `translate()`),
+  `apps/web/src/lib/languageParam.ts` (`?lang=<code>` from the host page), `apps/web/src/lib/forkFooter.ts` (order
+  link, credit, source label), `tests/unit/forkBrandName.test.ts`, `tests/unit/forkLanguageParam.test.ts`,
+  `tests/unit/forkConfig.test.ts`.
+- Changed: `apps/web/src/app/layout.tsx` (name, metadata, origin, `noindex`, theme colour),
+  `apps/web/src/lib/i18n.ts` (the hooks for the two files above), `apps/web/src/components/AppFooter.tsx` (order link,
+  source and credit; no upstream community links; legal pages in a new tab), `apps/web/src/lib/useAppUpdate.ts` and
+  `apps/web/src/lib/appUpdate.ts` (two switches, below), the brand name in `apps/web/src/app/page.tsx` and
+  `apps/web/src/components/workplane/SecondaryToolbar.tsx`, the default plate in
+  `apps/web/src/lib/workplaneSettings.ts` (325 × 320 mm, the H2C as 3dnaklik.si states it), the brand assets in
+  `apps/web/public/assets/layerling/` and `apps/web/public/favicon.ico` (replaced in place under upstream's names),
+  `apps/web/public/manifest.webmanifest`, `robots.txt`, `view.html`, `scripts/social-card.html`, this section, and
+  two upstream tests that check sentences naming the program (`tests/unit/webglErrorScreen.test.ts`,
+  `tests/unit/lylNewerVersion.test.ts`).
+- The brand theme (colours, fonts) is a separate set of changes; see its own commits.
+
+**Settings** (`apps/web/.env.production`): `NEXT_PUBLIC_SOURCE_CODE_URL` (this fork), `NEXT_PUBLIC_IMPRINT_URL` and
+`NEXT_PUBLIC_PRIVACY_URL` (main-site pages), `NEXT_PUBLIC_SUPPORT_HINT=off` (no upstream donation link),
+`NEXT_PUBLIC_ANNOUNCEMENTS=off` and the fork's own `NEXT_PUBLIC_UPDATE_CHECK=off` (no requests to GitHub: a visitor's
+browser talks to this origin only), and the fork's `NEXT_PUBLIC_RELEASES_SOURCE_URL` (the version in the footer links
+to upstream's release notes, as this fork carries upstream's version numbers).
+
+---
+
 <div align="center">
   <table>
     <tr>
