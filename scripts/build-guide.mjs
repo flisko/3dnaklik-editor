@@ -2,6 +2,8 @@ import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promi
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+// 3DnaKlik fork: the guide's name, look, footer and wording on this installation (see the module).
+import { BRAND_STYLE, GUIDE_ORIGIN, brandGuideStrings, brandMessages, guideBrand, guideFooter } from "./guide-brand.mjs";
 
 // Builds the user guide: plain static pages from docs/guide/<language>/*.md,
 // written into apps/web/public so the export carries them next to the program.
@@ -15,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const guideSource = join(root, "docs", "guide");
 const publicDirectory = join(root, "apps", "web", "public");
-const SITE = "https://layerling.com";
+const SITE = GUIDE_ORIGIN;
 
 // The languages and what the guide needs to know about each one live in
 // apps/web/src/lib/languages.ts, which the interface reads too.
@@ -27,7 +29,7 @@ export const LANGUAGE_INFO = registry.LANGUAGE_INFO;
 export const GUIDE_LANGUAGES = Object.fromEntries(
   LANGUAGE_CODES.map((code) => {
     const info = LANGUAGE_INFO[code];
-    return [code, { dir: info.guideDir, htmlLang: info.htmlLang, quotes: info.quotes, forumUrl: info.communityUrl, ...LANGUAGE_INFO.en.guide, ...info.guide }];
+    return [code, brandGuideStrings(code, { dir: info.guideDir, htmlLang: info.htmlLang, quotes: info.quotes, forumUrl: info.communityUrl, ...LANGUAGE_INFO.en.guide, ...info.guide })];
   }),
 );
 
@@ -46,10 +48,13 @@ export function parseEnv(text) {
 
 async function readEnvironment() {
   let file = {};
-  try {
-    file = parseEnv(await readFile(join(root, "apps", "web", ".env.local"), "utf8"));
-  } catch {
-    // no local settings: the guide then shows only what every installation has
+  // 3DnaKlik fork: the installation's committed settings (.env.production) first, as `next build` reads them; .env.local wins.
+  for (const name of [".env.production", ".env.local"]) {
+    try {
+      file = { ...file, ...parseEnv(await readFile(join(root, "apps", "web", name), "utf8")) };
+    } catch {
+      // no local settings: the guide then shows only what every installation has
+    }
   }
   return { ...file, ...process.env };
 }
@@ -170,7 +175,8 @@ export function parseFrontMatter(source) {
  */
 export function renderInline(text, context) {
   const spans = [];
-  let work = text.replace(/`([^`]+)`/g, (_, code) => {
+  // 3DnaKlik fork: the program's name in a chapter's sentences (guideBrand in guide-brand.mjs).
+  let work = (context.brand ? context.brand(text) : text).replace(/`([^`]+)`/g, (_, code) => {
     spans.push(`<code>${escapeHtml(code)}</code>`);
     return `\u0000${spans.length - 1}\u0000`;
   });
@@ -420,6 +426,8 @@ export function renderBlocks(markdown, context) {
       const own = slugify(heading[2]);
       const id = own && !context.usedHeadingIds.has(own) ? own : fallbackHeadingId(context, position);
       context.usedHeadingIds.add(id);
+      // 3DnaKlik fork: which section the brand is in (guide-brand.mjs keeps the name in sections about upstream).
+      context.onHeading?.(level, [id, ...(context.englishHeadingIds?.[position] ?? [])]);
       const plain = () => renderInline(heading[2], { ...context, references: undefined }).replace(/<[^>]+>/g, "");
       if (level === 2) headings.push({ id, text: plain(), children: [] });
       // The sub-headings of a section, for a chapter whose contents list names them too (the FAQ: every question).
@@ -472,7 +480,7 @@ export function renderBlocks(markdown, context) {
       // A language that has no picture of its own uses the English one where it
       // lies, instead of a copy of it in its own folder (see the copy below).
       const source = context.imageSrc?.(name) ?? `/${GUIDE_LANGUAGES[context.language].dir}/img/${name}.webp`;
-      html.push(`<figure><img src="${source}" alt="${escapeHtml(alt)}"${dimensions} loading="lazy"><figcaption>${renderInline(alt, context)}</figcaption></figure>`);
+      html.push(`<figure><img src="${source}" alt="${escapeHtml(context.brand ? context.brand(alt) : alt)}"${dimensions} loading="lazy"><figcaption>${renderInline(alt, context)}</figcaption></figure>`);
       index += 1;
       continue;
     }
@@ -1045,6 +1053,8 @@ function pageShell({ language, title, description, path, alternates, chapters, c
   const alternateLinks = englishPath || noindex ? "" : Object.entries(withDefaultLanguage(alternates))
     .map(([code, href]) => `<link rel="alternate" hreflang="${code}" href="${SITE}${href}">`)
     .join("\n    ");
+  // 3DnaKlik fork: every page noindex, our theme colour, the brand's sheet after upstream's (no theme switch, so no
+  // THEME_SCRIPT), the product's name in the header, and no "tell us in the forum" line (guide-brand.mjs).
   return `<!doctype html>
 <html lang="${strings.htmlLang}"${RTL_LANGUAGES.has(strings.htmlLang.split("-")[0]) ? ' dir="rtl"' : ""}>
   <head>
@@ -1053,17 +1063,18 @@ function pageShell({ language, title, description, path, alternates, chapters, c
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(description)}">
     <link rel="canonical" href="${SITE}${englishPath ?? path}">
-    ${englishPath || noindex ? '<meta name="robots" content="noindex">\n    ' : ""}${alternateLinks}
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#0a0a14">
+    ${alternateLinks}
     <meta property="og:title" content="${escapeHtml(title)}">
     <meta property="og:description" content="${escapeHtml(description)}">
     <meta property="og:image" content="${SITE}/assets/layerling/layerling-social.png">
     <link rel="icon" href="/assets/layerling/layerling-logo.svg">
-    <script>${THEME_SCRIPT}</script>
-    <style>${STYLE}</style>
+    <style>${STYLE}${BRAND_STYLE}</style>
   </head>
   <body${bodyClass ? ` class="${bodyClass}"` : ""}>
     <header class="bar"><div class="bar-inner">
-      <a class="brand" href="/${strings.dir}/index.html"><img src="/assets/layerling/layerling-logo.svg" alt=""><span class="brand-text"><b>layerling</b><span class="brand-note">${escapeHtml(strings.home)}</span></span></a>
+      <a class="brand" href="/${strings.dir}/index.html"><img src="/assets/layerling/layerling-logo.svg" alt=""><span class="brand-text"><b>${escapeHtml(strings.brand)}</b><span class="brand-note">${escapeHtml(strings.home)}</span></span></a>
       ${searchForm(strings, language)}
       ${languageMenu(languageLinks, language, strings)}
       <a class="button" id="open-editor" href="/">${escapeHtml(strings.openEditor)}</a>
@@ -1074,7 +1085,6 @@ function pageShell({ language, title, description, path, alternates, chapters, c
 ${body}
       </main>
     </div>
-    <footer class="note">${escapeHtml(strings.sourceNote)} <a href="${strings.forumUrl}" rel="noopener">${escapeHtml(strings.forum)}</a>.</footer>
     ${footer}
     <script>${editorButtonScript(strings)}</script>
     <script>${guideSearchScript()}</script>
@@ -1201,11 +1211,12 @@ export async function buildGuide({ log = console.log } = {}) {
   const guideIcons = await readGuideIcons(Object.values(chaptersByLanguage).flat().map((chapter) => chapter.body));
 
   for (const [language, strings] of Object.entries(GUIDE_LANGUAGES)) {
-    const chapters = effective[language];
-    const messages = await loadMessages(language);
+    // 3DnaKlik fork: titles, interface words and footer under this installation's name (guide-brand.mjs).
+    const chapters = effective[language].map((chapter) => guideBrand(language, chapter).chapter);
+    const messages = brandMessages(language, await loadMessages(language));
     const values = await loadValues();
     const shortcutsHtml = renderShortcuts(shortcutGroups, messages, language);
-    const footer = renderFooter({ language, messages, environment, version });
+    const footer = guideFooter({ language, messages, environment, version });
     const outputRoot = join(publicDirectory, strings.dir);
     await rm(outputRoot, { recursive: true, force: true });
     await mkdir(join(outputRoot, "img"), { recursive: true });
@@ -1251,7 +1262,9 @@ export async function buildGuide({ log = console.log } = {}) {
     // Each page's rendered text by its slug, for checking the links into sections once all pages of the language are there.
     const renderedPages = new Map();
     for (const [position, chapter] of chapters.entries()) {
+      const brand = guideBrand(language, chapter);
       const context = {
+        ...brand.context,
         language,
         environment,
         messages,
@@ -1274,6 +1287,7 @@ export async function buildGuide({ log = console.log } = {}) {
       let rendered;
       try {
         rendered = renderBlocks(chapter.body, context);
+        rendered.html = brand.notes(rendered.html);
       } catch (error) {
         throw new Error(`${language}/${chapter.file}: ${error.message}`);
       }

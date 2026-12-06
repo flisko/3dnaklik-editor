@@ -1,4 +1,4 @@
 # 3DnaKlik fork: the editor's origin (tools.3dnaklik.si) stays out of search.
-# SEO lives on https://3dnaklik.si; the user guide is upstream's (layerling.com).
+# SEO lives on https://3dnaklik.si; the user guide here (/guide/, /navodila/, ...) is noindex too.
 User-agent: *
 Disallow: /
