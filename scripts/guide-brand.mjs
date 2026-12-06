@@ -185,7 +185,7 @@ export const GUIDE_REWRITES = {
     ["layerling is a design program for 3D printing", "The 3DnaKlik 3D Editor is a design program for 3D printing"],
     ["What you build stays on your computer.", "What you build stays on your computer until you send it to 3DnaKlik for printing."],
     ["Open [layerling.com](https://layerling.com/).", "Open the [3DnaKlik 3D Editor](/)."],
-    ["**layerling takes no responsibility for designs kept in the browser.**", "**3DnaKlik takes no responsibility for designs kept in the browser.**"],
+    ["**layerling takes no responsibility for designs kept in the browser.**", "**They exist only in this browser: nobody else, 3DnaKlik included, has a copy.**"],
     ["{{ui:common.theme}} at the very top chooses how layerling looks: as your system, light, dark or graphite.", "The 3DnaKlik 3D Editor has one look, dark in the colours of 3DnaKlik, so it has no theme button."],
     [
       "At the foot of the window: {{ui:dashboard.sponsor}} leads to the page where you can support the project; {{ui:dashboard.userGuide}} opens this guide; {{ui:dashboard.forum}} leads to the place for questions, ideas and bug reports (the discussions on GitHub, in German the forum of drucktipps3d); {{ui:editor.bugReport}} makes a ZIP for a bug report; {{ui:dashboard.projectOnGitHub}} leads to the project on GitHub, and the version number opens the release notes. The links to the imprint and the privacy policy belong to whoever runs the copy of layerling you use.",
@@ -232,7 +232,7 @@ export const GUIDE_REWRITES = {
     ["layerling je program za konstruiranje za 3D-tisk", "3DnaKlik 3D urejevalnik je program za konstruiranje za 3D-tisk"],
     ["Kar zgradiš, ostane na tvojem računalniku.", "Kar zgradiš, ostane na tvojem računalniku, dokler modela ne pošlješ v tisk pri 3DnaKlik."],
     ["Odpri [layerling.com](https://layerling.com/).", "Odpri [3DnaKlik 3D urejevalnik](/)."],
-    ["**layerling ne prevzema odgovornosti za načrte, shranjene v brskalniku.**", "**3DnaKlik ne prevzema odgovornosti za načrte, shranjene v brskalniku.**"],
+    ["**layerling ne prevzema odgovornosti za načrte, shranjene v brskalniku.**", "**Obstajajo samo v tem brskalniku: nihče drug, niti 3DnaKlik, nima kopije.**"],
     ["{{ui:common.theme}} čisto na vrhu določa videz layerlinga: kot sistem, svetel, temen ali grafiten.", "3DnaKlik 3D urejevalnik ima en sam videz, temen v barvah 3DnaKlik, zato gumba za temo nima."],
     [
       "Na dnu okna: {{ui:dashboard.sponsor}} vodi na stran, kjer lahko podprete projekt; {{ui:dashboard.userGuide}} odpre ta priročnik; {{ui:dashboard.forum}} vodi na mesto za vprašanja, zamisli in poročila o napakah (razprave na GitHubu, v nemščini forum drucktipps3d); {{ui:editor.bugReport}} naredi ZIP za poročilo o napaki; {{ui:dashboard.projectOnGitHub}} vodi do projekta na GitHubu, številka različice pa odpre opombe ob izdaji. Povezavi na podatke o ponudniku in na varstvo zasebnosti pripadata tistemu, ki upravlja kopijo layerlinga, ki jo uporabljate.",
