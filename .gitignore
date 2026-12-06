@@ -31,6 +31,8 @@ apps/web/public/guide-ja/
 apps/web/public/sitemap.xml
 # The Graphite theme is generated from globals.css by the same runs (scripts/generate-graphite-theme.mjs, #2470).
 apps/web/public/assets/theme/graphite-theme.css
+# 3DnaKlik fork: the brand theme, generated the same way (scripts/generate-3dnaklik-theme.mjs).
+apps/web/public/assets/theme/3dnaklik-theme.css
 
 # Environment files
 .env
