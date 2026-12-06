@@ -5,6 +5,7 @@ import { SafeModeScreen } from "@/components/SafeModeErrorBoundary";
 import { MESSAGES_DE } from "@/lib/messages.de";
 import { MESSAGES_EN } from "@/lib/messages.en";
 import { isWebGLContextError } from "@/lib/webglError";
+import { translate } from "@/lib/i18n"; // 3DnaKlik fork: texts naming the program are shown with the product name
 
 const STEPS = ["crash.webgl.stepRestart", "crash.webgl.stepAcceleration", "crash.webgl.stepPrivacy", "crash.webgl.stepUpdate", "crash.webgl.stepOtherBrowser"] as const;
 
@@ -37,10 +38,10 @@ describe("the error screen when the 3D view gets no WebGL context (Issue #1863)"
   it("says what happened and what to try, instead of the general error", () => {
     const markup = screen(new Error("Error creating WebGL context."));
     expect(markup).toContain(MESSAGES_EN["crash.webgl.title"]);
-    expect(markup).toContain(MESSAGES_EN["crash.webgl.description"]);
+    expect(markup).toContain(translate("en", "crash.webgl.description"));
     expect(markup).toContain(MESSAGES_EN["crash.webgl.stepsTitle"]);
     for (const step of STEPS) expect(markup).toContain(`<li>${MESSAGES_EN[step]}</li>`);
-    expect(markup).not.toContain(MESSAGES_EN["crash.title"]);
+    expect(markup).not.toContain(translate("en", "crash.title"));
     expect(markup).not.toContain(MESSAGES_EN["crash.description"]);
   });
 
@@ -55,7 +56,7 @@ describe("the error screen when the 3D view gets no WebGL context (Issue #1863)"
 
   it("shows any other error as before", () => {
     const markup = screen(new Error("Something else broke"));
-    expect(markup).toContain(MESSAGES_EN["crash.title"]);
+    expect(markup).toContain(translate("en", "crash.title"));
     expect(markup).toContain(MESSAGES_EN["crash.description"]);
     expect(markup).toContain(MESSAGES_EN["crash.newEmptyProject"]);
     expect(markup).not.toContain(MESSAGES_EN["crash.webgl.title"]);
