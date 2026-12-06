@@ -167,9 +167,13 @@ export function workplaneThemePalette(
   // The background and the surface colour belong to the light theme; the dark
   // themes keep their own, so a light choice cannot spoil them.
   if (theme === "dark" && palette === "3dnaklik") {
+    // 3DnaKlik has this one theme, so a colour picked in the settings (or by "Classic look") applies here as it
+    // does in upstream's light theme; the untouched defaults give the brand's navy view.
+    const ownBackground = configuredBackground.toLowerCase() !== DEFAULT_WORKPLANE_BACKGROUND;
+    const ownSurface = configuredSurface.toLowerCase() !== DEFAULT_WORKPLANE_SURFACE_COLOR;
     return {
-      sceneBackground: "#07070f",
-      surface: { color: "#181830", opacity: 0.92 },
+      sceneBackground: ownBackground ? configuredBackground : "#07070f",
+      surface: ownSurface ? { color: configuredSurface, opacity: 0.68 } : { color: "#181830", opacity: 0.92 },
       grid: workplaneGridPalette("dark", configuredGridColor, "3dnaklik", configuredMajorColor),
     };
   }

@@ -296,7 +296,22 @@ function rewritten(text: string, rewrite: Rewrite): string {
 }
 
 /** A catalogue sentence as this installation shows it. `text` is what the catalogue gave for `language` and `key`. */
+/**
+ * Colours upstream applies only in its light theme and says so in the label, in every language as a bracket at the
+ * end. Here there is one theme and they apply in it (workplaneGrid.ts, the theme generator), so the bracket goes.
+ */
+const LIGHT_THEME_ONLY: ReadonlySet<string> = new Set<string>([
+  "workspace.backgroundColor",
+  "workspace.surfaceColor",
+  "workspace.sketchBackground",
+  "workspace.sketchPlateColor",
+  "workspace.sketchGridColor",
+  "workspace.sketchGridMajorColor",
+]);
+const TRAILING_BRACKET = /\s*[(\uFF08][^()\uFF08\uFF09]*[)\uFF09]\s*$/;
+
 export function brandText(language: Language, key: MessageKey, text: string): string {
+  if (LIGHT_THEME_ONLY.has(key)) return text.replace(TRAILING_BRACKET, "");
   // A language without its own sentence shows the English one, and with it our English wording.
   const wording = language === "en" || language === "sl" ? language : text === MESSAGES_EN[key] ? "en" : null;
   const rewrite = wording ? BRAND_REWRITES[wording][key] : undefined;

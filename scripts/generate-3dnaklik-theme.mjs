@@ -525,6 +525,16 @@ const EXTRAS = [
   // "Delete history" stays a white tile in upstream's dark theme too; on the navy panel it is a dark red one.
   `${SCOPE} .history-view-actions .delete-history{color:#ff8a7a;background:#2a1a22;border-color:#6b3540}`,
   `${SCOPE} .history-view-actions .delete-history:hover:not(:disabled){background:#3a2029}`,
+  // Sketch colours picked in the settings reach the page as variables that upstream reads in its light theme only.
+  // This is the one theme, so they apply here; without a choice the navy sketch plate of the repeated rules stays.
+  `${STRONG} .sketch-workspace-stage{background:var(--sketch-bg, ${BRAND_COLORS.background})}`,
+  `${STRONG} .sketch-plate-background{fill:var(--sketch-plate, #1c1c33)}`,
+  `${STRONG} .sketch-grid .minor{stroke:var(--sketch-grid-minor, rgba(77, 164, 189, 0.34))}`,
+  `${STRONG} .sketch-grid .major{stroke:var(--sketch-grid-major, rgba(40, 194, 232, 0.58))}`,
+  `${STRONG} .sketch-grid .axis{stroke:var(--sketch-grid-axis, #39d7ff)}`,
+  // Space Grotesk runs wider than upstream's font: in the Section view panel "Workplane here" and "Sketch from cut"
+  // no longer fitted one row, the panel grew by a row and its title slid under the status message.
+  `${SCOPE} .camera-controls .section-tool-popover .section-action-btn{padding:0 6px}`,
   // A dimmed cyan button under dark ink reads 1.9:1: a waiting primary button gets a look of its own, not opacity.
   `${STRONG} .edge-modifier-footer .primary:disabled{opacity:1;color:#8fc3d2;background:#16394a;border-color:#24566a}`,
   `${STRONG} .export-dialog-footer .export-primary-button:disabled{opacity:1;color:#8fc3d2;background:#16394a;border-color:#24566a;box-shadow:none}`,
