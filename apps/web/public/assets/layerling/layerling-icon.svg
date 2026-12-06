@@ -1,8 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Layerling">
-  <title>Layerling</title>
-  <rect width="64" height="64" rx="15" fill="#ffffff"/>
-  <rect x="18" y="10" width="28" height="13" rx="6.5" fill="#ffc93c"/>
-  <rect x="13" y="25.5" width="38" height="13" rx="6.5" fill="#ff9e2c"/>
-  <rect x="8" y="41" width="48" height="13" rx="6.5" fill="#ff5a47"/>
-  <rect x="6" y="56.5" width="52" height="5" rx="2.5" fill="#4a2c07"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64" role="img" aria-label="3DnaKlik">
+  <title>3DnaKlik</title>
+  <defs>
+    <linearGradient id="bg" x1="256" y1="512" x2="256" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06060f"/>
+      <stop offset="100%" stop-color="#0a0a1a"/>
+    </linearGradient>
+    <linearGradient id="bars" x1="256" y1="420" x2="256" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#00d4ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <rect x="72" y="380" width="368" height="40" rx="20" fill="url(#bars)"/>
+  <rect x="100" y="316" width="312" height="40" rx="20" fill="url(#bars)" opacity="0.88"/>
+  <rect x="124" y="252" width="264" height="40" rx="20" fill="url(#bars)" opacity="0.75"/>
+  <rect x="148" y="188" width="216" height="40" rx="20" fill="url(#bars)" opacity="0.62"/>
+  <rect x="172" y="124" width="168" height="40" rx="20" fill="url(#bars)" opacity="0.5"/>
+  <rect x="196" y="60" width="120" height="40" rx="20" fill="#f97316"/>
 </svg>

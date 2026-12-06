@@ -1,0 +1,55 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_WORKPLANE_WORKSPACE } from "@/lib/workplaneSettings";
+
+/* 3DnaKlik fork: the installation's settings, deploy configuration and default plate (README "3DnaKlik fork"). */
+
+const root = path.resolve(__dirname, "../..");
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
+
+function env(file: string): Record<string, string> {
+  return Object.fromEntries(
+    read(file)
+      .split(/\r?\n/)
+      .map((line) => /^([A-Z0-9_]+)=(.*)$/.exec(line.trim()))
+      .filter((match): match is RegExpExecArray => Boolean(match))
+      .map((match) => [match[1], match[2]]),
+  );
+}
+
+describe("the 3DnaKlik installation", () => {
+  it("builds and develops with the same settings", () => {
+    expect(read("apps/web/.env.development")).toBe(read("apps/web/.env.production"));
+  });
+
+  it("links this fork's source, asks no third party and shows no upstream donation link", () => {
+    const settings = env("apps/web/.env.production");
+    expect(settings.NEXT_PUBLIC_SOURCE_CODE_URL).toBe("https://github.com/flisko/3dnaklik-editor");
+    expect(settings.NEXT_PUBLIC_SUPPORT_HINT).toBe("off");
+    expect(settings.NEXT_PUBLIC_ANNOUNCEMENTS).toBe("off");
+    expect(settings.NEXT_PUBLIC_UPDATE_CHECK).toBe("off");
+    expect(settings.NEXT_PUBLIC_SPONSOR_URL).toBeUndefined();
+    expect(settings.NEXT_PUBLIC_IMPRINT_URL).toMatch(/^https:\/\/3dnaklik\.si\//);
+    expect(settings.NEXT_PUBLIC_PRIVACY_URL).toMatch(/^https:\/\/3dnaklik\.si\//);
+  });
+
+  it("deploys the static export, framable only by 3dnaklik.si, not indexed, with only versioned files cached for good", () => {
+    const vercel = JSON.parse(read("vercel.json"));
+    expect(vercel).toMatchObject({ framework: null, installCommand: "npm ci", buildCommand: "npm run export", outputDirectory: "apps/web/.next-export" });
+    const all = vercel.headers.find((rule: { source: string }) => rule.source === "/(.*)").headers;
+    expect(all).toContainEqual({ key: "Content-Security-Policy", value: "frame-ancestors 'self' https://3dnaklik.si https://*.3dnaklik.si" });
+    expect(all).toContainEqual({ key: "X-Robots-Tag", value: "noindex, nofollow" });
+    const immutable = vercel.headers.filter((rule: { headers: { value: string }[] }) => rule.headers.some((header) => /immutable/.test(header.value)));
+    expect(immutable.map((rule: { source: string }) => rule.source).sort()).toEqual(["/_next/static/(.*)", "/occt/:version(\\d+\\.\\d+\\.\\d+)/:file*"]);
+    expect(JSON.parse(read("package.json")).engines.node).toBe(">=22.18");
+  });
+
+  it("starts a new design on the H2C's plate as 3dnaklik.si states it, no larger", () => {
+    expect(DEFAULT_WORKPLANE_WORKSPACE.width).toBeLessThanOrEqual(325);
+    expect(DEFAULT_WORKPLANE_WORKSPACE.depth).toBeLessThanOrEqual(320);
+    expect([DEFAULT_WORKPLANE_WORKSPACE.width, DEFAULT_WORKPLANE_WORKSPACE.depth]).toEqual([325, 320]);
+    // No printer preset: the H2C preset says 330 x 320 x 325 mm, more than the site promises.
+    expect(DEFAULT_WORKPLANE_WORKSPACE.printer).toBe("");
+  });
+});

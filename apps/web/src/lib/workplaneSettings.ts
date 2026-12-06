@@ -67,9 +67,9 @@ export function effectiveHoleOpacity(workspace: Pick<WorkplaneWorkspaceSettings,
 }
 
 export const DEFAULT_WORKPLANE_WORKSPACE: WorkplaneWorkspaceSettings = {
-  width: 200,
-  depth: 200,
-  sizePreset: "200 x 200 mm",
+  width: 325, // 3DnaKlik fork: the Bambu Lab H2C's 325 x 320 mm as 3dnaklik.si states it (the preset says 330 x 320 x 325).
+  depth: 320,
+  sizePreset: "Custom",
   printer: "",
   gridBlockSize: 5,
   gridBlockPreset: "5 mm",

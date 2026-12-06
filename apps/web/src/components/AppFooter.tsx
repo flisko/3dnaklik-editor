@@ -14,6 +14,8 @@ import { TabletHint } from "@/components/TabletHint";
 import { PenHoverTips } from "@/components/PenHoverTips";
 import { SupportNudge } from "@/components/SupportNudge";
 import { supportCardEnabled, supportLink, type SupportSettings } from "@/lib/supportLink";
+import { Printer } from "lucide-react";
+import { UPSTREAM_SOURCE_URL, footerText, orderPrintUrl } from "@/lib/forkFooter";
 
 export { SOURCE_CODE_URL };
 
@@ -118,6 +120,7 @@ export function AppFooter({
   onShowAnnouncement?: () => void;
 }) {
   const language = useLanguage();
+  const fork = footerText(language);
   const simpleMode = useSimpleMode();
   const sponsor = supportLink(SUPPORT_SETTINGS, language);
   const { update: hookUpdate } = useAppUpdate(version);
@@ -142,6 +145,11 @@ export function AppFooter({
     <footer className={variant === "editor" ? "dashboard-legal editor-legal" : "dashboard-legal"}>
       <div className="dashboard-legal-group">
         {joinWithDots([
+          // 3DnaKlik fork: the way from the design to the print, first and in the colours of the sponsor link.
+          <a className="dashboard-legal-sponsor" href={orderPrintUrl(language)} target="_blank" rel="noopener" key="order-print" title={fork.orderPrintTitle}>
+            <Printer size={13} aria-hidden="true" />
+            {fork.orderPrint}
+          </a>,
           sponsor ? (
             <a
               className="dashboard-legal-sponsor"
@@ -191,13 +199,7 @@ export function AppFooter({
           <a href={guideHref(language, "faq")} target="_blank" rel="noreferrer" key="faq">
             {t("dashboard.faq")}
           </a>,
-          <a href={communityUrl(language)} target="_blank" rel="noreferrer" key="community">
-            {t("dashboard.forum")}
-          </a>,
-          // Short names keep both halves of the footer on one line: the longer wording is the tooltip.
-          <a href={FACEBOOK_GROUP_URL} target="_blank" rel="noreferrer" key="facebook" title={t("dashboard.facebookGroup")}>
-            Facebook
-          </a>,
+          // 3DnaKlik fork: upstream's community links (Discussions or forum, Facebook group) are left out.
           // Ein Link in Knopfrolle: so traegt er die Farben der Fusszeile in
           // jedem Thema, und die Werkzeugleiste wird nicht breiter.
           onBugReport ? (
@@ -217,14 +219,19 @@ export function AppFooter({
           // On the start page the legal pages go to the line below, beside the trademark note, so the links above fit on
           // one line (Discussion #2450).
           ...(variant === "dashboard" ? [] : legalLinks(language).map((link) => (
-            <a key={link.href} href={link.href}>{link.label}</a>
+            // 3DnaKlik fork: the legal pages live on the main site, and the editor may be framed: a new tab.
+            <a key={link.href} href={link.href} target="_blank" rel="noopener">{link.label}</a>
           ))),
         ])}
       </div>
       <div className="dashboard-legal-group">
         {joinWithDots([
-          <a href={readmeUrl(language)} target="_blank" rel="noreferrer" key="readme" title={t("dashboard.projectOnGitHub")}>
-            GitHub
+          // 3DnaKlik fork: this fork's source (AGPL-3.0 §13), and the project it is built on.
+          <a href={SOURCE_CODE_URL} target="_blank" rel="noreferrer" key="readme" title={t("dashboard.projectOnGitHub")}>
+            {fork.sourceCode}
+          </a>,
+          <a href={UPSTREAM_SOURCE_URL} target="_blank" rel="noreferrer" key="built-on">
+            {fork.builtOn}
           </a>,
           // Only on the start page, where the list is shown.
           variant === "dashboard" ? (
@@ -263,7 +270,7 @@ export function AppFooter({
         <p className="dashboard-trademark">
           {joinWithDots([
             ...legalLinks(language).map((link) => (
-              <a key={link.href} href={link.href}>{link.label}</a>
+              <a key={link.href} href={link.href} target="_blank" rel="noopener">{link.label}</a>
             )),
             <span key="trademark">{t("footer.trademark")}</span>,
           ])}

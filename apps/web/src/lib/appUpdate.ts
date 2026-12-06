@@ -6,7 +6,10 @@ export const SOURCE_CODE_URL =
 // The release list rather than the tag of this build: a fork that never
 // publishes a release still lands on a page that exists, and readers see what
 // came after the version they are running.
-export function releaseNotesUrl(sourceCodeUrl: string = SOURCE_CODE_URL) {
+// 3DnaKlik fork: NEXT_PUBLIC_RELEASES_SOURCE_URL points the release notes at the project whose versions a fork
+// carries, when the fork publishes no releases of its own.
+const RELEASES_SOURCE_URL = process.env.NEXT_PUBLIC_RELEASES_SOURCE_URL?.trim() || SOURCE_CODE_URL;
+export function releaseNotesUrl(sourceCodeUrl: string = RELEASES_SOURCE_URL) {
   return `${sourceCodeUrl.replace(/\/+$/, "")}/releases`;
 }
 

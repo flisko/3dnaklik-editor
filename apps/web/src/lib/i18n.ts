@@ -1,3 +1,5 @@
+import { brandText, unbranded } from "@/lib/brandName";
+import { adoptLanguageParam, languageParamBootScript } from "@/lib/languageParam";
 import { MESSAGES_DE } from "@/lib/messages.de";
 import { MESSAGES_EN, type MessageKey } from "@/lib/messages.en";
 import {
@@ -193,6 +195,8 @@ export function setLanguage(language: Language, persist = true): Promise<void> {
 /** Stored choice first, then what the browser asks for, then English. */
 export function detectLanguage(): Language {
   if (typeof window === "undefined") return DEFAULT_LANGUAGE;
+  const asked = adoptLanguageParam(window, LANGUAGE_STORAGE_KEY);
+  if (asked) return asked;
   try {
     const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
     if (isLanguage(stored)) return stored;
@@ -214,14 +218,14 @@ export function detectLanguage(): Language {
  */
 export const LANGUAGE_BOOT_SCRIPT = `try{var m=${JSON.stringify(
   Object.fromEntries(LANGUAGES.map((language) => [language, LANGUAGE_INFO[language].htmlLang])),
-)},a=${JSON.stringify(LANGUAGE_TAG_ALIASES)},l=null;try{var s=localStorage.getItem(${JSON.stringify(LANGUAGE_STORAGE_KEY)});if(m[s])l=s}catch(e){}if(!l){var t=navigator.languages||[navigator.language];for(var i=0;i<t.length&&!l;i++){var p=String(t[i]||"").trim().toLowerCase().split("-"),r=p.slice(0,2).join("-");l=m[r]?r:a[r]?a[r]:m[p[0]]?p[0]:null}}document.documentElement.lang=m[l||${JSON.stringify(DEFAULT_LANGUAGE)}]}catch(e){}`;
+)},a=${JSON.stringify(LANGUAGE_TAG_ALIASES)},l=null;try{var s=localStorage.getItem(${JSON.stringify(LANGUAGE_STORAGE_KEY)});if(m[s])l=s}catch(e){}${languageParamBootScript(LANGUAGE_STORAGE_KEY)}if(!l){var t=navigator.languages||[navigator.language];for(var i=0;i<t.length&&!l;i++){var p=String(t[i]||"").trim().toLowerCase().split("-"),r=p.slice(0,2).join("-");l=m[r]?r:a[r]?a[r]:m[p[0]]?p[0]:null}}document.documentElement.lang=m[l||${JSON.stringify(DEFAULT_LANGUAGE)}]}catch(e){}`;
 
 export function translate(
   language: Language,
   key: MessageKey,
   values?: Record<string, string | number>,
 ): string {
-  const template = catalogues.text(language, key);
+  const template = brandText(language, key, catalogues.text(language, key));
   if (!values) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match,
@@ -235,7 +239,7 @@ export function t(key: MessageKey, values?: Record<string, string | number>): st
 
 /** Whether a text is one of the current language's own interface sentences, as it stands. */
 export function isInterfaceSentence(text: string, language: Language = current): boolean {
-  return catalogues.hasSentence(language, text);
+  return catalogues.hasSentence(language, text) || catalogues.hasSentence(language, unbranded(text));
 }
 
 /** A text that exists in some languages, in the current one or else in English. */

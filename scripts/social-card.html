@@ -2,28 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>layerling social card</title>
+    <title>3DnaKlik 3D Editor social card</title>
     <!--
-      Die Vorlage fuer apps/web/public/assets/layerling/layerling-social.png -
-      das Bild, das erscheint, wenn jemand layerling.com irgendwo einfuegt.
+      3DnaKlik fork: the template for apps/web/public/assets/layerling/layerling-social.png,
+      the picture shown when someone pastes tools.3dnaklik.si somewhere. Rendered with
+      `CHROME_PATH=<chromium> npm run icons:social`, which sets the mark from
+      assets/layerling/layerling-logo.svg at the MARKE placeholder below. The mark's gradient is
+      defined once below, as the logo's rects refer to it by id.
 
-      Es ist derselbe Namenszug wie oben links auf der Seite, nur gross: heller
-      Grund, das Zeichen ohne eigene Flaeche daneben, Name und Zeile
-      untereinander. Die Groessen stehen als Vielfaches von --mark, im
-      Verhaeltnis von .dashboard-brand in globals.css (44 / 23 / 12.5 / 12).
-
-      Warum eine HTML-Seite und nicht das Werkzeug, das die uebrigen Symbole
-      zeichnet: Auf dieser Karte steht Schrift, und Schrift zu rastern heisst
-      eine Schriftdatei zu lesen. Ein Browser kann das laengst. Erzeugt wird
-      das Bild mit `npm run icons:social`, und zwar einmal - danach liegt das
-      PNG im Baum und niemand braucht dafuer einen Browser.
+      Upstream's original template: layerling's light card (scripts/social-card.html in
+      henmedia/layerling).
     -->
     <style>
       :root {
         --mark: 224px;
-        --ground: #fafaf9;
-        --ink: #231a11;
-        --ink-soft: #7a6650;
+        --ground: #0a0a14;
+        --ink: #e8e6f5;
+        --violet: #7c3aed;
+        --ink-soft: #00d4ff;
       }
       * {
         margin: 0;
@@ -42,8 +38,7 @@
         justify-content: center;
         gap: calc(var(--mark) * 12 / 44);
         padding: 0 80px;
-        /* Derselbe Satz wie in der Seite selbst. */
-        font-family: ui-sans-serif, system-ui, sans-serif;
+        font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
         color: var(--ink);
         -webkit-font-smoothing: antialiased;
       }
@@ -52,14 +47,29 @@
         width: auto;
         flex: none;
       }
+      svg.defs {
+        position: absolute;
+        width: 0;
+        height: 0;
+      }
       h1 {
         font-size: calc(var(--mark) * 23 / 44);
         font-weight: 800;
         letter-spacing: -0.035em;
-        line-height: 1.4;
+        line-height: 1.25;
+      }
+      h1 span {
+        color: var(--violet);
+      }
+      h2 {
+        font-size: calc(var(--mark) * 13 / 44);
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        line-height: 1.2;
       }
       p {
-        font-size: calc(var(--mark) * 12.5 / 44);
+        margin-top: 18px;
+        font-size: calc(var(--mark) * 9.5 / 44);
         font-weight: 600;
         color: var(--ink-soft);
         letter-spacing: 0.005em;
@@ -68,14 +78,19 @@
     </style>
   </head>
   <body>
-    <!-- Hier setzt render-social-card.mjs das Zeichen aus
-         assets/layerling/layerling-logo.svg ein - dasselbe, das die Seite im
-         Kopf traegt. Abgeschrieben wird es nicht: Sonst haette die Marke zwei
-         Quellen, und eine davon veraltet. -->
+    <svg class="defs" aria-hidden="true">
+      <defs>
+        <linearGradient id="g" x1="32" y1="54.4" x2="32" y2="9.6" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#7c3aed" />
+          <stop offset="100%" stop-color="#00d4ff" />
+        </linearGradient>
+      </defs>
+    </svg>
     <!--MARKE-->
     <div>
-      <h1>layerling</h1>
-      <p>Easy 3D CAD for 3D printing</p>
+      <h1>3D<span>na</span>Klik</h1>
+      <h2>3D Editor</h2>
+      <p>Free 3D CAD for 3D printing</p>
     </div>
   </body>
 </html>
