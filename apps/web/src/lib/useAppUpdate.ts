@@ -9,8 +9,11 @@ import { checkAppUpdate, dismissUpdate as storeDismissUpdate, isUpdateDismissed,
 // scripts, say - and the notice would stay for good. Every other copy, local,
 // Docker or on a web server of its own, still asks.
 const PUBLISHED_HOSTS = new Set(["layerling.com", "www.layerling.com", "layerling.server"]);
+// 3DnaKlik fork: NEXT_PUBLIC_UPDATE_CHECK=off asks GitHub nothing, for an installation updated by its own deploys.
+const UPDATE_CHECK_OFF = process.env.NEXT_PUBLIC_UPDATE_CHECK?.trim().toLowerCase() === "off";
 
 function asksGitHubForUpdates() {
+  if (UPDATE_CHECK_OFF) return false;
   return typeof window === "undefined" || !PUBLISHED_HOSTS.has(window.location.hostname.toLowerCase());
 }
 
