@@ -14,19 +14,29 @@ export type AppThemePreference = (typeof APP_THEME_OPTIONS)[number]["value"];
  * dark keeps working; the palette on top only swaps colours.
  */
 export type ResolvedAppTheme = "light" | "dark";
-export type AppThemePalette = "default" | "graphite";
+export type AppThemePalette = "default" | "graphite" | "3dnaklik";
 
-export function appThemePalette(preference: AppThemePreference): AppThemePalette {
-  return preference === "graphite" ? "graphite" : "default";
+/**
+ * 3DnaKlik fork: the brand palette (deep navy, cyan accent) is the one and only
+ * theme, and it is dark. Every preference a browser may have on record, or a
+ * settings file may bring (system, light, dark, graphite), shows it, so an old
+ * choice breaks nothing. Its colours live in a stylesheet generated from the
+ * app's sheets (scripts/generate-3dnaklik-theme.mjs) that layout.tsx links in
+ * <head>, with data-theme and data-palette already on <html>, so the first
+ * paint is in the brand colours.
+ */
+export const BRAND_PALETTE = "3dnaklik" satisfies AppThemePalette;
+
+export function appThemePalette(_preference: AppThemePreference): AppThemePalette {
+  return BRAND_PALETTE;
 }
 
 export function normalizeAppThemePreference(value: unknown): AppThemePreference {
   return value === "light" || value === "dark" || value === "graphite" || value === "system" ? value : "system";
 }
 
-export function resolveAppTheme(preference: AppThemePreference, prefersDark: boolean): ResolvedAppTheme {
-  if (preference === "system") return prefersDark ? "dark" : "light";
-  return preference === "graphite" ? "dark" : preference;
+export function resolveAppTheme(_preference: AppThemePreference, _prefersDark: boolean): ResolvedAppTheme {
+  return "dark";
 }
 
 export function readStoredAppTheme(storage: Pick<Storage, "getItem"> | null | undefined): AppThemePreference {
@@ -62,18 +72,12 @@ export function storeAppTheme(
 
 export function applyAppTheme(preference: AppThemePreference, prefersDark?: boolean) {
   if (typeof document === "undefined") return;
-  const systemPrefersDark = prefersDark ?? (
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(prefers-color-scheme: dark)").matches
-      : false
-  );
-  const resolved = resolveAppTheme(preference, systemPrefersDark);
+  const resolved = resolveAppTheme(preference, prefersDark ?? true);
   document.documentElement.dataset.theme = resolved;
-  const palette = appThemePalette(preference);
-  if (palette === "default") delete document.documentElement.dataset.palette;
-  else document.documentElement.dataset.palette = palette;
+  document.documentElement.dataset.palette = appThemePalette(preference);
   document.documentElement.style.colorScheme = resolved;
-  if (palette === "graphite") ensureGraphiteStylesheet();
+  // layout.tsx links it already; this only covers a page where that link went missing.
+  ensureStylesheet(BRAND_STYLESHEET_ID, BRAND_STYLESHEET_HREF);
 }
 
 export const GRAPHITE_STYLESHEET_ID = "layerling-graphite-theme";
@@ -83,19 +87,19 @@ export const GRAPHITE_STYLESHEET_ID = "layerling-graphite-theme";
 // the file is regenerated from globals.css under the same name every build.
 const appVersion = process.env.NEXT_PUBLIC_APP_VERSION;
 export const GRAPHITE_STYLESHEET_HREF = `/assets/theme/graphite-theme.css${appVersion ? `?v=${appVersion}` : ""}`;
+export const BRAND_STYLESHEET_ID = "layerling-3dnaklik-theme";
+export const BRAND_STYLESHEET_HREF = `/assets/theme/3dnaklik-theme.css${appVersion ? `?v=${appVersion}` : ""}`;
 
 /**
- * Graphite's colours live in a generated stylesheet that is only fetched once
- * someone picks the theme. It goes last in <head> so it follows globals.css;
- * its rules only match while data-palette="graphite" is set, so it can stay
- * when the theme is switched away again.
+ * A palette's colours live in a generated stylesheet. It goes last in <head> so
+ * it follows globals.css; its rules only match while its data-palette is set.
  */
-function ensureGraphiteStylesheet() {
-  if (document.getElementById(GRAPHITE_STYLESHEET_ID)) return;
+function ensureStylesheet(id: string, href: string) {
+  if (document.getElementById(id)) return;
   const link = document.createElement("link");
-  link.id = GRAPHITE_STYLESHEET_ID;
+  link.id = id;
   link.rel = "stylesheet";
-  link.href = GRAPHITE_STYLESHEET_HREF;
+  link.href = href;
   document.head.appendChild(link);
 }
 

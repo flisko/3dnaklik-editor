@@ -971,19 +971,7 @@ export function WorkspaceSettingsModal({
                     checked={workspace.fastMode}
                     onChange={(fastMode) => patchWorkspace({ fastMode })}
                   />
-                  <label className="workspace-select" data-help={t("workspace.theme")}>
-                    <span>{t("workspace.theme")}</span>
-                    <select
-                      value={themePreference}
-                      onChange={(event) => onThemePreferenceChange?.(event.currentTarget.value as AppThemePreference)}
-                    >
-                      {APP_THEME_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {t(THEME_LABEL_KEYS[option.value])}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  {/* 3DnaKlik: one theme only (appTheme.ts), so no theme select. */}
                   <WorkspaceToggle
                     label={t("workspace.shapeColors")}
                     description={t("workspace.shapeColorsHint")}

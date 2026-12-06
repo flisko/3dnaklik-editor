@@ -10,7 +10,6 @@ import { cardMenuShouldOpenUp } from "@/lib/cardMenuPlacement";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { AppFooter } from "@/components/AppFooter";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
-import { ThemeSwitch } from "@/components/ThemeSwitch";
 import { useAppUpdate } from "@/lib/useAppUpdate";
 import { runsOnThisComputer } from "@/lib/appUpdate";
 import { guideHref } from "@/lib/guideLinks";
@@ -4988,7 +4987,6 @@ function Dashboard({
             <Settings size={14} aria-hidden="true" />
             <span className="theme-switch-label">{t("dashboard.settings")}</span>
           </button>
-          <ThemeSwitch />
           <LanguageSwitch />
         </div>
       </header>

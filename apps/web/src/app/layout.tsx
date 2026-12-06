@@ -23,6 +23,7 @@ import { HtmlSettingsRestore } from "@/components/HtmlSettingsRestore";
 import { PointerKind } from "@/components/PointerKind";
 import { NewVersionNotice } from "@/components/NewVersionNotice";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
+import { BRAND_PALETTE, BRAND_STYLESHEET_HREF, BRAND_STYLESHEET_ID } from "@/lib/appTheme";
 import { DOM_MUTATION_GUARD_SCRIPT } from "@/lib/domMutationGuard";
 import { EDITOR_PROFILE_ELEMENT_ID, parseEditorProfile } from "@/lib/editorProfile";
 import { LANGUAGE_BOOT_SCRIPT } from "@/lib/i18n";
@@ -115,7 +116,7 @@ export default function RootLayout({
     // Translate tools add classes such as translated-ltr to <html>; that must not end in a hydration error (#191).
     // The browser may translate into a language layerling does not speak (#681); the page's language is set first
     // thing, so it does not translate a language into itself, and names people gave stay out of it (translate="no").
-    <html lang="en" style={{ colorScheme: "light" }} suppressHydrationWarning>
+    <html lang="en" data-theme="dark" data-palette={BRAND_PALETTE} style={{ colorScheme: "dark" }} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
         {/* Before any of React's scripts: a page rearranged by Translate must not crash it (#186). */}
@@ -131,6 +132,9 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: SIMPLE_MODE_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SHAPE_COLORS_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: VIEW_CUBE_POSITION_BOOT_SCRIPT }} />
+        {/* 3DnaKlik: the brand theme (appTheme.ts), after the app's CSS and before the first paint. */}
+        <link id={BRAND_STYLESHEET_ID} rel="stylesheet" href={BRAND_STYLESHEET_HREF} />
+        <link rel="preload" href="/assets/3dnaklik/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_SCRIPT }} />

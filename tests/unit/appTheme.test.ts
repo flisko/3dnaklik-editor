@@ -3,8 +3,9 @@ import {
   APP_THEME_STORAGE_KEY,
   applyAppTheme,
   appThemePalette,
+  BRAND_STYLESHEET_HREF,
+  BRAND_STYLESHEET_ID,
   GRAPHITE_STYLESHEET_HREF,
-  GRAPHITE_STYLESHEET_ID,
   normalizeAppThemePreference,
   readStoredAppTheme,
   resolveAppTheme,
@@ -12,13 +13,14 @@ import {
 } from "@/lib/appTheme";
 
 describe("application theme preference", () => {
-  it("normalizes stored values and resolves the system theme", () => {
+  it("normalizes stored values, and every one of them resolves to the dark 3DnaKlik theme", () => {
     expect(normalizeAppThemePreference("light")).toBe("light");
     expect(normalizeAppThemePreference("dark")).toBe("dark");
     expect(normalizeAppThemePreference("unexpected")).toBe("system");
     expect(resolveAppTheme("system", true)).toBe("dark");
-    expect(resolveAppTheme("system", false)).toBe("light");
-    expect(resolveAppTheme("light", true)).toBe("light");
+    expect(resolveAppTheme("system", false)).toBe("dark");
+    expect(resolveAppTheme("light", true)).toBe("dark");
+    expect(resolveAppTheme("graphite", false)).toBe("dark");
   });
 
   it("persists the selected preference and safely falls back for invalid storage", () => {
@@ -35,16 +37,14 @@ describe("application theme preference", () => {
     expect(readStoredAppTheme(storage)).toBe("system");
   });
 
-  it("offers graphite as a dark theme with a neutral palette", () => {
+  it("shows the 3DnaKlik palette whatever preference is on record", () => {
     expect(normalizeAppThemePreference("graphite")).toBe("graphite");
-    expect(resolveAppTheme("graphite", false)).toBe("dark");
-    expect(resolveAppTheme("graphite", true)).toBe("dark");
-    expect(appThemePalette("graphite")).toBe("graphite");
-    expect(appThemePalette("dark")).toBe("default");
-    expect(appThemePalette("system")).toBe("default");
+    for (const preference of ["system", "light", "dark", "graphite"] as const) {
+      expect(appThemePalette(preference)).toBe("3dnaklik");
+    }
   });
 
-  it("links the graphite stylesheet only once graphite is chosen, and only once", () => {
+  it("links the 3DnaKlik stylesheet once, unless layout.tsx linked it already", () => {
     const appended: Array<{ id: string; rel: string; href: string }> = [];
     const root = { dataset: {} as Record<string, string>, style: {} as Record<string, string> };
     const fakeDocument = {
@@ -55,16 +55,12 @@ describe("application theme preference", () => {
     };
     vi.stubGlobal("document", fakeDocument);
     try {
-      applyAppTheme("dark", false);
-      expect(appended).toHaveLength(0);
-      expect(root.dataset.palette).toBeUndefined();
-      applyAppTheme("graphite", false);
-      applyAppTheme("graphite", true);
-      expect(appended).toEqual([{ id: GRAPHITE_STYLESHEET_ID, rel: "stylesheet", href: GRAPHITE_STYLESHEET_HREF }]);
-      expect(root.dataset).toMatchObject({ theme: "dark", palette: "graphite" });
       applyAppTheme("light", false);
-      expect(root.dataset.palette).toBeUndefined();
-      expect(root.dataset.theme).toBe("light");
+      applyAppTheme("graphite", true);
+      applyAppTheme("system", false);
+      expect(appended).toEqual([{ id: BRAND_STYLESHEET_ID, rel: "stylesheet", href: BRAND_STYLESHEET_HREF }]);
+      expect(root.dataset).toMatchObject({ theme: "dark", palette: "3dnaklik" });
+      expect(root.style.colorScheme).toBe("dark");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -79,6 +75,7 @@ describe("application theme preference", () => {
     try {
       const theme = await import("@/lib/appTheme");
       expect(theme.GRAPHITE_STYLESHEET_HREF).toBe("/assets/theme/graphite-theme.css?v=1.18.5");
+      expect(theme.BRAND_STYLESHEET_HREF).toBe("/assets/theme/3dnaklik-theme.css?v=1.18.5");
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();
