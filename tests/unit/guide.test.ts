@@ -448,7 +448,8 @@ describe("the whole guide on one page", () => {
   });
 
   it("is no page for a search engine, and says when a chapter is not translated", () => {
-    expect(html).toContain('<meta name="robots" content="noindex">');
+    // 3DnaKlik fork: every guide page of this installation is kept out of search (pageShell in scripts/build-guide.mjs).
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(html).toContain("not translated");
   });
 });
