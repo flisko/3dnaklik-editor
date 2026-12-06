@@ -45,6 +45,8 @@ export function InstallAppHint({ variant = "dashboard" }: { variant?: "dashboard
   useEffect(() => {
     // Only where layerling really keeps itself for offline use: not in a build without a service worker, such as the Docker image.
     if (!offlineAvailable()) return;
+    // 3DnaKlik: framed by the main site, the address bar is that page's - there is nothing to install from it.
+    if (window.parent !== window) return;
     if (runsAsInstalledApp()) {
       // Chromium, Firefox and Safari keep the storage of the app and of the browser's tabs together, so the app leaves a note for them.
       try {

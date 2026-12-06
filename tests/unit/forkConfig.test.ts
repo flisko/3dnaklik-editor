@@ -19,6 +19,10 @@ function env(file: string): Record<string, string> {
 }
 
 describe("the 3DnaKlik installation", () => {
+  it("offers no install-as-app card inside the main site's frame, where its address bar is not the editor's", () => {
+    expect(read("apps/web/src/components/InstallAppHint.tsx")).toMatch(/if \(!offlineAvailable\(\)\) return;\n[^\n]*\n\s*if \(window\.parent !== window\) return;/);
+  });
+
   it("builds and develops with the same settings", () => {
     expect(read("apps/web/.env.development")).toBe(read("apps/web/.env.production"));
   });
