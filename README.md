@@ -47,7 +47,15 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `apps/web/public/manifest.webmanifest`, `robots.txt`, `view.html`, `scripts/social-card.html`, this section, and
   two upstream tests that check sentences naming the program (`tests/unit/webglErrorScreen.test.ts`,
   `tests/unit/lylNewerVersion.test.ts`).
-- The brand theme (colours, fonts) is a separate set of changes; see its own commits.
+- Brand theme (colours and fonts; layout is upstream's): `scripts/generate-3dnaklik-theme.mjs` writes
+  `apps/web/public/assets/theme/3dnaklik-theme.css` on every dev start, build and export (never committed) by
+  re-emitting each colour declaration of the app's sheets on the 3DnaKlik palette, so new upstream UI is themed
+  without hand edits. With it: `apps/web/public/assets/3dnaklik/fonts/` (Space Grotesk and Inter, OFL),
+  `apps/web/src/lib/appTheme.ts` (one dark theme, no switch), the 3D view's colours in
+  `apps/web/src/lib/workplaneGrid.ts`, the removed theme switch in `page.tsx`, `SecondaryToolbar.tsx` and
+  `WorkspaceSettingsModal.tsx`, `tests/unit/brandTheme.test.ts`. Never edit `globals.css` for the brand.
+- Framed in the main site: `apps/web/src/lib/framedScrollGuard.ts` (the mouse wheel stays in the editor), linked
+  from `layout.tsx`. The hand-over itself is upstream's `docs/EMBEDDING.md` protocol, unchanged.
 
 **Settings** (`apps/web/.env.production`): `NEXT_PUBLIC_SOURCE_CODE_URL` (this fork), `NEXT_PUBLIC_IMPRINT_URL` and
 `NEXT_PUBLIC_PRIVACY_URL` (main-site pages), `NEXT_PUBLIC_SUPPORT_HINT=off` (no upstream donation link),
