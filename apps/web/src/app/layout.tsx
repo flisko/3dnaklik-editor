@@ -32,25 +32,28 @@ import { SIMPLE_MODE_BOOT_SCRIPT } from "@/lib/simpleMode";
 import { TOOLBAR_SIZE_BOOT_SCRIPT } from "@/lib/toolbarSize";
 import { VIEW_CUBE_POSITION_BOOT_SCRIPT } from "@/lib/viewCubePosition";
 
-const NAME = "layerling";
-const TITLE = "layerling - Free 3D CAD for 3D printing in your browser";
-const DESCRIPTION = "Free 3D CAD in your browser, no account, easy for people coming from Tinkercad: fillets, chamfers, hollowing and threads. Export to STL, 3MF and STEP.";
+// 3DnaKlik fork: the product name, origin and description of this installation (README "3DnaKlik fork").
+const NAME = "3DnaKlik 3D Editor";
+const TITLE = "3DnaKlik 3D Editor - Free 3D CAD for 3D printing in your browser";
+const DESCRIPTION = "Free 3D CAD in your browser, no account: fillets, chamfers, hollowing and threads. Export STL, 3MF or STEP and have it 3D printed by 3DnaKlik.";
+const ORIGIN = "https://tools.3dnaklik.si";
 
-// Tells search engines what layerling is: a free web application, not an
-// article about one.
+// Tells search engines what this is: a free web application, not an article about one.
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
   name: NAME,
-  url: "https://layerling.com/",
+  url: `${ORIGIN}/`,
   description: DESCRIPTION,
   applicationCategory: "DesignApplication",
   operatingSystem: "Any (web browser)",
   inLanguage: [...LANGUAGES],
   isAccessibleForFree: true,
   offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
-  image: "https://layerling.com/assets/layerling/layerling-social.png",
-  sameAs: ["https://github.com/henmedia/layerling"],
+  image: `${ORIGIN}/assets/layerling/layerling-social.png`,
+  provider: { "@type": "Organization", name: "3DnaKlik", url: "https://3dnaklik.si/" },
+  isBasedOn: "https://github.com/henmedia/layerling",
+  sameAs: ["https://github.com/flisko/3dnaklik-editor"],
 };
 const SOCIAL_CARD = "/assets/layerling/layerling-social.png";
 
@@ -62,8 +65,10 @@ const INSTALL_PROMPT_SCRIPT = `window.addEventListener("beforeinstallprompt",fun
 export const metadata: Metadata = {
   // Damit die Bilder fuer Linkvorschauen als volle Adresse im Kopf stehen -
   // relative Angaben liest kein Forum und kein Messenger aus.
-  metadataBase: new URL("https://layerling.com"),
+  metadataBase: new URL(ORIGIN),
   alternates: { canonical: "/" },
+  // The editor's origin stays out of search: SEO lives on 3dnaklik.si.
+  robots: { index: false, follow: false },
   title: TITLE,
   description: DESCRIPTION,
   applicationName: NAME,
@@ -99,10 +104,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   // Faerbt die Leiste des Browsers und, wenn layerling als App laeuft, deren
   // Titelzeile. Die Werte sind die der Werkzeugleiste, hell wie dunkel.
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fafaf9" },
-    { media: "(prefers-color-scheme: dark)", color: "#2b2116" },
-  ],
+  themeColor: "#0a0a14",
 };
 
 export default function RootLayout({
