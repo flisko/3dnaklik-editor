@@ -503,6 +503,8 @@ export const FONT_UI = '"Space Grotesk","Inter","Avenir Next",Avenir,"Helvetica 
  */
 const ROOT = `:root:where(${BRAND})`;
 const SCOPE = `:where(html${BRAND})`;
+/** Above every repeated rule, upstream's own dark overrides included (html[data-theme] + the rule). */
+const STRONG = `html${BRAND}`;
 const EXTRAS = [
   `${ROOT}{--font-ui:${FONT_UI};color-scheme:dark;scrollbar-color:#34345a ${BRAND_COLORS.background}}`,
   `${SCOPE} ::selection{background:rgba(0, 212, 255, 0.32);color:${BRAND_COLORS.text}}`,
@@ -515,6 +517,14 @@ const EXTRAS = [
   `${SCOPE} .export-dialog-footer .export-shared-button:hover:not(:disabled){color:${BRAND_COLORS.text};background:#2a2a4e;border-color:#4a4a78}`,
   `${SCOPE} .export-dialog-footer .export-host-button{color:#fff;background:#7c3aed;border-color:#8b5cf6;box-shadow:0 5px 14px rgba(124, 58, 237, 0.35)}`,
   `${SCOPE} .export-dialog-footer .export-host-button:hover:not(:disabled){color:#fff;background:#6d28d9;border-color:#a78bfa}`,
+  // Contrast repairs: cyan is lighter than upstream's orange. As text on the few light tags it fell under 4.5:1
+  // (measuring tool's axis hint, the design-file tile icon), and the search's group names were fainter than upstream's.
+  `${SCOPE} .tape-label-axes{color:#006f8a}`,
+  `${SCOPE} .open-lyl-project-icon{color:#006f8a}`,
+  `${SCOPE} .command-palette-group{color:#9090a8}`,
+  // A dimmed cyan button under dark ink reads 1.9:1: a waiting primary button gets a look of its own, not opacity.
+  `${STRONG} .edge-modifier-footer .primary:disabled{opacity:1;color:#8fc3d2;background:#16394a;border-color:#24566a}`,
+  `${STRONG} .export-dialog-footer .export-primary-button:disabled{opacity:1;color:#8fc3d2;background:#16394a;border-color:#24566a;box-shadow:none}`,
 ];
 
 export function brandThemeCss(sourceCss) {
