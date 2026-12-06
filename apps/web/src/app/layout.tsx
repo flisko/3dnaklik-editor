@@ -26,6 +26,7 @@ import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistratio
 import { BRAND_PALETTE, BRAND_STYLESHEET_HREF, BRAND_STYLESHEET_ID } from "@/lib/appTheme";
 import { DOM_MUTATION_GUARD_SCRIPT } from "@/lib/domMutationGuard";
 import { EDITOR_PROFILE_ELEMENT_ID, parseEditorProfile } from "@/lib/editorProfile";
+import { FRAMED_SCROLL_GUARD_SCRIPT } from "@/lib/framedScrollGuard";
 import { LANGUAGE_BOOT_SCRIPT } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/languages";
 import { SHAPE_COLORS_BOOT_SCRIPT } from "@/lib/shapeColors";
@@ -134,6 +135,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: SIMPLE_MODE_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SHAPE_COLORS_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: VIEW_CUBE_POSITION_BOOT_SCRIPT }} />
+        {/* 3DnaKlik: framed in the main site, the mouse wheel stays in the editor (framedScrollGuard.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: FRAMED_SCROLL_GUARD_SCRIPT }} />
         {/* 3DnaKlik: the brand theme (appTheme.ts), after the app's CSS and before the first paint. */}
         <link id={BRAND_STYLESHEET_ID} rel="stylesheet" href={BRAND_STYLESHEET_HREF} />
         <link rel="preload" href="/assets/3dnaklik/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
