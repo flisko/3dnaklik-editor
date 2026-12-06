@@ -1,3 +1,4 @@
+import { brandText, unbranded } from "@/lib/brandName";
 import { MESSAGES_DE } from "@/lib/messages.de";
 import { MESSAGES_EN, type MessageKey } from "@/lib/messages.en";
 import {
@@ -221,7 +222,7 @@ export function translate(
   key: MessageKey,
   values?: Record<string, string | number>,
 ): string {
-  const template = catalogues.text(language, key);
+  const template = brandText(language, key, catalogues.text(language, key));
   if (!values) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : match,
@@ -235,7 +236,7 @@ export function t(key: MessageKey, values?: Record<string, string | number>): st
 
 /** Whether a text is one of the current language's own interface sentences, as it stands. */
 export function isInterfaceSentence(text: string, language: Language = current): boolean {
-  return catalogues.hasSentence(language, text);
+  return catalogues.hasSentence(language, text) || catalogues.hasSentence(language, unbranded(text));
 }
 
 /** A text that exists in some languages, in the current one or else in English. */
