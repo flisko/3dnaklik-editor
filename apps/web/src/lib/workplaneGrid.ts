@@ -122,6 +122,15 @@ function baseWorkplaneGridPalette(theme: ResolvedAppTheme, configuredColor: stri
       border: { color: configuredColor, opacity: 0.9 },
     };
   }
+  if (theme === "dark" && palette === "3dnaklik") {
+    // 3DnaKlik: faint cyan lines, violet every fifth, a light cyan centre cross on the navy plate.
+    return {
+      minor: { color: "#3a6c8c", opacity: 0.5 },
+      major: { color: "#a78bfa", opacity: 0.62 },
+      axis: { color: "#7fe6ff", opacity: 0.92 },
+      border: { color: "#00b0d8", opacity: 0.85 },
+    };
+  }
   if (theme === "dark" && palette === "graphite") {
     // Light grey lines on a neutral ground, no yellow cast.
     return {
@@ -157,6 +166,13 @@ export function workplaneThemePalette(
 ): WorkplaneThemePalette {
   // The background and the surface colour belong to the light theme; the dark
   // themes keep their own, so a light choice cannot spoil them.
+  if (theme === "dark" && palette === "3dnaklik") {
+    return {
+      sceneBackground: "#07070f",
+      surface: { color: "#181830", opacity: 0.92 },
+      grid: workplaneGridPalette("dark", configuredGridColor, "3dnaklik", configuredMajorColor),
+    };
+  }
   if (theme === "dark" && palette === "graphite") {
     return {
       sceneBackground: "#1e1e1e",
