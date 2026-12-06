@@ -223,6 +223,13 @@ function neutralWeight(C) {
   return 1 - ramp(0.04, 0.085, C);
 }
 
+/**
+ * Upstream's cream text in dark panels (#e7c896: split, edge history, surface
+ * layers). By chroma it is half a golden yellow, so it would stay beige; it is a
+ * text tint and goes fully neutral.
+ */
+const TEXT_TINTS = new Set(["231,200,150"]);
+
 /** How far an accent's hue is the orange that becomes cyan (1), not red or golden yellow (0). */
 function orangeWeight(h) {
   return ramp(36, 42, h) * (1 - ramp(74, 80, h));
@@ -241,7 +248,8 @@ export function brandRgb(rgb, { keepAccents = false } = {}) {
   const lch = oklch(rgb);
   if (!isWarm(lch)) return null;
   const toCyan = keepAccents ? 0 : orangeWeight(lch.h);
-  if (neutralWeight(lch.C) === 0 && toCyan === 0) return null;
+  const neutralShare = TEXT_TINTS.has(rgb.join(",")) ? 1 : neutralWeight(lch.C);
+  if (neutralShare === 0 && toCyan === 0) return null;
   const neutral = labFromLch({
     L: lookup(NEUTRAL_LIGHTNESS, lch.L),
     C: lookup(NEUTRAL_CHROMA, lookup(NEUTRAL_LIGHTNESS, lch.L)),
@@ -251,7 +259,7 @@ export function brandRgb(rgb, { keepAccents = false } = {}) {
   // The cyan is pulled into sRGB before blending, so the blend stays a real colour.
   const cyan = oklab(rgbFromLch({ L: lookup(ACCENT_LIGHTNESS, lch.L), C: lch.C * 1.1, h: CYAN_LCH.h }));
   const accent = toCyan > 0 ? mixLab(original, cyan, toCyan) : original;
-  const [L, a, b] = mixLab(neutral, accent, 1 - neutralWeight(lch.C));
+  const [L, a, b] = mixLab(neutral, accent, 1 - neutralShare);
   let h = (Math.atan2(b, a) * 180) / Math.PI;
   if (h < 0) h += 360;
   return rgbFromLch({ L, C: Math.hypot(a, b), h });

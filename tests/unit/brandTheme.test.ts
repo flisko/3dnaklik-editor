@@ -8,6 +8,7 @@ import {
   brandSources,
   brandThemeCss,
   contrastRatio,
+  oklch,
   readBrandSources,
 } from "../../scripts/generate-3dnaklik-theme.mjs";
 
@@ -43,6 +44,10 @@ describe("3DnaKlik brand theme", () => {
     expect(brandColors("#f3a452", { keepAccents: true })).toBe("#f3a452");
     expect(generated).toContain("--filament-amber:#ff9e2c");
     expect(generated).toContain("--filament-cobalt:#cf7211");
+    // Upstream's cream panel text is a tint, not a golden yellow: it turns as cool as the text.
+    const cream = oklch(rgb(brandColors("#e7c896")));
+    expect(cream.h).toBeGreaterThan(250);
+    expect(cream.C).toBeLessThan(0.04);
   });
 
   it("writes dark ink on cyan fills, with WCAG AA contrast", () => {
