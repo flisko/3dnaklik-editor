@@ -509,6 +509,12 @@ const EXTRAS = [
   // The version and offline notices keep their light card in upstream's dark theme; here they sit on the navy.
   `${SCOPE} .new-version-notice{color:${BRAND_COLORS.text};background:${BRAND_COLORS.elevated};border-color:#34345a;box-shadow:0 10px 30px rgba(0, 0, 0, 0.5)}`,
   `${SCOPE} .new-version-notice-actions .secondary{color:${BRAND_COLORS.text};background:${BRAND_COLORS.hover};border-color:#3a3a60}`,
+  // The export window's second button keeps a cream fill in upstream's dark theme. Framed by 3dnaklik.si it is
+  // "Send to 3DnaKlik", the step into the quote: brand violet, so it stands beside the cyan download button.
+  `${SCOPE} .export-dialog-footer .export-shared-button{color:${BRAND_COLORS.text};background:${BRAND_COLORS.hover};border-color:#3a3a60}`,
+  `${SCOPE} .export-dialog-footer .export-shared-button:hover:not(:disabled){color:${BRAND_COLORS.text};background:#2a2a4e;border-color:#4a4a78}`,
+  `${SCOPE} .export-dialog-footer .export-host-button{color:#fff;background:#7c3aed;border-color:#8b5cf6;box-shadow:0 5px 14px rgba(124, 58, 237, 0.35)}`,
+  `${SCOPE} .export-dialog-footer .export-host-button:hover:not(:disabled){color:#fff;background:#6d28d9;border-color:#a78bfa}`,
 ];
 
 export function brandThemeCss(sourceCss) {
