@@ -56,6 +56,12 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `WorkspaceSettingsModal.tsx`, `tests/unit/brandTheme.test.ts`. Never edit `globals.css` for the brand.
 - Framed in the main site: `apps/web/src/lib/framedScrollGuard.ts` (the mouse wheel stays in the editor), linked
   from `layout.tsx`. The hand-over itself is upstream's `docs/EMBEDDING.md` protocol, unchanged.
+  `apps/web/src/lib/resumeParam.ts`: `/?editor=1&resume=1` reopens the design worked on last (one line in
+  `page.tsx`), so a returning visitor of the framing page does not get a new empty design each time. One line in
+  `apps/web/src/components/InstallAppHint.tsx`: no install-as-app card inside a frame.
+- One theme, so the colours upstream applies in its light theme only (window background, workplane, sketch,
+  "Classic look") apply here: `workplaneGrid.ts`, the sketch rules in the theme generator's `EXTRAS`, and the
+  labels without "(light theme)" in `apps/web/src/lib/brandName.ts`; `tests/unit/forkViewColours.test.ts`.
 - User guide (`/guide/`, `/navodila/`, ...; layout is upstream's, `docs/guide/` is never edited): `scripts/guide-brand.mjs`
   puts in the name, look, footer and `noindex` at build time, with hooks marked in `scripts/build-guide.mjs`; English
   and Slovenian sentences that would read wrong or are not true here are reworded in its `GUIDE_REWRITES`. If
