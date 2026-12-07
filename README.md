@@ -48,7 +48,9 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `apps/web/public/assets/layerling/` and `apps/web/public/favicon.ico` (replaced in place under upstream's names),
   `apps/web/public/manifest.webmanifest`, `robots.txt`, `view.html`, `scripts/social-card.html`, this section, and
   two upstream tests that check sentences naming the program (`tests/unit/webglErrorScreen.test.ts`,
-  `tests/unit/lylNewerVersion.test.ts`).
+  `tests/unit/lylNewerVersion.test.ts`), and one line in `scripts/generate-service-worker.mjs`: `/support.html`,
+  which `vercel.json` redirects to upstream's own page, stays out of the offline copy (a redirect to another site
+  cannot be stored, and the service worker would never install).
 - Brand theme (colours and fonts; layout is upstream's): `scripts/generate-3dnaklik-theme.mjs` writes
   `apps/web/public/assets/theme/3dnaklik-theme.css` on every dev start, build and export (never committed) by
   re-emitting each colour declaration of the app's sheets on the 3DnaKlik palette, so new upstream UI is themed

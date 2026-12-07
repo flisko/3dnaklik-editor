@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { sendBridgeTarget } from "@/lib/sendBridge";
+import { precachePaths } from "../../scripts/generate-service-worker.mjs";
 import { DEFAULT_WORKPLANE_WORKSPACE } from "@/lib/workplaneSettings";
 
 /* 3DnaKlik fork: the installation's settings, deploy configuration and default plate (README "3DnaKlik fork"). */
@@ -59,6 +60,12 @@ describe("the 3DnaKlik installation", () => {
     const immutable = vercel.headers.filter((rule: { headers: { value: string }[] }) => rule.headers.some((header) => /immutable/.test(header.value)));
     expect(immutable.map((rule: { source: string }) => rule.source).sort()).toEqual(["/_next/static/(.*)", "/occt/:version(\\d+\\.\\d+\\.\\d+)/:file*"]);
     expect(JSON.parse(read("package.json")).engines.node).toBe(">=22.18");
+  });
+
+  it("keeps every address vercel.json redirects away out of the offline copy, or the service worker never installs", () => {
+    const redirected: string[] = JSON.parse(read("vercel.json")).redirects.map((rule: { source: string }) => rule.source);
+    expect(redirected).toEqual(["/support.html"]);
+    expect(precachePaths(["index.html", ...redirected.map((source) => source.slice(1))])).toEqual(["/"]);
   });
 
   it("starts a new design on the H2C's plate as 3dnaklik.si states it, no larger", () => {

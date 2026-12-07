@@ -54,6 +54,9 @@ export function precachePaths(relativeFiles) {
     // version.json is what an open page asks for to learn that a new version arrived: never stored.
     if (path === "/sw.js" || path === "/version.json" || path === "/index.txt" || path === "/robots.txt" || path === "/sitemap.xml") continue;
     if (path === "/404.html" || path.startsWith("/404/")) continue;
+    // 3DnaKlik: vercel.json sends this address on to upstream's own page. A redirect to another site cannot be
+    // stored, and one file that cannot be stored fails the whole install: no offline copy at all.
+    if (path === "/support.html") continue;
     if (path.startsWith("/_next/static/media/") && path.endsWith(".wasm")) continue;
     // Fetched when a text needs Japanese; the service worker stores it then (FONT_CACHE).
     if (path.startsWith("/fonts/japanese/")) continue;
