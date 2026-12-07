@@ -535,6 +535,9 @@ const EXTRAS = [
   // Space Grotesk runs wider than upstream's font: in the Section view panel "Workplane here" and "Sketch from cut"
   // no longer fitted one row, the panel grew by a row and its title slid under the status message.
   `${SCOPE} .camera-controls .section-tool-popover .section-action-btn{padding:0 6px}`,
+  // The snap grid row sits on the 3D view in light text. On the navy view that reads; on a light window background
+  // picked in the settings it would vanish, so it carries a navy chip of its own (a shadow: no layout change).
+  `${SCOPE} .snap-row{background:rgba(10, 10, 20, 0.78);box-shadow:0 0 0 6px rgba(10, 10, 20, 0.78);border-radius:4px}`,
   // A dimmed cyan button under dark ink reads 1.9:1: a waiting primary button gets a look of its own, not opacity.
   `${STRONG} .edge-modifier-footer .primary:disabled{opacity:1;color:#8fc3d2;background:#16394a;border-color:#24566a}`,
   `${STRONG} .export-dialog-footer .export-primary-button:disabled{opacity:1;color:#8fc3d2;background:#16394a;border-color:#24566a;box-shadow:none}`,
