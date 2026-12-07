@@ -9,9 +9,11 @@ layerling's and SketchForge's contributors stands as written in the upstream REA
 (since December 2026) are by 3DnaKlik and are under the same licence. The source of what runs is this repository:
 <https://github.com/flisko/3dnaklik-editor>, linked from the footer of every page.
 
-**Where it runs:** the static export, at the root of <https://tools.3dnaklik.si>, framed by a page on
-<https://3dnaklik.si> that receives the finished model and opens the instant quote. It is not meant to be indexed
-(`noindex`, `robots.txt` disallows all) and may only be framed by `3dnaklik.si` origins (`vercel.json`).
+**Where it runs:** the static export, at the root of <https://tools.3dnaklik.si>, as a site of its own: not inside
+a frame, so folder access, install-as-app and offline use work as upstream's do. <https://3dnaklik.si> links to it,
+and "Send to 3DnaKlik" in the export window hands the finished model to that site's instant quote (below). It is not
+meant to be indexed (`noindex`, `robots.txt` disallows all) and may only be framed by `3dnaklik.si` origins
+(`vercel.json`).
 
 **Build:** Node 22.18 or newer, then `npm ci && npm run export`; the site is in `apps/web/.next-export/`.
 `npm run ci` runs the type check and the unit tests. Importing the repository in Vercel needs no settings:
@@ -54,11 +56,20 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `apps/web/src/lib/appTheme.ts` (one dark theme, no switch), the 3D view's colours in
   `apps/web/src/lib/workplaneGrid.ts`, the removed theme switch in `page.tsx`, `SecondaryToolbar.tsx` and
   `WorkspaceSettingsModal.tsx`, `tests/unit/brandTheme.test.ts`. Never edit `globals.css` for the brand.
-- Framed in the main site: `apps/web/src/lib/framedScrollGuard.ts` (the mouse wheel stays in the editor), linked
-  from `layout.tsx`. The hand-over itself is upstream's `docs/EMBEDDING.md` protocol, unchanged.
-  `apps/web/src/lib/resumeParam.ts`: `/?editor=1&resume=1` reopens the design worked on last (one line in
-  `page.tsx`), so a returning visitor of the framing page does not get a new empty design each time. One line in
-  `apps/web/src/components/InstallAppHint.tsx`: no install-as-app card inside a frame.
+- Send to 3DnaKlik: `apps/web/src/lib/sendBridge.ts`, one line in `LayerlingEditor.tsx`
+  (`createEmbedHostLink(...) ?? createSendBridgeLink(...)`), `tests/unit/forkSendBridge.test.ts`. Upstream's
+  `docs/EMBEDDING.md` protocol hands an export to the app that frames the editor; unframed there is nobody to hand
+  it to. Here the export window's button loads the main site's bridge page in a hidden frame on the click, posts it
+  the file with the same `layerling:*` messages, waits for `layerling:stored` (or `layerling:refused`), and opens
+  the main site's receiving page, in a new tab or, when the browser opens none, in this one. The bridge keeps the
+  file in the browser's storage of its own site until the receiving page takes it: nothing is uploaded on the way,
+  and the two sites being one site to the browser (`tools.3dnaklik.si`, `3dnaklik.si`) is what makes that storage
+  shared. The button's hint is reworded in `brandName.ts`. Framed by an app that introduces itself, upstream's link
+  is used unchanged.
+- Opened from the main site: `apps/web/src/lib/resumeParam.ts`: `/?editor=1&resume=1` reopens the design worked on
+  last (one line in `page.tsx`), so a returning visitor does not get a new empty design each time. Inside a frame:
+  `apps/web/src/lib/framedScrollGuard.ts` (the mouse wheel stays in the editor), linked from `layout.tsx`, and one
+  line in `apps/web/src/components/InstallAppHint.tsx` (no install-as-app card there).
 - One theme, so the colours upstream applies in its light theme only (window background, workplane, sketch,
   "Classic look") apply here: `workplaneGrid.ts`, the sketch rules in the theme generator's `EXTRAS`, and the
   labels without "(light theme)" in `apps/web/src/lib/brandName.ts`; `tests/unit/forkViewColours.test.ts`.
@@ -71,7 +82,11 @@ fails after a merge, upstream added or reworded a sentence that names the progra
 `NEXT_PUBLIC_PRIVACY_URL` (main-site pages), `NEXT_PUBLIC_SUPPORT_HINT=off` (no upstream donation link),
 `NEXT_PUBLIC_ANNOUNCEMENTS=off` and the fork's own `NEXT_PUBLIC_UPDATE_CHECK=off` (no requests to GitHub: a visitor's
 browser talks to this origin only), and the fork's `NEXT_PUBLIC_RELEASES_SOURCE_URL` (the version in the footer links
-to upstream's release notes, as this fork carries upstream's version numbers).
+to upstream's release notes, as this fork carries upstream's version numbers). The fork's
+`NEXT_PUBLIC_SEND_TARGET_NAME`, `NEXT_PUBLIC_SEND_BRIDGE_URL` and `NEXT_PUBLIC_SEND_RECEIVE_URL` name the send
+target: the button's name, the bridge page and the receiving page (`{lang}` becomes `sl` or `en`), both of one https
+origin. The main site is contacted only when a visitor presses that button. For a local run of both sites, build
+with the two addresses set to `http://localhost:3000/...` in the environment.
 
 ---
 

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { sendBridgeTarget } from "@/lib/sendBridge";
 import { DEFAULT_WORKPLANE_WORKSPACE } from "@/lib/workplaneSettings";
 
 /* 3DnaKlik fork: the installation's settings, deploy configuration and default plate (README "3DnaKlik fork"). */
@@ -19,7 +20,7 @@ function env(file: string): Record<string, string> {
 }
 
 describe("the 3DnaKlik installation", () => {
-  it("offers no install-as-app card inside the main site's frame, where its address bar is not the editor's", () => {
+  it("offers no install-as-app card inside a frame, where the address bar is not the editor's", () => {
     expect(read("apps/web/src/components/InstallAppHint.tsx")).toMatch(/if \(!offlineAvailable\(\)\) return;\n[^\n]*\n\s*if \(window\.parent !== window\) return;/);
   });
 
@@ -36,6 +37,17 @@ describe("the 3DnaKlik installation", () => {
     expect(settings.NEXT_PUBLIC_SPONSOR_URL).toBeUndefined();
     expect(settings.NEXT_PUBLIC_IMPRINT_URL).toMatch(/^https:\/\/3dnaklik\.si\//);
     expect(settings.NEXT_PUBLIC_PRIVACY_URL).toMatch(/^https:\/\/3dnaklik\.si\//);
+  });
+
+  it("sends an export to the main site's bridge and receiving page, from the editor as a page of its own", () => {
+    const settings = env("apps/web/.env.production");
+    const target = sendBridgeTarget({ name: settings.NEXT_PUBLIC_SEND_TARGET_NAME, bridgeUrl: settings.NEXT_PUBLIC_SEND_BRIDGE_URL, receiveUrl: settings.NEXT_PUBLIC_SEND_RECEIVE_URL });
+    expect(target?.host).toEqual({ name: "3DnaKlik", accepts: ["stl", "3mf"] });
+    expect(target?.bridgeUrl).toBe("https://3dnaklik.si/embed/editor-bridge");
+    expect(target?.receiveUrl("sl")).toBe("https://3dnaklik.si/sl/tools/3d-editor/receive");
+    expect(target?.receiveUrl("en")).toBe("https://3dnaklik.si/en/tools/3d-editor/receive");
+    // One line in the editor: upstream's link when something frames it, ours when nothing does.
+    expect(read("apps/web/src/components/LayerlingEditor.tsx")).toContain("createEmbedHostLink(window, setEmbedHost) ?? createSendBridgeLink(setEmbedHost)");
   });
 
   it("deploys the static export, framable only by 3dnaklik.si, not indexed, with only versioned files cached for good", () => {

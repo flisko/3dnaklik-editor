@@ -405,6 +405,7 @@ import { customShortcutRecording } from "@/lib/customShortcuts";
 import { DEFAULT_KEYRING_DIAMETER } from "@/lib/textGeometry";
 import { TopPanel, DirectExportFormat, SvgExportView, DxfExportView, ViewImageOptions, LylHistoryLimit, LylExportTarget, TopActionPanel, type ExportDestination } from "./workplane/TopActionPanel";
 import { createEmbedHostLink, type EmbedHost, type EmbedHostLink } from "@/lib/embedHost";
+import { createSendBridgeLink } from "@/lib/sendBridge";
 import { ToolbarMode, SketchShapeOptions, SecondaryToolbar } from "./workplane/SecondaryToolbar";
 import { useHeightColoursQuestion } from "./HeightColoursQuestion";
 import { confirmTabCloseOn } from "@/lib/confirmTabClose";
@@ -21900,7 +21901,8 @@ export function LayerlingEditor({
   const embedHostLinkRef = useRef<EmbedHostLink | null>(null);
   const [embedHost, setEmbedHost] = useState<EmbedHost | null>(null);
   useEffect(() => {
-    const link = createEmbedHostLink(window, setEmbedHost);
+    // 3DnaKlik: not framed, the export window sends to the print service through its bridge page (sendBridge.ts).
+    const link = createEmbedHostLink(window, setEmbedHost) ?? createSendBridgeLink(setEmbedHost);
     embedHostLinkRef.current = link;
     return () => {
       link?.dispose();

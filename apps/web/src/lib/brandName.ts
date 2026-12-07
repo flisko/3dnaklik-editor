@@ -99,6 +99,8 @@ const EN: Partial<Record<MessageKey, Rewrite>> = {
   "gridfinity.binHint": [["layerling makes parts that fit it", "this editor makes parts that fit it"]],
   "gridfinity.baseplateHint": [["layerling makes parts that fit it", "this editor makes parts that fit it"]],
   "export.saveProject": [["Save layerling design", "Save editable design"]],
+  // Not framed here: the file goes to the print service's site (sendBridge.ts), not to an app around the editor.
+  "export.sendToHostHint": [[", the app this editor is shown in, instead of downloading it.", ": the instant quote opens with this model and shows the price of the print."]],
   "export.lyl.description": [["layerling's own design format", "The editor's own design format"]],
   "import.openProject": [["Open layerling design", "Open LYL design"]],
   "import.openProjectHint": [["Restore a layerling design (.lyl", "Restore a design file (.lyl"]],
@@ -212,6 +214,9 @@ const SL: Partial<Record<MessageKey, Rewrite>> = {
   "gridfinity.binHint": [["; layerling po objavljenih", "; ta urejevalnik po objavljenih"]],
   "gridfinity.baseplateHint": [["; layerling po objavljenih", "; ta urejevalnik po objavljenih"]],
   "export.saveProject": [["Shrani projekt Layerling", "Shrani urejljiv projekt"]],
+  "export.sendToHostHint": [
+    ["Datoteko preda programu {name}, v katerem je prikazan ta urejevalnik, namesto da bi jo prenesli.", "Model odpre v takojšnji ponudbi {name}, kjer vidite ceno tiska."],
+  ],
   "export.lyl.description": [["Lastni format projektov Layerling", "Lastni format projektov urejevalnika"]],
   "import.openProject": [["Odpri projekt Layerling", "Odpri projekt LYL"]],
   "import.openProjectHint": [["Obnovi projekt Layerling (.lyl", "Obnovi projekt (.lyl"]],

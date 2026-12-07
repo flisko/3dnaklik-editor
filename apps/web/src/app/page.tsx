@@ -1539,7 +1539,7 @@ export default function Home() {
       });
     }
 
-    // 3DnaKlik: framed by the main site, resume=1 reopens the design worked on last (resumeParam.ts).
+    // 3DnaKlik: the main site links here with resume=1, which reopens the design worked on last (resumeParam.ts).
     const params = withResumedProject(new URLSearchParams(window.location.search), storedProjects, window.history);
     const requestedProjectId = params.get("project");
     const requestedProject = requestedProjectId ? storedProjects.find((project) => project.id === requestedProjectId) : undefined;
