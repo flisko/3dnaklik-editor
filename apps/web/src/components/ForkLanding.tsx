@@ -1,0 +1,292 @@
+"use client";
+
+import { createContext, useContext, useEffect, type MouseEvent, type ReactNode } from "react";
+import { BookOpen, Box, Check, Code, FileUp, FolderOpen, Keyboard, PenTool, Plus, Printer, Spline, Wrench, type LucideIcon } from "lucide-react";
+import { orderPrintUrl } from "@/lib/forkFooter";
+import {
+  GUIDE_PATH,
+  HERO_SHOT,
+  LANDING_COPY,
+  SHORTCUTS_PATH,
+  SOURCE_URL,
+  TUTORIALS_PATH,
+  landingLanguage,
+  landingStructuredData,
+  startPathFor,
+  type FeatureIcon,
+  type LandingLanguage,
+} from "@/lib/forkLanding";
+import { useLanguage } from "@/lib/useLanguage";
+import "./forkLanding.css";
+
+/**
+ * 3DnaKlik fork: the start page as a landing page (lib/forkLanding.ts has the words and the reasons).
+ *
+ * Three pieces, hooked into upstream's page.tsx with one line each:
+ * - ForkStaticStart is what the exported HTML holds before the app runs (upstream drew nothing there but a hidden
+ *   text for search engines). It is the same landing a first-time visitor then sees, in the language of the address.
+ * - ForkLandingHero stands at the top of the start page while there are no designs, in place of upstream's welcome
+ *   guide; its two buttons are the start page's own "new design" and "open a file".
+ * - ForkLandingSections stand under the designs for everyone: how printing works, features, questions, links.
+ */
+
+/** The language of the page that was exported (/ English, /sl/ Slovenian), for the render before the app runs. */
+const PageLanguage = createContext<LandingLanguage>("en");
+
+export function PageLanguageProvider({ language, children }: { language: LandingLanguage; children: ReactNode }) {
+  return <PageLanguage.Provider value={language}>{children}</PageLanguage.Provider>;
+}
+
+const FEATURE_ICONS: Record<FeatureIcon, LucideIcon> = {
+  shapes: Box,
+  edges: Spline,
+  sketch: PenTool,
+  threads: Wrench,
+  print: Printer,
+  files: FileUp,
+};
+
+/** The language to write in: the one given (the exported page's), else the interface's. */
+function useLandingLanguage(given?: LandingLanguage): LandingLanguage {
+  const live = useLanguage();
+  return given ?? landingLanguage(live);
+}
+
+/** A plain click on the link runs the start page's own action; a click for a new tab keeps the link. */
+function inPage(action: (() => void) | undefined) {
+  if (!action) return undefined;
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    action();
+  };
+}
+
+export function ForkLandingHero({ language, onCreate, onOpenFile }: { language?: LandingLanguage; onCreate?: () => void; onOpenFile?: () => void }) {
+  const lang = useLandingLanguage(language);
+  const copy = LANDING_COPY[lang];
+  return (
+    <section className="fl-hero" aria-labelledby="fl-hero-title">
+      <div className="fl-wrap fl-hero-grid">
+        <div className="fl-hero-text">
+          <h1 id="fl-hero-title" className="fl-hero-title">
+            {copy.heroTitle}
+          </h1>
+          <p className="fl-hero-lead">{copy.heroLead}</p>
+          <div className="fl-hero-actions">
+            {/* A link as well as a button: before the app runs, and for a new tab, /?editor=1 starts a new design. */}
+            <a className="fl-button fl-button-primary" href="/?editor=1" onClick={inPage(onCreate)}>
+              <Plus size={20} strokeWidth={2.6} aria-hidden="true" />
+              <span>{copy.startDesign}</span>
+            </a>
+            <button className="fl-button fl-button-secondary" type="button" onClick={onOpenFile} aria-describedby="fl-open-hint">
+              <FolderOpen size={19} strokeWidth={2.2} aria-hidden="true" />
+              <span>{copy.openFile}</span>
+            </button>
+          </div>
+          <p className="fl-hero-hint" id="fl-open-hint">
+            {copy.openFileHint}
+          </p>
+          <ul className="fl-trust">
+            {copy.trust.map((item) => (
+              <li key={item}>
+                <Check size={16} strokeWidth={3} aria-hidden="true" />
+                {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <figure className="fl-shot">
+          <img
+            src={HERO_SHOT.src}
+            srcSet={HERO_SHOT.srcSet}
+            sizes="(max-width: 960px) 100vw, 680px"
+            width={HERO_SHOT.width}
+            height={HERO_SHOT.height}
+            alt={copy.shotAlt}
+            fetchPriority="high"
+            decoding="async"
+          />
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+export function ForkLandingSections({ language }: { language?: LandingLanguage }) {
+  const lang = useLandingLanguage(language);
+  const live = useLanguage();
+  const copy = LANDING_COPY[lang];
+
+  // The address follows the language on the start page: /sl/ for Slovenian, / for the rest. Upstream's page puts "/"
+  // back whenever it returns from the editor, and the language menu changes the language in place; both pass here.
+  // Only once the app runs (no `language` given): the exported page keeps the address it was loaded from.
+  useEffect(() => {
+    if (language) return;
+    const next = startPathFor(window.location.pathname, live);
+    if (!next) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("lang");
+    window.history.replaceState(null, "", `${next}${url.search}${url.hash}`);
+  }, [language, live]);
+
+  const learn: { href: string; icon: LucideIcon; label: [string, string]; external?: boolean }[] = [
+    { href: TUTORIALS_PATH[lang], icon: BookOpen, label: copy.learn.tutorials },
+    { href: GUIDE_PATH[lang], icon: BookOpen, label: copy.learn.guide },
+    { href: SHORTCUTS_PATH[lang], icon: Keyboard, label: copy.learn.shortcuts },
+    { href: SOURCE_URL, icon: Code, label: copy.learn.source, external: true },
+  ];
+
+  return (
+    // id="welcome": the footer's link back to upstream's welcome guide lands here, on the page's own introduction.
+    <div className="fl-sections" id="welcome">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(landingStructuredData(lang)).replace(/</g, "\\u003c") }} />
+
+      <section className="fl-section" aria-labelledby="fl-steps-title">
+        <div className="fl-wrap">
+          <h2 id="fl-steps-title" className="fl-h2">
+            {copy.stepsTitle}
+          </h2>
+          <ol className="fl-steps">
+            {copy.steps.map((step, index) => (
+              <li key={step.title} className="fl-step">
+                <span className="fl-step-number" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <h3 className="fl-h3">{step.title}</h3>
+                <p>{step.body}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="fl-section" aria-labelledby="fl-features-title">
+        <div className="fl-wrap">
+          <h2 id="fl-features-title" className="fl-h2">
+            {copy.featuresTitle}
+          </h2>
+          <p className="fl-section-lead">{copy.featuresLead}</p>
+          <ul className="fl-features">
+            {copy.features.map((feature) => {
+              const Icon = FEATURE_ICONS[feature.icon];
+              return (
+                <li key={feature.title} className="fl-feature">
+                  <Icon size={22} strokeWidth={2} aria-hidden="true" className="fl-feature-icon" />
+                  <h3 className="fl-h3">{feature.title}</h3>
+                  <p>{feature.body}</p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </section>
+
+      <section className="fl-section" aria-labelledby="fl-print-title">
+        <div className="fl-wrap">
+          <div className="fl-print">
+            <div className="fl-print-text">
+              <h2 id="fl-print-title" className="fl-h2">
+                {copy.printTitle}
+              </h2>
+              <p>{copy.printBody}</p>
+              <ul className="fl-print-points">
+                {copy.printPoints.map((point) => (
+                  <li key={point}>
+                    <Check size={16} strokeWidth={3} aria-hidden="true" />
+                    {point}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="fl-print-action">
+              <a className="fl-button fl-button-primary" href={orderPrintUrl(lang)} target="_blank" rel="noopener">
+                <Printer size={19} strokeWidth={2.2} aria-hidden="true" />
+                <span>{copy.printCta}</span>
+              </a>
+              <p className="fl-print-hint">{copy.printHint}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="fl-section" aria-labelledby="fl-faq-title">
+        <div className="fl-wrap fl-faq-wrap">
+          <h2 id="fl-faq-title" className="fl-h2">
+            {copy.faqTitle}
+          </h2>
+          <div className="fl-faq">
+            {copy.faq.map((item) => (
+              <details key={item.q} className="fl-faq-item">
+                <summary>
+                  <h3 className="fl-faq-q">{item.q}</h3>
+                </summary>
+                <p>{item.a}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="fl-section fl-learn-section" aria-labelledby="fl-learn-title">
+        <div className="fl-wrap">
+          <h2 id="fl-learn-title" className="fl-h2">
+            {copy.learnTitle}
+          </h2>
+          <ul className="fl-learn">
+            {learn.map(({ href, icon: Icon, label: [title, text], external }) => (
+              <li key={href}>
+                <a href={href} {...(external ? { target: "_blank", rel: "noopener" } : {})}>
+                  <Icon size={20} strokeWidth={2} aria-hidden="true" />
+                  <span className="fl-learn-title">{title}</span>
+                  <span className="fl-learn-text">{text}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="fl-other-language">
+            <a href={copy.otherLanguage.href} hrefLang={copy.otherLanguage.hreflang} lang={copy.otherLanguage.hreflang}>
+              {copy.otherLanguage.text}
+            </a>
+          </p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * The exported page before the app runs: upstream's top bar (only the brand: the search and the switches come with
+ * the app), the landing, and a quiet spinner for an address that opens the editor (lib/forkLanding.ts START_BOOT_SCRIPT
+ * decides which of them shows before the first paint).
+ */
+export function ForkStaticStart() {
+  const lang = useContext(PageLanguage);
+  const copy = LANDING_COPY[lang];
+  return (
+    <>
+      <div className="fl-opening" role="status" aria-label={copy.opening}>
+        <span className="fl-opening-spinner" aria-hidden="true" />
+      </div>
+      <main className="dashboard-shell fl-static">
+        <header className="dashboard-topbar">
+          <a className="dashboard-brand" href={lang === "sl" ? "/sl/" : "/"}>
+            <img src="/assets/layerling/layerling-logo.svg" alt="" width={44} height={44} />
+            <span className="dashboard-brand-text">
+              <span className="dashboard-brand-name">3DnaKlik</span>
+              <span className="dashboard-tagline" data-page-lang={lang}>
+                {copy.tagline}
+              </span>
+            </span>
+          </a>
+        </header>
+        <div className="dashboard-layout">
+          <section className="dashboard-main fl-static-main">
+            <ForkLandingHero language={lang} />
+            <ForkLandingSections language={lang} />
+          </section>
+        </div>
+      </main>
+    </>
+  );
+}

@@ -11,9 +11,8 @@ layerling's and SketchForge's contributors stands as written in the upstream REA
 
 **Where it runs:** the static export, at the root of <https://tools.3dnaklik.si>, as a site of its own: not inside
 a frame, so folder access, install-as-app and offline use work as upstream's do. <https://3dnaklik.si> links to it,
-and "Send to 3DnaKlik" in the export window hands the finished model to that site's instant quote (below). It is not
-meant to be indexed (`noindex`, `robots.txt` disallows all) and may only be framed by `3dnaklik.si` origins
-(`vercel.json`).
+and "Send to 3DnaKlik" in the export window hands the finished model to that site's instant quote (below). It may only
+be framed by `3dnaklik.si` origins (`vercel.json`).
 
 **Build:** Node 22.18 or newer, then `npm ci && npm run export`; the site is in `apps/web/.next-export/`.
 `npm run ci` runs the type check and the unit tests. Importing the repository in Vercel needs no settings:
@@ -39,7 +38,8 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `apps/web/src/lib/languageParam.ts` (`?lang=<code>` from the host page), `apps/web/src/lib/forkFooter.ts` (order
   link, credit, source label), `tests/unit/forkBrandName.test.ts`, `tests/unit/forkLanguageParam.test.ts`,
   `tests/unit/forkConfig.test.ts`.
-- Changed: `apps/web/src/app/layout.tsx` (name, metadata, origin, `noindex`, theme colour),
+- Changed: `apps/web/src/app/layout.tsx` (name, metadata from `forkLandingMeta.ts`, the start page's head script,
+  theme colour),
   `apps/web/src/lib/i18n.ts` (the hooks for the two files above), `apps/web/src/components/AppFooter.tsx` (order link,
   source and credit; no upstream community links; legal pages in a new tab), `apps/web/src/lib/useAppUpdate.ts` and
   `apps/web/src/lib/appUpdate.ts` (two switches, below), the brand name in `apps/web/src/app/page.tsx` and
@@ -76,9 +76,39 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   "Classic look") apply here: `workplaneGrid.ts`, the sketch rules in the theme generator's `EXTRAS`, and the
   labels without "(light theme)" in `apps/web/src/lib/brandName.ts`; `tests/unit/forkViewColours.test.ts`.
 - User guide (`/guide/`, `/navodila/`, ...; layout is upstream's, `docs/guide/` is never edited): `scripts/guide-brand.mjs`
-  puts in the name, look, footer and `noindex` at build time, with hooks marked in `scripts/build-guide.mjs`; English
+  puts in the name, look, footer and robots tag at build time, with hooks marked in `scripts/build-guide.mjs`; English
   and Slovenian sentences that would read wrong or are not true here are reworded in its `GUIDE_REWRITES`. If
   `tests/unit/forkGuideBrand.test.ts` names a wording that is gone after a merge, adjust that pair.
+
+**Start page and search.** The site is open to search engines (`robots.txt` allows all and names the sitemap; no
+`X-Robots-Tag` header). The start page is a landing page in English at `/` and in Slovenian at `/sl/`, each the
+other's `hreflang`, written into the exported HTML (visible text, not hidden: what a search engine or an AI crawler
+that runs no script reads is what a visitor sees) with WebApplication, WebPage, WebSite and Organization data.
+- Files: `apps/web/src/lib/forkLanding.ts` (copy in both languages, addresses, structured data, the head script),
+  `apps/web/src/lib/forkLandingMeta.ts` (title, description, canonical, `hreflang`, Open Graph),
+  `apps/web/src/components/ForkLanding.tsx` and `forkLanding.css` (hero, steps, features, print band, questions,
+  learn links), `apps/web/src/app/sl/page.tsx`, `apps/web/public/assets/3dnaklik/landing/` (the hero picture,
+  a screenshot of the editor), `scripts/fork-export-pages.mjs` (`<html lang="sl">` in the exported `sl/index.html`),
+  `tests/unit/forkLanding.test.ts`. In upstream's `page.tsx` five lines: the import, `<ForkStaticStart />` before the
+  app mounts (in place of upstream's hidden `StaticIntro`), `<ForkLandingHero>` in place of `DashboardWelcome` while
+  there are no designs, `<ForkLandingSections />` above the footer, and no `onShowWelcome` on the footer (the card it
+  brought back is gone).
+- Behaviour: the head script (`START_BOOT_SCRIPT`) decides before the first paint: an address that opens the editor
+  shows a spinner instead of the landing; a visitor with designs gets the dashboard with the sections under it; a
+  visitor whose language is Slovenian is sent from `/` to `/sl/` (search engines read `/` as it is). The first visit
+  hides the dashboard's empty list and tools; the hero's two buttons are its tiles. Switching the language on the
+  start page moves the address between `/` and `/sl/`; `languageParam.ts` reads `/sl/` as a choice of Slovenian.
+- Guide: English and Slovenian pages are indexed and name only each other as `hreflang`; other languages and
+  English fallbacks are `noindex, follow`, and the print page stays `noindex, nofollow` as upstream has it
+  (`guidePageIndexed` in `guide-brand.mjs`). The sitemap lists the two start pages, those guide pages and the tutorials.
+- Tutorials: `content/tutorials/<id>/en.md` and `sl.md` (front matter: `slug`, `title`, `description`, `summary`,
+  `updated`, `time`, `level`; the body in the guide's markup, `{{ui:key}}` for the editor's own labels).
+  `scripts/build-tutorials.mjs` renders them with the guide's renderer to `/tutorials/` and `/vodici/` (never
+  committed), each with its twin as `hreflang`, TechArticle and Breadcrumb data, the editor link near the top and
+  the print quote at the end (`utm_campaign` = the tutorial's id), adds them to the sitemap and writes `/llms.txt`.
+  It runs after the guide in `npm run guide` and `scripts/build-static-export.mjs`.
+- IndexNow: the key file at `apps/web/public/<key>.txt`; submit changed addresses to `https://api.indexnow.org/indexnow`
+  with that key and `keyLocation`.
 
 **Settings** (`apps/web/.env.production`): `NEXT_PUBLIC_SOURCE_CODE_URL` (this fork), `NEXT_PUBLIC_IMPRINT_URL` and
 `NEXT_PUBLIC_PRIVACY_URL` (main-site pages), `NEXT_PUBLIC_SUPPORT_HINT=off` (no upstream donation link),

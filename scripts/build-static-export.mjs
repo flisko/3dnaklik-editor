@@ -28,6 +28,8 @@ run(["scripts/copy-manifold.mjs"]);
 // Both load .ts files, which newer Node versions mention on every run (#819).
 run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/build-japanese-typeface.mjs"]);
 run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/build-guide.mjs"]);
+// 3DnaKlik fork: the tutorials, after the guide, whose sitemap they join (scripts/build-tutorials.mjs).
+run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/build-tutorials.mjs"]);
 run(["scripts/generate-graphite-theme.mjs"]);
 run(["scripts/generate-3dnaklik-theme.mjs"]);
 // Next.js 16 builds with Turbopack unless told otherwise. The CAD worker is
@@ -36,6 +38,8 @@ run(["scripts/generate-3dnaklik-theme.mjs"]);
 // and does not know the flag (#217, #218).
 const nextMajor = Number(createRequire(import.meta.url)("next/package.json").version.split(".")[0]);
 run([nextBin, "build", "apps/web", ...(nextMajor >= 16 ? ["--webpack"] : [])], { STATIC_EXPORT: "true", LAYERLING_BUILD_ID: `${Date.now()}` });
+// 3DnaKlik fork: the Slovenian start page says it is Slovenian (scripts/fork-export-pages.mjs).
+run(["scripts/fork-export-pages.mjs"]);
 run(["scripts/verify-static-worker-assets.mjs"]);
 run(["scripts/generate-service-worker.mjs"]);
 

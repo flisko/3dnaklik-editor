@@ -1,0 +1,608 @@
+/*
+ * 3DnaKlik fork: the landing on the start page (components/ForkLanding.tsx, lib/forkLanding.ts).
+ *
+ * Imported by the component, not by layout.tsx: the brand theme generator only reads the sheets layout.tsx imports,
+ * and these colours are the brand's own already (3dnaklik.si tokens). The hero sits on the editor's own workplane grid
+ * (workplaneGrid.ts: navy, minor lines #3a6c8c, major lines #a78bfa); that grid is the one decorative element.
+ */
+
+.fl-hero,
+.fl-sections,
+.fl-opening {
+  --fl-ink: #06060f;
+  --fl-bg: #0a0a14;
+  --fl-card: #11111e;
+  --fl-hover: #222240;
+  --fl-text: #e8e6f5;
+  --fl-strong: #f5f4fc;
+  --fl-soft: #c4c2dc;
+  --fl-muted: #9d9bba;
+  --fl-line: #23233f;
+  --fl-cyan: #00d4ff;
+  --fl-violet-light: #a78bfa;
+  --fl-display: "Space Grotesk", "Inter", "Avenir Next", Avenir, "Helvetica Neue", Arial, sans-serif;
+  --fl-body: "Inter", "Space Grotesk", "Avenir Next", Avenir, "Helvetica Neue", Arial, sans-serif;
+  color: var(--fl-text);
+  font-family: var(--fl-body);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.fl-wrap {
+  width: min(1180px, 100%);
+  margin-inline: auto;
+}
+
+/* ---------- hero ---------- */
+
+.fl-hero {
+  position: relative;
+  isolation: isolate;
+  /* Full width over the start page's own padding (.dashboard-main, 22px). */
+  margin: -22px -22px 0;
+  padding: clamp(40px, 6.5vw, 92px) 22px clamp(52px, 7vw, 104px);
+  overflow: hidden;
+  border-bottom: 1px solid var(--fl-line);
+}
+
+/* The workplane: 10 mm lines and 50 mm lines, as the editor draws its plate, fading out towards the text. */
+.fl-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgba(167, 139, 250, 0.2) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(167, 139, 250, 0.2) 1px, transparent 1px),
+    linear-gradient(rgba(58, 108, 140, 0.26) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(58, 108, 140, 0.26) 1px, transparent 1px);
+  background-size: 160px 160px, 160px 160px, 32px 32px, 32px 32px;
+  background-position: -1px -1px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 85% at 72% 45%, #000 20%, transparent 78%);
+  mask-image: radial-gradient(ellipse 75% 85% at 72% 45%, #000 20%, transparent 78%);
+}
+
+.fl-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: clamp(32px, 5vw, 64px);
+  align-items: center;
+}
+
+.fl-hero-title {
+  margin: 0;
+  color: var(--fl-strong);
+  font-family: var(--fl-display);
+  font-size: clamp(2.3rem, 1.25rem + 3.3vw, 4.05rem);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.03;
+  text-wrap: balance;
+}
+
+.fl-hero-lead {
+  max-width: 34em;
+  margin: 22px 0 0;
+  color: var(--fl-soft);
+  font-size: clamp(1.02rem, 0.96rem + 0.28vw, 1.15rem);
+  line-height: 1.6;
+}
+
+.fl-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+}
+
+.fl-button {
+  display: inline-flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 22px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-family: var(--fl-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    transform 120ms ease;
+}
+
+.fl-button-primary {
+  color: var(--fl-ink);
+  background: var(--fl-cyan);
+  box-shadow: 0 12px 32px -14px rgba(0, 212, 255, 0.7);
+}
+
+.fl-button-primary:hover {
+  color: var(--fl-ink);
+  background: #5ce3ff;
+}
+
+.fl-button-secondary {
+  color: var(--fl-text);
+  background: rgba(17, 17, 30, 0.72);
+  border-color: #36365f;
+}
+
+.fl-button-secondary:hover {
+  background: var(--fl-hover);
+  border-color: #50508a;
+}
+
+.fl-button:active {
+  transform: translateY(1px);
+}
+
+.fl-button:focus-visible,
+.fl-learn a:focus-visible,
+.fl-other-language a:focus-visible,
+.fl-faq-item summary:focus-visible {
+  outline: 3px solid var(--fl-violet-light);
+  outline-offset: 3px;
+}
+
+.fl-hero-hint {
+  margin: 12px 0 0;
+  color: var(--fl-muted);
+  font-size: 0.875rem;
+}
+
+.fl-trust,
+.fl-print-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fl-trust {
+  color: var(--fl-soft);
+  font-size: 0.9375rem;
+}
+
+.fl-trust li,
+.fl-print-points li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fl-trust svg,
+.fl-print-points svg {
+  flex: none;
+  color: var(--fl-cyan);
+}
+
+.fl-shot {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: #07070f;
+  border: 1px solid #2b2b50;
+  border-radius: 14px;
+  box-shadow:
+    0 44px 90px -44px rgba(0, 212, 255, 0.42),
+    0 0 0 6px rgba(10, 10, 20, 0.6);
+}
+
+.fl-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+}
+
+/* ---------- sections ---------- */
+
+.fl-sections {
+  padding-bottom: 12px;
+}
+
+/* Under a returning visitor's designs: a clear break between their work and the page about the editor. */
+.dashboard-main.has-projects .fl-sections {
+  margin-top: 64px;
+  border-top: 1px solid var(--fl-line);
+}
+
+.fl-section {
+  padding-top: clamp(56px, 8vw, 104px);
+}
+
+.fl-h2 {
+  max-width: 24ch;
+  margin: 0;
+  color: var(--fl-strong);
+  font-family: var(--fl-display);
+  font-size: clamp(1.7rem, 1.2rem + 1.6vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.fl-section-lead {
+  max-width: 40em;
+  margin: 14px 0 0;
+  color: var(--fl-soft);
+  font-size: 1.0625rem;
+}
+
+.fl-h3 {
+  margin: 0;
+  color: var(--fl-text);
+  font-family: var(--fl-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.fl-step p,
+.fl-feature p {
+  margin: 10px 0 0;
+  color: var(--fl-soft);
+  font-size: 0.98rem;
+  line-height: 1.6;
+}
+
+/* Three steps in order: one line runs through their numbers, from the editor's cyan to the print's violet. */
+.fl-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+  margin: 44px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fl-steps::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--fl-cyan), var(--fl-violet-light));
+  opacity: 0.55;
+}
+
+.fl-step-number {
+  position: relative;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  margin-bottom: 20px;
+  place-items: center;
+  color: var(--fl-cyan);
+  background: var(--fl-bg);
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-family: var(--fl-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.fl-step:nth-child(2) .fl-step-number {
+  color: #6cc3ff;
+}
+
+.fl-step:nth-child(3) .fl-step-number {
+  color: var(--fl-violet-light);
+}
+
+.fl-features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 40px;
+  margin: 36px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fl-feature {
+  padding: 26px 0 30px;
+  border-top: 1px solid var(--fl-line);
+}
+
+.fl-feature-icon {
+  display: block;
+  margin-bottom: 14px;
+  color: var(--fl-cyan);
+}
+
+/* The way to the print service: the one panel on the page. */
+.fl-print {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(250px, 0.6fr);
+  gap: 32px 48px;
+  align-items: center;
+  padding: clamp(28px, 4vw, 52px);
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(124, 58, 237, 0.3), transparent 55%),
+    linear-gradient(160deg, #16162c, #0e0e1d);
+  border: 1px solid #2d2d58;
+  border-radius: 18px;
+}
+
+.fl-print-text > p {
+  max-width: 38em;
+  margin: 14px 0 0;
+  color: var(--fl-soft);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.fl-print-points {
+  margin-top: 22px;
+  color: var(--fl-text);
+  font-weight: 500;
+}
+
+.fl-print-action {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.fl-print-hint {
+  margin: 0;
+  color: var(--fl-muted);
+  font-size: 0.9rem;
+}
+
+.fl-faq-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.6fr);
+  gap: 24px 56px;
+  align-items: start;
+}
+
+.fl-faq {
+  border-top: 1px solid var(--fl-line);
+}
+
+.fl-faq-item {
+  border-bottom: 1px solid var(--fl-line);
+}
+
+.fl-faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 2px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.fl-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.fl-faq-item summary::after {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  border-right: 2px solid var(--fl-muted);
+  border-bottom: 2px solid var(--fl-muted);
+  transform: translateY(-3px) rotate(45deg);
+  transition: transform 150ms ease;
+}
+
+.fl-faq-item[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.fl-faq-q {
+  margin: 0;
+  color: var(--fl-text);
+  font-family: var(--fl-display);
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.fl-faq-item summary:hover .fl-faq-q {
+  color: var(--fl-strong);
+}
+
+.fl-faq-item p {
+  max-width: 44em;
+  margin: 0 0 22px;
+  color: var(--fl-soft);
+  line-height: 1.65;
+}
+
+.fl-learn {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 32px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fl-learn a {
+  display: grid;
+  height: 100%;
+  align-content: start;
+  gap: 6px;
+  padding: 20px;
+  color: var(--fl-text);
+  background: rgba(17, 17, 30, 0.6);
+  border: 1px solid var(--fl-line);
+  border-radius: 12px;
+  text-decoration: none;
+}
+
+.fl-learn a:hover {
+  background: var(--fl-card);
+  border-color: #3d3d70;
+}
+
+.fl-learn svg {
+  margin-bottom: 4px;
+  color: var(--fl-violet-light);
+}
+
+.fl-learn-title {
+  font-family: var(--fl-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.fl-learn-text {
+  color: var(--fl-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.fl-other-language {
+  margin: 28px 0 0;
+  font-size: 0.95rem;
+}
+
+.fl-other-language a {
+  color: var(--fl-cyan);
+  text-underline-offset: 3px;
+}
+
+/* ---------- the start page around it ---------- */
+
+/*
+ * A first visit (the hero shows only while there are no designs): the hero's two buttons are the start page's tiles,
+ * and the list of designs, its tools and the install card have nothing to work on yet. They come back with the first
+ * design. The search keeps its place in the bar, so the bar does not shift when it appears.
+ */
+.dashboard-shell:has(.fl-hero) .dashboard-actions-band,
+.dashboard-shell:has(.fl-hero) .design-tabs-heading,
+.dashboard-shell:has(.fl-hero) .design-tabs-header,
+.dashboard-shell:has(.fl-hero) .project-empty,
+.dashboard-shell:has(.fl-hero) .install-app-hint:not(.tablet-hint) {
+  display: none;
+}
+
+.dashboard-shell:has(.fl-hero) .dashboard-search {
+  visibility: hidden;
+}
+
+/* The tablet chapter's card is laid out for a tablet; on a phone's first visit it squeezes to a word a line. */
+@media (max-width: 720px) {
+  .dashboard-shell:has(.fl-hero) .tablet-hint {
+    display: none;
+  }
+}
+
+/* Before the app runs (ForkStaticStart; START_BOOT_SCRIPT in lib/forkLanding.ts set data-start). */
+.fl-opening {
+  display: none;
+}
+
+html[data-start="app"] .fl-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: #0a0a14;
+}
+
+.fl-opening-spinner {
+  width: 34px;
+  height: 34px;
+  border: 3px solid rgba(0, 212, 255, 0.2);
+  border-top-color: #00d4ff;
+  border-radius: 50%;
+  animation: fl-spin 0.9s linear infinite;
+}
+
+@keyframes fl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+html[data-start="app"] .fl-static,
+html[data-start="redirect"] .fl-static,
+html[data-start="returning"] .fl-static-main {
+  display: none;
+}
+
+/* The bar's claim is written in the page's language; a visitor reading another one gets it with the app. */
+html:not([lang="en"]) .fl-static [data-page-lang="en"],
+html:not([lang="sl"]) .fl-static [data-page-lang="sl"] {
+  visibility: hidden;
+}
+
+/* ---------- narrower windows ---------- */
+
+@media (max-width: 980px) {
+  .fl-hero-grid,
+  .fl-faq-wrap,
+  .fl-print {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fl-shot {
+    max-width: 760px;
+  }
+
+  .fl-features,
+  .fl-learn {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .fl-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .fl-steps::before {
+    display: none;
+  }
+
+  .fl-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .fl-hero-actions .fl-button {
+    flex: 1 1 100%;
+  }
+
+  .fl-learn {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-button,
+  .fl-faq-item summary::after {
+    transition: none;
+  }
+
+  .fl-opening-spinner {
+    animation-duration: 2.4s;
+  }
+}

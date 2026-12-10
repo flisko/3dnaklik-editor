@@ -32,8 +32,51 @@ const { BRAND_NAME, brandText } = await import(webLib("brandName.ts"));
 const { UPSTREAM_SOURCE_URL, footerText, orderPrintUrl } = await import(webLib("forkFooter.ts"));
 const { LANGUAGE_INFO } = await import(webLib("languages.ts"));
 
-/** Where this installation runs (the same origin as `ORIGIN` in apps/web/src/app/layout.tsx). */
+/** Where this installation runs (the same origin as `SITE_ORIGIN` in apps/web/src/lib/forkLanding.ts). */
 export const GUIDE_ORIGIN = "https://tools.3dnaklik.si";
+
+/*
+ * Search: the guide in English and Slovenian is indexed, the two languages this installation reworded where upstream's
+ * sentences would not be true here (GUIDE_REWRITES). Every other language stays out of search (noindex, its links still
+ * followed): its text is upstream's as it stands. An indexed page names only the indexed languages as its versions,
+ * and the sitemap lists the start pages, these guide pages and the tutorials (scripts/build-tutorials.mjs adds those).
+ */
+export const INDEXED_GUIDE_LANGUAGES = ["en", "sl"];
+const INDEXED_HREFLANG = new Set(["en", "sl", "x-default"]);
+
+/** Whether a guide page goes into search: an indexed language, its own text (no English stand-in), not a print page. */
+export function guidePageIndexed(language, { noindex = false, englishPath } = {}) {
+  return INDEXED_GUIDE_LANGUAGES.includes(language) && !noindex && !englishPath;
+}
+
+/**
+ * The robots meta tag of a guide page. A page the guide itself keeps out (the print page, a copy of all the others)
+ * stays out as upstream has it; a page out of search only for its language still lets its links be followed.
+ */
+export function guideRobotsMeta(indexed, { noindex = false } = {}) {
+  if (indexed) return '<meta name="robots" content="index, follow, max-image-preview:large">';
+  return `<meta name="robots" content="${noindex ? "noindex, nofollow" : "noindex, follow"}">`;
+}
+
+/** A page's language versions as an indexed page names them: English, Slovenian and x-default. */
+export function indexedAlternates(alternates) {
+  return Object.fromEntries(Object.entries(alternates).filter(([code]) => INDEXED_HREFLANG.has(code)));
+}
+
+/** The start pages, which head the sitemap (app/page.tsx and app/sl/page.tsx; lib/forkLanding.ts). */
+const START_PAGES = [
+  { path: "/", alternates: { en: "/", sl: "/sl/" } },
+  { path: "/sl/", alternates: { en: "/", sl: "/sl/" } },
+];
+
+/** What the sitemap lists: the start pages, then the guide pages that are indexed, with their indexed versions. */
+export function sitemapPages(guidePages) {
+  const indexedDirs = new Set(INDEXED_GUIDE_LANGUAGES.map((code) => `/${LANGUAGE_INFO[code].guideDir}/`));
+  const guide = guidePages
+    .filter((page) => [...indexedDirs].some((dir) => page.path.startsWith(dir)))
+    .map((page) => ({ path: page.path, alternates: indexedAlternates(page.alternates) }));
+  return [...START_PAGES, ...guide];
+}
 
 /** The app's default when NEXT_PUBLIC_SOURCE_CODE_URL is not set (appUpdate.ts). */
 const DEFAULT_SOURCE_CODE_URL = "https://github.com/henmedia/layerling";

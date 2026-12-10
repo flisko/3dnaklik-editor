@@ -56,7 +56,9 @@ import { leaveGuardReleased, provideDesignSaveState } from "@/lib/leaveGuard";
 import { SAVE_NOW_EVENT } from "@/lib/useNewVersionNotice";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { WelcomeGuideBody } from "@/components/WelcomeGuide";
-import { DashboardWelcome, useWelcomeHidden } from "@/components/DashboardWelcome";
+import { useWelcomeHidden } from "@/components/DashboardWelcome";
+// 3DnaKlik fork: the start page as a landing page (ForkLanding.tsx).
+import { ForkLandingHero, ForkLandingSections, ForkStaticStart } from "@/components/ForkLanding";
 import { BrowserBackupNote, DesignTabs, YourBackupCard, type DesignTab } from "@/components/DesignTabs";
 import { InstallAppHint } from "@/components/InstallAppHint";
 import { TabletHint } from "@/components/TabletHint";
@@ -3917,7 +3919,7 @@ export default function Home() {
   };
 
   if (!mounted) {
-    return <StaticIntro />;
+    return <ForkStaticStart />;
   }
 
   const activeProject = activeProjectId ? projects.find((project) => project.id === activeProjectId) ?? null : null;
@@ -5030,9 +5032,7 @@ function Dashboard({
               <UpdatePreview update={update} currentVersion={LYL_CREATED_WITH_VERSION} />
             </aside>
           ) : null}
-          {welcome.hidden === false && !simpleMode ? (
-            <DashboardWelcome open={(!hasProjects && !sharedTotal) || welcomeReopened} onHide={welcome.hide} />
-          ) : null}
+          {!simpleMode && !hasProjects && !sharedTotal ? <ForkLandingHero onCreate={onCreate} onOpenFile={onImportFile} /> : null}
           {/* Order follows what someone actually does: start something new,
               pick up where they left off, open something that exists. The
               same three on both tabs: they do not depend on where designs live. */}
@@ -5892,7 +5892,8 @@ function Dashboard({
               ) : null}
             </>
           )}
-          <AppFooter version={LYL_CREATED_WITH_VERSION} updateInfo={update} onShowWelcome={welcome.hidden && !simpleMode ? showWelcome : undefined} onShowAnnouncement={announcements.closedButActive && !simpleMode ? announcements.reopen : undefined} />
+          {simpleMode ? null : <ForkLandingSections />}
+          <AppFooter version={LYL_CREATED_WITH_VERSION} updateInfo={update} onShowAnnouncement={announcements.closedButActive && !simpleMode ? announcements.reopen : undefined} />
         </section>
       </div>
 

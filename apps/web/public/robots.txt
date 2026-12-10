@@ -1,4 +1,8 @@
-# 3DnaKlik fork: the editor's origin (tools.3dnaklik.si) stays out of search.
-# SEO lives on https://3dnaklik.si; the user guide here (/guide/, /navodila/, ...) is noindex too.
+# 3DnaKlik fork: tools.3dnaklik.si is open to search engines and AI search.
+# Indexed: the start pages (/ English, /sl/ Slovenian), the tutorials (/tutorials/, /vodici/) and the user guide in
+# English and Slovenian (/guide/, /navodila/). The guide in other languages carries noindex on its pages; the editor's
+# own addresses (/?editor=1...) name the start page as their canonical.
 User-agent: *
-Disallow: /
+Allow: /
+
+Sitemap: https://tools.3dnaklik.si/sitemap.xml

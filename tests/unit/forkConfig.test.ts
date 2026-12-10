@@ -51,12 +51,21 @@ describe("the 3DnaKlik installation", () => {
     expect(read("apps/web/src/components/LayerlingEditor.tsx")).toContain("createEmbedHostLink(window, setEmbedHost) ?? createSendBridgeLink(setEmbedHost)");
   });
 
-  it("deploys the static export, framable only by 3dnaklik.si, not indexed, with only versioned files cached for good", () => {
+  it("deploys the static export, framable only by 3dnaklik.si, open to search, with only versioned files cached for good", () => {
     const vercel = JSON.parse(read("vercel.json"));
     expect(vercel).toMatchObject({ framework: null, installCommand: "npm ci", buildCommand: "npm run export", outputDirectory: "apps/web/.next-export" });
     const all = vercel.headers.find((rule: { source: string }) => rule.source === "/(.*)").headers;
     expect(all).toContainEqual({ key: "Content-Security-Policy", value: "frame-ancestors 'self' https://3dnaklik.si https://*.3dnaklik.si" });
-    expect(all).toContainEqual({ key: "X-Robots-Tag", value: "noindex, nofollow" });
+    // Search: no header keeps the site out (README "Start page and search"); the second view's empty helper page stays out.
+    expect(all.some((header: { key: string }) => header.key === "X-Robots-Tag")).toBe(false);
+    expect(vercel.headers.find((rule: { source: string }) => rule.source === "/view.html").headers).toEqual([{ key: "X-Robots-Tag", value: "noindex" }]);
+    const robots = read("apps/web/public/robots.txt");
+    expect(robots).toMatch(/^User-agent: \*\nAllow: \/$/m);
+    expect(robots).not.toMatch(/^Disallow:/m);
+    expect(robots).toContain("Sitemap: https://tools.3dnaklik.si/sitemap.xml");
+    // The Slovenian start page lives in /sl/, and the app finds manifold.js, OCCT and store.php next to the page:
+    // files that are not in /sl/ come from the root (Vercel serves a file that exists before it rewrites).
+    expect(vercel.rewrites).toEqual([{ source: "/sl/:path+", destination: "/:path+" }]);
     const immutable = vercel.headers.filter((rule: { headers: { value: string }[] }) => rule.headers.some((header) => /immutable/.test(header.value)));
     expect(immutable.map((rule: { source: string }) => rule.source).sort()).toEqual(["/_next/static/(.*)", "/occt/:version(\\d+\\.\\d+\\.\\d+)/:file*"]);
     expect(JSON.parse(read("package.json")).engines.node).toBe(">=22.18");

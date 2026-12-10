@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 // 3DnaKlik fork: the guide's name, look, footer and wording on this installation (see the module).
-import { BRAND_STYLE, GUIDE_ORIGIN, brandGuideStrings, brandMessages, guideBrand, guideFooter } from "./guide-brand.mjs";
+import { BRAND_STYLE, GUIDE_ORIGIN, brandGuideStrings, brandMessages, guideBrand, guideFooter, guidePageIndexed, guideRobotsMeta, indexedAlternates, sitemapPages } from "./guide-brand.mjs";
 
 // Builds the user guide: plain static pages from docs/guide/<language>/*.md,
 // written into apps/web/public so the export carries them next to the program.
@@ -1050,10 +1050,12 @@ function pageShell({ language, title, description, path, alternates, chapters, c
     .join("");
   // A page kept out of search (one showing English text, the print page) names no other languages: its canonical is
   // the English page, and alternates on it would contradict that (Antigravity).
-  const alternateLinks = englishPath || noindex ? "" : Object.entries(withDefaultLanguage(alternates))
+  // 3DnaKlik fork: only English and Slovenian go into search, and an indexed page names only those (guide-brand.mjs).
+  const indexed = guidePageIndexed(language, { noindex, englishPath });
+  const alternateLinks = !indexed ? "" : Object.entries(indexedAlternates(withDefaultLanguage(alternates)))
     .map(([code, href]) => `<link rel="alternate" hreflang="${code}" href="${SITE}${href}">`)
     .join("\n    ");
-  // 3DnaKlik fork: every page noindex, our theme colour, the brand's sheet after upstream's (no theme switch, so no
+  // 3DnaKlik fork: search as guide-brand.mjs decides, our theme colour, the brand's sheet after upstream's (no theme switch, so no
   // THEME_SCRIPT), the product's name in the header, and no "tell us in the forum" line (guide-brand.mjs).
   return `<!doctype html>
 <html lang="${strings.htmlLang}"${RTL_LANGUAGES.has(strings.htmlLang.split("-")[0]) ? ' dir="rtl"' : ""}>
@@ -1063,7 +1065,7 @@ function pageShell({ language, title, description, path, alternates, chapters, c
     <title>${escapeHtml(title)}</title>
     <meta name="description" content="${escapeHtml(description)}">
     <link rel="canonical" href="${SITE}${englishPath ?? path}">
-    <meta name="robots" content="noindex, nofollow">
+    ${guideRobotsMeta(indexed, { noindex })}
     <meta name="theme-color" content="#0a0a14">
     ${alternateLinks}
     <meta property="og:title" content="${escapeHtml(title)}">
@@ -1347,7 +1349,8 @@ export async function buildGuide({ log = console.log } = {}) {
     result.pages.unshift({ path: indexPath, alternates: indexAlternates });
   }
 
-  const urls = [{ path: "/", alternates: {} }, ...result.pages];
+  // 3DnaKlik fork: the start pages and the indexed guide pages only (guide-brand.mjs).
+  const urls = sitemapPages(result.pages);
   const entry = ({ path, alternates }) => {
     const links = Object.entries(withDefaultLanguage(alternates)).map(([code, href]) => `\n    <xhtml:link rel="alternate" hreflang="${code}" href="${SITE}${href}"/>`).join("");
     return `  <url>\n    <loc>${SITE}${path}</loc>${links}\n  </url>`;

@@ -164,9 +164,9 @@ describe("the page around the chapters", () => {
     expect(guideFooter({ language: "de", messages, environment, version: "1.2.3" })).toContain('href="https://3dnaklik.si/en/quote"');
   });
 
-  it("runs on the editor's origin, out of search, in the brand look", () => {
-    const layout = readFileSync(path.join(root, "apps/web/src/app/layout.tsx"), "utf8");
-    expect(layout).toContain(`const ORIGIN = "${GUIDE_ORIGIN}";`);
+  it("runs on the editor's origin, its print page out of search, in the brand look", () => {
+    const landing = readFileSync(path.join(root, "apps/web/src/lib/forkLanding.ts"), "utf8");
+    expect(landing).toContain(`export const SITE_ORIGIN = "${GUIDE_ORIGIN}";`);
     const chapters = [{ slug: "shapes", title: "Shapes", summary: "What there is", fallback: false }];
     const page = renderPrintAll({ language: "sl", chapters, printable: [{ chapter: chapters[0], html: "<p>x</p>" }], footer: "", languageLinks: [] });
     expect(page).toContain(`<link rel="canonical" href="${GUIDE_ORIGIN}/navodila/print-all.html">`);

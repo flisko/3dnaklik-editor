@@ -6,6 +6,9 @@ import { isLanguage, type Language } from "@/lib/languages";
  * place, and the next visit without the parameter opens in it too. A code the editor does not speak is ignored.
  * The head script (LANGUAGE_BOOT_SCRIPT) applies it before anything is drawn; detectLanguage() reads it as well, for
  * a browser that refuses storage.
+ *
+ * The Slovenian start page's address, /sl/ (app/sl/page.tsx, lib/forkLanding.ts), asks for Slovenian the same way,
+ * unless the query names a language of its own.
  */
 export const LANGUAGE_PARAM = "lang";
 
@@ -21,12 +24,17 @@ export function languageFromSearch(search: string): Language | null {
   return isLanguage(code) ? code : null;
 }
 
+/** The language a path asks for: Slovenian for the Slovenian start page, else null. */
+export function languageFromPath(pathname: string): Language | null {
+  return /^\/sl(?:\/|$)/.test(pathname) ? "sl" : null;
+}
+
 /** For detectLanguage(): the language the address asks for, kept like a choice in the menu; null for none. */
 export function adoptLanguageParam(
-  target: { location?: { search?: string }; localStorage?: Pick<Storage, "setItem"> },
+  target: { location?: { search?: string; pathname?: string }; localStorage?: Pick<Storage, "setItem"> },
   storageKey: string,
 ): Language | null {
-  const language = languageFromSearch(target.location?.search ?? "");
+  const language = languageFromSearch(target.location?.search ?? "") ?? languageFromPath(target.location?.pathname ?? "");
   if (!language) return null;
   try {
     target.localStorage?.setItem(storageKey, language);
@@ -42,5 +50,5 @@ export function adoptLanguageParam(
  * far. Its own try keeps a missing `location` (the script's tests) or a refused storage from stopping the rest.
  */
 export function languageParamBootScript(storageKey: string): string {
-  return `try{var q=new URLSearchParams(location.search).get(${JSON.stringify(LANGUAGE_PARAM)});q=q&&q.trim().toLowerCase();if(q&&Object.prototype.hasOwnProperty.call(m,q)){l=q;try{localStorage.setItem(${JSON.stringify(storageKey)},q)}catch(e){}}}catch(e){}`;
+  return `try{var q=new URLSearchParams(location.search).get(${JSON.stringify(LANGUAGE_PARAM)});q=q&&q.trim().toLowerCase();if(!(q&&Object.prototype.hasOwnProperty.call(m,q))&&/^\\/sl(?:\\/|$)/.test(location.pathname))q="sl";if(q&&Object.prototype.hasOwnProperty.call(m,q)){l=q;try{localStorage.setItem(${JSON.stringify(storageKey)},q)}catch(e){}}}catch(e){}`;
 }
