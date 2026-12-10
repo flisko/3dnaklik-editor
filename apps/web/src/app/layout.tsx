@@ -26,38 +26,19 @@ import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistratio
 import { BRAND_PALETTE, BRAND_STYLESHEET_HREF, BRAND_STYLESHEET_ID } from "@/lib/appTheme";
 import { DOM_MUTATION_GUARD_SCRIPT } from "@/lib/domMutationGuard";
 import { EDITOR_PROFILE_ELEMENT_ID, parseEditorProfile } from "@/lib/editorProfile";
+import { START_BOOT_SCRIPT } from "@/lib/forkLanding";
+import { landingMetadata } from "@/lib/forkLandingMeta";
 import { FRAMED_SCROLL_GUARD_SCRIPT } from "@/lib/framedScrollGuard";
 import { LANGUAGE_BOOT_SCRIPT } from "@/lib/i18n";
-import { LANGUAGES } from "@/lib/languages";
 import { SHAPE_COLORS_BOOT_SCRIPT } from "@/lib/shapeColors";
 import { SIMPLE_MODE_BOOT_SCRIPT } from "@/lib/simpleMode";
 import { TOOLBAR_SIZE_BOOT_SCRIPT } from "@/lib/toolbarSize";
 import { VIEW_CUBE_POSITION_BOOT_SCRIPT } from "@/lib/viewCubePosition";
 
-// 3DnaKlik fork: the product name, origin and description of this installation (README "3DnaKlik fork").
-const NAME = "3DnaKlik 3D Editor";
-const TITLE = "3DnaKlik 3D Editor - Free 3D CAD for 3D printing in your browser";
-const DESCRIPTION = "Free 3D CAD in your browser, no account: fillets, chamfers, hollowing and threads. Export STL, 3MF or STEP and have it 3D printed by 3DnaKlik.";
-const ORIGIN = "https://tools.3dnaklik.si";
-
-// Tells search engines what this is: a free web application, not an article about one.
-const STRUCTURED_DATA = {
-  "@context": "https://schema.org",
-  "@type": "WebApplication",
-  name: NAME,
-  url: `${ORIGIN}/`,
-  description: DESCRIPTION,
-  applicationCategory: "DesignApplication",
-  operatingSystem: "Any (web browser)",
-  inLanguage: [...LANGUAGES],
-  isAccessibleForFree: true,
-  offers: { "@type": "Offer", price: "0", priceCurrency: "EUR" },
-  image: `${ORIGIN}/assets/layerling/layerling-social.png`,
-  provider: { "@type": "Organization", name: "3DnaKlik", url: "https://3dnaklik.si/" },
-  isBasedOn: "https://github.com/henmedia/layerling",
-  sameAs: ["https://github.com/flisko/3dnaklik-editor"],
-};
-const SOCIAL_CARD = "/assets/layerling/layerling-social.png";
+// 3DnaKlik fork: the product name, origin and description of this installation (README "3DnaKlik fork"). Title,
+// description, canonical, language versions and the structured data are the start page's (lib/forkLanding.ts):
+// English here for /, Slovenian in app/sl/page.tsx; the structured data stands in the landing itself (ForkLanding.tsx),
+// so it is in the language of the page and stays once the app runs.
 
 // Chrome and Edge announce "this can be installed" once, often before React is
 // running. The event is kept for the start page's install button
@@ -65,15 +46,7 @@ const SOCIAL_CARD = "/assets/layerling/layerling-social.png";
 const INSTALL_PROMPT_SCRIPT = `window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__layerlingInstallPrompt=e;window.dispatchEvent(new Event("layerling-install-prompt"))});window.addEventListener("appinstalled",function(){window.__layerlingInstallPrompt=null;window.dispatchEvent(new Event("layerling-install-prompt"))});`;
 
 export const metadata: Metadata = {
-  // Damit die Bilder fuer Linkvorschauen als volle Adresse im Kopf stehen -
-  // relative Angaben liest kein Forum und kein Messenger aus.
-  metadataBase: new URL(ORIGIN),
-  alternates: { canonical: "/" },
-  // The editor's origin stays out of search: SEO lives on 3dnaklik.si.
-  robots: { index: false, follow: false },
-  title: TITLE,
-  description: DESCRIPTION,
-  applicationName: NAME,
+  ...landingMetadata("en"),
   manifest: "/manifest.webmanifest",
   icons: {
     // Das SVG ist das eigentliche Symbol; die .ico steht daneben fuer alles,
@@ -85,21 +58,6 @@ export const metadata: Metadata = {
     // iOS nimmt hier ausschliesslich PNG. Stand da ein SVG, legte
     // "Zum Home-Bildschirm" einen Schnappschuss der Seite ab statt des Symbols.
     apple: { url: "/assets/layerling/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
-  },
-  openGraph: {
-    type: "website",
-    siteName: NAME,
-    title: TITLE,
-    description: DESCRIPTION,
-    url: "/",
-    locale: "en",
-    images: [{ url: SOCIAL_CARD, width: 1280, height: 640, type: "image/png", alt: TITLE }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-    images: [SOCIAL_CARD],
   },
 };
 
@@ -122,6 +80,8 @@ export default function RootLayout({
     <html lang="en" data-theme="dark" data-palette={BRAND_PALETTE} style={{ colorScheme: "dark" }} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
+        {/* 3DnaKlik: what this visit shows first, before the first paint (lib/forkLanding.ts START_BOOT_SCRIPT). */}
+        <script dangerouslySetInnerHTML={{ __html: START_BOOT_SCRIPT }} />
         {/* Before any of React's scripts: a page rearranged by Translate must not crash it (#186). */}
         <script dangerouslySetInnerHTML={{ __html: DOM_MUTATION_GUARD_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: TOOLBAR_SIZE_BOOT_SCRIPT }} />
@@ -140,10 +100,10 @@ export default function RootLayout({
         {/* 3DnaKlik: the brand theme (appTheme.ts), after the app's CSS and before the first paint. */}
         <link id={BRAND_STYLESHEET_ID} rel="stylesheet" href={BRAND_STYLESHEET_HREF} />
         <link rel="preload" href="/assets/3dnaklik/fonts/space-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link rel="preload" href="/assets/3dnaklik/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_SCRIPT }} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }} />
         <HtmlSettingsRestore />
         <PointerKind />
         {children}

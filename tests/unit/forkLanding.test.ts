@@ -1,0 +1,242 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ForkStaticStart, PageLanguageProvider } from "@/components/ForkLanding";
+import { LANGUAGE_BOOT_SCRIPT, LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
+import {
+  LANDING_COPY,
+  LANDING_META,
+  START_BOOT_SCRIPT,
+  isSlovenianStartPath,
+  landingLanguage,
+  landingStructuredData,
+  startPathFor,
+} from "@/lib/forkLanding";
+import { landingMetadata } from "@/lib/forkLandingMeta";
+import { adoptLanguageParam, languageFromPath } from "@/lib/languageParam";
+import { guidePageIndexed, guideRobotsMeta, indexedAlternates, sitemapPages } from "../../scripts/guide-brand.mjs";
+import { readTutorials, renderTutorialList, renderTutorialPage, tutorialSitemapEntries, quoteLink } from "../../scripts/build-tutorials.mjs";
+import { slovenianPage } from "../../scripts/fork-export-pages.mjs";
+import { loadMessages } from "../../scripts/build-guide.mjs";
+
+/*
+ * 3DnaKlik fork: the start page as a landing page in English (/) and Slovenian (/sl/), open to search, and the
+ * tutorials (README "3DnaKlik fork", "Start page and search").
+ */
+
+const root = path.resolve(__dirname, "../..");
+const read = (file: string) => readFileSync(path.join(root, file), "utf8");
+
+type Attributes = Record<string, string>;
+
+/** Runs both head scripts as the browser would: the language first, then what the visit shows. */
+function boot({ href, stored = null, languages = ["en-US"], designs = null }: { href: string; stored?: string | null; languages?: string[]; designs?: string | null }) {
+  const attributes: Attributes = {};
+  const documentElement = { lang: "en", setAttribute: (name: string, value: string) => (attributes[name] = value) };
+  const saved: Record<string, string> = {};
+  const localStorage = {
+    getItem: (key: string) => (key in saved ? saved[key] : key === LANGUAGE_STORAGE_KEY ? stored : key === "layerling.projects" ? designs : null),
+    setItem: (key: string, value: string) => (saved[key] = value),
+  };
+  const url = new URL(href);
+  let replacedWith: string | null = null;
+  const location = { href: url.href, search: url.search, pathname: url.pathname, hash: url.hash, replace: (to: string) => (replacedWith = to) };
+  new Function("document", "navigator", "localStorage", "location", LANGUAGE_BOOT_SCRIPT + ";" + START_BOOT_SCRIPT)(
+    { documentElement },
+    { languages, language: languages[0] },
+    localStorage,
+    location,
+  );
+  return { lang: documentElement.lang, start: attributes["data-start"] ?? null, replacedWith, saved };
+}
+
+describe("the start page's addresses and language (3DnaKlik fork)", () => {
+  it("knows / as English and /sl/ as Slovenian, every other language reading English", () => {
+    expect(landingLanguage("sl")).toBe("sl");
+    expect(landingLanguage("de")).toBe("en");
+    expect(landingLanguage(undefined)).toBe("en");
+    expect(isSlovenianStartPath("/sl/")).toBe(true);
+    expect(isSlovenianStartPath("/sl")).toBe(true);
+    expect(isSlovenianStartPath("/slovar/")).toBe(false);
+    expect(languageFromPath("/sl/")).toBe("sl");
+    expect(languageFromPath("/navodila/oblike.html")).toBeNull();
+  });
+
+  it("moves the start page's address with the language, and leaves the editor's alone", () => {
+    expect(startPathFor("/", "sl")).toBe("/sl/");
+    expect(startPathFor("/sl/", "en")).toBe("/");
+    expect(startPathFor("/sl/", "de")).toBe("/");
+    expect(startPathFor("/sl/", "sl")).toBeNull();
+    expect(startPathFor("/", "en")).toBeNull();
+    expect(startPathFor("/guide/index.html", "sl")).toBeNull();
+  });
+
+  it("takes /sl/ as a choice of Slovenian, unless the query names a language", () => {
+    const saved: Record<string, string> = {};
+    const setItem = (key: string, value: string) => (saved[key] = value);
+    expect(adoptLanguageParam({ location: { search: "", pathname: "/sl/" }, localStorage: { setItem } }, "k")).toBe("sl");
+    expect(saved.k).toBe("sl");
+    expect(adoptLanguageParam({ location: { search: "?lang=en", pathname: "/sl/" }, localStorage: { setItem } }, "k")).toBe("en");
+    expect(adoptLanguageParam({ location: { search: "", pathname: "/" }, localStorage: { setItem } }, "k")).toBeNull();
+  });
+
+  it("shows the landing in the address's language before the first paint", () => {
+    expect(boot({ href: "https://tools.3dnaklik.si/sl/", languages: ["en-US"] })).toMatchObject({ lang: "sl", start: null, replacedWith: null });
+    expect(boot({ href: "https://tools.3dnaklik.si/", languages: ["en-US"] })).toMatchObject({ lang: "en", start: null, replacedWith: null });
+    // A search engine reads / as it is: English, no storage, no redirect.
+    expect(boot({ href: "https://tools.3dnaklik.si/", languages: ["en-US", "en"] }).replacedWith).toBeNull();
+  });
+
+  it("sends a Slovenian visitor of / to /sl/ at once, keeping the rest of the address", () => {
+    expect(boot({ href: "https://tools.3dnaklik.si/", languages: ["sl-SI"] })).toMatchObject({ lang: "sl", start: "redirect", replacedWith: "/sl/" });
+    expect(boot({ href: "https://tools.3dnaklik.si/?utm_source=x#faq", stored: "sl" }).replacedWith).toBe("/sl/?utm_source=x#faq");
+    expect(boot({ href: "https://tools.3dnaklik.si/?lang=sl" }).replacedWith).toBe("/sl/");
+  });
+
+  it("lets someone ask for English on / with ?lang=en, which the Slovenian page's link does", () => {
+    expect(LANDING_COPY.sl.otherLanguage.href).toBe("/?lang=en");
+    expect(boot({ href: "https://tools.3dnaklik.si/?lang=en", stored: "sl", languages: ["sl-SI"] })).toMatchObject({ lang: "en", replacedWith: null });
+  });
+
+  it("keeps the landing out of the way of an address that opens the editor, and of a visitor with designs", () => {
+    expect(boot({ href: "https://tools.3dnaklik.si/?editor=1&resume=1&lang=sl" })).toMatchObject({ start: "app", replacedWith: null, lang: "sl" });
+    expect(boot({ href: "https://tools.3dnaklik.si/", designs: '[{"id":"a"}]' }).start).toBe("returning");
+    expect(boot({ href: "https://tools.3dnaklik.si/", designs: "[]" }).start).toBeNull();
+    expect(boot({ href: "https://tools.3dnaklik.si/", designs: "not json" }).start).toBeNull();
+  });
+});
+
+describe("the start page for search engines (3DnaKlik fork)", () => {
+  it("is indexed, each language under its own canonical, both named as each other's versions", () => {
+    for (const language of ["en", "sl"] as const) {
+      const meta = landingMetadata(language);
+      expect(meta.robots).toMatchObject({ index: true, follow: true });
+      expect(meta.alternates?.canonical).toBe(language === "sl" ? "/sl/" : "/");
+      expect(meta.alternates?.languages).toEqual({ en: "/", sl: "/sl/", "x-default": "/" });
+      expect(meta.title).toBe(LANDING_META[language].title);
+    }
+  });
+
+  it("has titles and descriptions of a length search results show whole", () => {
+    for (const meta of Object.values(LANDING_META)) {
+      expect(meta.title.length).toBeLessThanOrEqual(62);
+      expect(meta.description.length).toBeGreaterThanOrEqual(120);
+      expect(meta.description.length).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it("says the same in both languages: as many steps, features, points and questions", () => {
+    const { en, sl } = LANDING_COPY;
+    expect(sl.steps).toHaveLength(en.steps.length);
+    expect(sl.features.map((feature) => feature.icon)).toEqual(en.features.map((feature) => feature.icon));
+    expect(sl.printPoints).toHaveLength(en.printPoints.length);
+    expect(sl.faq).toHaveLength(en.faq.length);
+    expect(sl.trust).toHaveLength(en.trust.length);
+  });
+
+  it("describes the application, the page, the site and the company, linked by @id, without FAQ markup", () => {
+    const data = landingStructuredData("sl");
+    const types = data["@graph"].map((node) => node["@type"]);
+    expect(types).toEqual(["WebApplication", "WebPage", "WebSite", "Organization"]);
+    const app = data["@graph"][0] as Record<string, unknown>;
+    expect(app).toMatchObject({ url: "https://tools.3dnaklik.si/sl/", inLanguage: "sl", isAccessibleForFree: true, publisher: { "@id": "https://3dnaklik.si/#organization" } });
+    expect(JSON.stringify(data)).not.toContain("FAQPage");
+  });
+
+  it("writes the landing into the exported page, visible, in the page's language, with the structured data", () => {
+    const english = renderToStaticMarkup(createElement(ForkStaticStart));
+    expect(english).toContain(`<h1 id="fl-hero-title" class="fl-hero-title">${LANDING_COPY.en.heroTitle}</h1>`);
+    expect(english).toContain('href="/?editor=1"');
+    expect(english).toContain('type="application/ld+json"');
+    expect(english).not.toContain("visually-hidden");
+    const slovenian = renderToStaticMarkup(createElement(PageLanguageProvider, { language: "sl" }, createElement(ForkStaticStart)));
+    expect(slovenian).toContain(LANDING_COPY.sl.heroTitle);
+    expect(slovenian).toContain('"inLanguage":"sl"');
+    expect(slovenian).toContain('href="/?lang=en"');
+    for (const item of LANDING_COPY.sl.faq) expect(slovenian).toContain(item.q);
+  });
+
+  it("is hooked into upstream's start page with a line each", () => {
+    const page = read("apps/web/src/app/page.tsx");
+    expect(page).toContain("return <ForkStaticStart />;");
+    expect(page).toContain("<ForkLandingHero onCreate={onCreate} onOpenFile={onImportFile} />");
+    expect(page).toContain("{simpleMode ? null : <ForkLandingSections />}");
+    expect(read("apps/web/src/app/sl/page.tsx")).toContain('<PageLanguageProvider language="sl">');
+    expect(read("apps/web/src/app/layout.tsx")).toContain("__html: START_BOOT_SCRIPT");
+  });
+
+  it("gives the exported Slovenian page its language", () => {
+    expect(slovenianPage('<!DOCTYPE html><html lang="en" data-theme="dark">')).toBe('<!DOCTYPE html><html lang="sl" data-theme="dark">');
+    expect(() => slovenianPage("<html>")).toThrow();
+  });
+});
+
+describe("the user guide in search (3DnaKlik fork)", () => {
+  it("indexes English and Slovenian pages of their own text, nothing else", () => {
+    expect(guidePageIndexed("en")).toBe(true);
+    expect(guidePageIndexed("sl")).toBe(true);
+    expect(guidePageIndexed("de")).toBe(false);
+    expect(guidePageIndexed("sl", { englishPath: "/guide/x.html" })).toBe(false);
+    expect(guidePageIndexed("en", { noindex: true })).toBe(false);
+    expect(guideRobotsMeta(false)).toBe('<meta name="robots" content="noindex, follow">');
+    expect(guideRobotsMeta(false, { noindex: true })).toBe('<meta name="robots" content="noindex, nofollow">');
+    expect(indexedAlternates({ en: "/a", sl: "/b", de: "/c", "x-default": "/a" })).toEqual({ en: "/a", sl: "/b", "x-default": "/a" });
+  });
+
+  it("lists the start pages first in the sitemap, then the indexed guide pages", () => {
+    const pages = sitemapPages([
+      { path: "/guide/shapes.html", alternates: { en: "/guide/shapes.html", sl: "/navodila/oblike.html", de: "/anleitung/formen.html" } },
+      { path: "/anleitung/formen.html", alternates: { en: "/guide/shapes.html", de: "/anleitung/formen.html" } },
+      { path: "/navodila/oblike.html", alternates: { en: "/guide/shapes.html", sl: "/navodila/oblike.html" } },
+    ]);
+    expect(pages.map((page) => page.path)).toEqual(["/", "/sl/", "/guide/shapes.html", "/navodila/oblike.html"]);
+    expect(pages[2].alternates).toEqual({ en: "/guide/shapes.html", sl: "/navodila/oblike.html" });
+  });
+});
+
+describe("the tutorials (3DnaKlik fork)", async () => {
+  const tutorials = await readTutorials();
+  const messages = { en: await loadMessages("en"), sl: await loadMessages("sl") };
+
+  it("come in English and Slovenian, with unique slugs and complete front matter", () => {
+    expect(tutorials.length).toBeGreaterThanOrEqual(1);
+    for (const language of ["en", "sl"]) {
+      const slugs = tutorials.map((tutorial) => tutorial.versions[language]?.slug).filter(Boolean);
+      expect(new Set(slugs).size).toBe(slugs.length);
+    }
+    for (const tutorial of tutorials) {
+      for (const version of Object.values(tutorial.versions) as { title: string; description: string; summary: string }[]) {
+        expect(version.title.length).toBeLessThanOrEqual(70);
+        expect(version.description.length).toBeGreaterThanOrEqual(100);
+        expect(version.description.length).toBeLessThanOrEqual(170);
+        expect(version.summary.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("render with the guide's renderer, name their twin as hreflang and end with the way to the quote", () => {
+    for (const tutorial of tutorials) {
+      for (const version of Object.values(tutorial.versions) as { language: "en" | "sl"; slug: string; body: string }[]) {
+        const twin = (Object.values(tutorial.versions) as { language: string }[]).find((other) => other.language !== version.language) ?? null;
+        const html = renderTutorialPage({ version, twin, related: [], messages: messages[version.language] });
+        expect(html).toContain(`<html lang="${version.language}">`);
+        expect(html).toContain('<meta name="robots" content="index, follow, max-image-preview:large">');
+        expect(html).toContain(`href="${quoteLink(version.language, (version as unknown as { id: string }).id)}"`);
+        expect(html).toContain('"@type":"TechArticle"');
+        expect(html).not.toMatch(/\{\{(?:ui|value|icon):|layerling\.com/);
+        if (twin) expect(html).toContain('hreflang="x-default"');
+      }
+    }
+  });
+
+  it("have a list page per language and go into the sitemap with their language versions", () => {
+    const versions = tutorials.map((tutorial) => tutorial.versions.en).filter(Boolean);
+    const list = renderTutorialList({ language: "en", versions, otherHasList: true });
+    for (const version of versions) expect(list).toContain(`/tutorials/${version.slug}.html`);
+    const entries = tutorialSitemapEntries(tutorials);
+    expect(entries[0].path).toBe("/tutorials/");
+    expect(entries.length).toBe(tutorials.reduce((sum, tutorial) => sum + Object.keys(tutorial.versions).length, 0) + 2);
+  });
+});

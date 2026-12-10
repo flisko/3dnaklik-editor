@@ -11,13 +11,19 @@
       "permanent": false
     }
   ],
+  "rewrites": [
+    { "source": "/sl/:path+", "destination": "/:path+" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self' https://3dnaklik.si https://*.3dnaklik.si" },
-        { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
+        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self' https://3dnaklik.si https://*.3dnaklik.si" }
       ]
+    },
+    {
+      "source": "/view.html",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {
       "source": "/_next/static/(.*)",
