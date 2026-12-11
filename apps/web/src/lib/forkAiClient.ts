@@ -126,10 +126,8 @@ export async function finishBuild(id: string, outcome: "cancelled" | "failed", p
     }
   }
 }
-export const textImage = (body: Record<string, unknown>) => post<unknown>("text-image", body);
 export const createGeneration = (body: Record<string, unknown>) => post<unknown>("generations", { ...body, source: "editor" });
 export const getGeneration = (id: string) => request<GenerationLike>(`generations/${id}`);
-export const cancelGeneration = (id: string) => post<unknown>(`generations/${id}/cancel`, {});
 export const printGeneration = (id: string) => post<{ fileId: string; quoteUrl: string }>(`generations/${id}/print`, {});
 
 export type GenerationLike = { id: string; status: "queued" | "running" | "done" | "failed" | "cancelled"; [key: string]: unknown };
