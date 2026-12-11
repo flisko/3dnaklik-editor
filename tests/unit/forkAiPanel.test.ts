@@ -24,6 +24,7 @@ vi.mock("@/lib/forkAiAgent", () => ({ runBuild: vi.fn() }));
 vi.mock("@/lib/forkEditorCommands", () => ({ runEditorCommand: vi.fn(), registerCommandRunner: vi.fn() }));
 
 import { ForkAiPanel } from "@/components/ForkAiPanel";
+import { useAiMesh } from "@/components/ForkAiMeshView";
 import { fetchSession, watchSession } from "@/lib/forkAccount";
 import { runBuild } from "@/lib/forkAiAgent";
 import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
@@ -301,6 +302,118 @@ describe("the AI panel", () => {
     await flush();
     expect(uploadPhoto).toHaveBeenCalledWith(photo, { engine: "meshy", mode: "image_to_3d" });
     expect(panel().textContent).toContain("The model is in your design.");
+  });
+
+  it("keeps a paid photo model when the connection drops while it is made: Try again follows it, with no new create", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 0, paid: 25 } });
+    vi.mocked(uploadPhoto).mockResolvedValue({ generation: { id: "p1", status: "queued" }, balances: { free_gpu: 0, paid: 5 } });
+    vi.mocked(pollGeneration)
+      .mockRejectedValueOnce(new AiApiError("network"))
+      .mockResolvedValueOnce({ id: "p1", status: "done", formats: ["stl"] });
+    vi.mocked(runEditorCommand).mockResolvedValue({ imported: [{ id: "photo-body" }] });
+    await openPanel();
+    const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [new File([new Uint8Array([1])], "cat.jpg", { type: "image/jpeg" })], configurable: true });
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click(button("Continue"));
+    await click(button("Make it 3D · 20 credits"));
+    await flush();
+    expect(panel().textContent).toContain("It is paid for and still being made");
+    expect(button("Try again")).toBeTruthy();
+    await click(button("Try again"));
+    await flush();
+    expect(vi.mocked(pollGeneration).mock.calls.map((call) => call[0])).toEqual(["p1", "p1"]);
+    expect(uploadPhoto).toHaveBeenCalledTimes(1);
+    expect(panel().textContent).toContain("The model is in your design.");
+  });
+
+  it("never offers a second refine while the first is lost on the way: Try again picks it up and replaces the preview", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 15, paid: 30 } });
+    vi.mocked(createGeneration)
+      .mockResolvedValueOnce({ generation: { id: "g1", status: "queued" }, balances: { free_gpu: 15, paid: 26 } })
+      .mockResolvedValueOnce({ generation: { id: "g2", status: "queued" }, balances: { free_gpu: 15, paid: 11 } });
+    vi.mocked(pollGeneration)
+      .mockResolvedValueOnce({ id: "g1", status: "done", formats: ["stl"] })
+      .mockRejectedValueOnce(new AiApiError("network"))
+      .mockResolvedValueOnce({ id: "g2", status: "done", formats: ["stl"] });
+    let imports = 0;
+    vi.mocked(runEditorCommand).mockImplementation(async (action) => (action === "import_file" ? { imported: [{ id: (imports += 1) === 1 ? "preview-body" : "refined-body" }] } : {}));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
+    await openPanel();
+    type("A small dragon figurine");
+    await click(button("Continue"));
+    await click(button("Make a preview · 4 credits"));
+    await flush();
+    await click(button("Add detail and colour · 15 credits"));
+    await flush();
+    expect(panel().textContent).toContain("It is paid for and still being made");
+    expect(button(/Add detail and colour/)).toBeUndefined();
+    await click(button("Try again"));
+    await flush();
+    expect(createGeneration).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(pollGeneration).mock.calls.map((call) => call[0])).toEqual(["g1", "g2", "g2"]);
+    expect(runEditorCommand).toHaveBeenCalledWith("delete_objects", { ids: ["preview-body"] }, expect.anything());
+    expect(panel().textContent).toContain("The model is in your design.");
+  });
+
+  it("goes back to the preview's choice when the refine was refused, and nothing was spent", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 15, paid: 30 } });
+    vi.mocked(createGeneration)
+      .mockResolvedValueOnce({ generation: { id: "g1", status: "done", formats: ["stl"] }, balances: { free_gpu: 15, paid: 26 } })
+      .mockRejectedValueOnce(new AiApiError("meshy_paused", 503));
+    vi.mocked(runEditorCommand).mockResolvedValue({ imported: [{ id: "preview-body" }] });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
+    await openPanel();
+    type("A small dragon figurine");
+    await click(button("Continue"));
+    await click(button("Make a preview · 4 credits"));
+    await flush();
+    await click(button("Add detail and colour · 15 credits"));
+    await flush();
+    expect(panel().textContent).toContain("Meshy is paused right now.");
+    expect(button("Add detail and colour · 15 credits")).toBeTruthy();
+    expect(button("Use this one")).toBeTruthy();
+  });
+
+  it("refuses a second start while a create or a poll is in flight, so nothing is paid twice", async () => {
+    let hook: ReturnType<typeof useAiMesh> | null = null;
+    function Harness() {
+      hook = useAiMesh({ onBalances: () => undefined, onRefresh: () => undefined, onSignedOut: () => undefined });
+      return null;
+    }
+    vi.mocked(createGeneration).mockReturnValue(new Promise(() => undefined));
+    act(() => root!.render(createElement(Harness)));
+    act(() => hook!.startPreview("A dragon"));
+    act(() => {
+      hook!.startPreview("A cat");
+      hook!.startPhoto(new File([new Uint8Array([1])], "cat.jpg", { type: "image/jpeg" }), "");
+    });
+    expect(createGeneration).toHaveBeenCalledTimes(1);
+    expect(uploadPhoto).not.toHaveBeenCalled();
+    expect(hook!.state.prompt).toBe("A dragon");
+
+    // A preview in the design: two clicks on Add detail and colour make one refine; its poll in flight refuses more.
+    act(() => hook!.reset());
+    vi.mocked(createGeneration).mockReset()
+      .mockResolvedValueOnce({ generation: { id: "g1", status: "done", formats: ["stl"] } })
+      .mockResolvedValueOnce({ generation: { id: "g2", status: "queued" } });
+    vi.mocked(pollGeneration).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(runEditorCommand).mockResolvedValue({ imported: [{ id: "preview-body" }] });
+    act(() => hook!.startPreview("A dragon"));
+    await flush();
+    expect(hook!.state.phase).toBe("preview");
+    act(() => {
+      hook!.refine();
+      hook!.refine();
+    });
+    await flush();
+    act(() => hook!.refine());
+    expect(createGeneration).toHaveBeenCalledTimes(2);
+    expect(hook!.state.runningId).toBe("g2");
   });
 
   it("gives its spot to the editor's windows of the title row, as they give it to each other", async () => {

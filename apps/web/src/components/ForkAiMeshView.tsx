@@ -35,8 +35,17 @@ export type MeshState = {
   resultId: string | null;
   /** A finished generation that could not be imported: Try again imports it, without a new spend. */
   pending: GenerationLike | null;
-  /** A generation that failed (its errorCode), a refused call (its code), or a failed import (its message). */
-  failure: { kind: "made" | "call" | "import"; detail: string } | null;
+  /**
+   * The generation created and paid for, until its model is in the design: kept from the moment the create answers, so
+   * a lost connection while it is made does not lose it (Try again follows it again, without a new create).
+   */
+  runningId: string | null;
+  /**
+   * What went wrong: a generation that ended failed or cancelled (its errorCode; refunded), a create that was refused
+   * (its code; nothing spent), the connection lost while following a paid generation (its code), or a failed import
+   * (its message).
+   */
+  failure: { kind: "made" | "call" | "poll" | "import"; detail: string } | null;
   order: { busy: boolean; url: string | null; code: string | null };
 };
 
@@ -51,12 +60,23 @@ const INITIAL: MeshState = {
   previewBodies: [],
   resultId: null,
   pending: null,
+  runningId: null,
   failure: null,
   order: { busy: false, url: null, code: null },
 };
 
 class MadeFailure extends Error {}
 class ImportFailure extends Error {}
+/** Following a created (paid) generation failed: the connection, the session; the generation itself goes on. */
+class PollFailure extends Error {
+  readonly code: string;
+  constructor(code: string) {
+    super(code);
+    this.code = code;
+  }
+}
+
+const FINISHED = ["done", "failed", "cancelled"];
 
 export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
   onBalances: (balances: BuildBalances) => void;
@@ -76,7 +96,7 @@ export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
   /** Imports a finished generation and moves on from it: the preview to its choice, anything else to done. */
   const land = useCallback(async (generation: GenerationLike) => {
     const { step, source, previewBodies } = stateRef.current;
-    patch({ phase: "importing", pending: null, failure: null });
+    patch({ phase: "importing", pending: null, failure: null, runningId: null });
     let bodies: string[];
     try {
       bodies = await importGeneration(generation, source, { download: (id, format) => downloadGenerationFile(id, format), run: runEditorCommand });
@@ -94,76 +114,122 @@ export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
     patch({ phase: "done", resultId: generation.id, previewBodies: [] });
   }, [patch]);
 
-  /** Runs one Meshy job from its create to the design; whatever goes wrong ends in the error phase. */
-  const run = useCallback((create: () => Promise<unknown>) => {
-    controllerRef.current?.abort();
+  /** Follows a created generation until it is finished, then brings its model into the design. */
+  const follow = useCallback(async (generation: GenerationLike, signal: AbortSignal) => {
+    patch({ phase: "making", progress: null, queued: generation.status !== "running", runningId: generation.id, failure: null });
+    let final = generation;
+    if (!FINISHED.includes(generation.status)) {
+      try {
+        final = await pollGeneration(generation.id, (current) => {
+          const progress = typeof current.progress === "number" ? Math.max(0, Math.min(100, Math.round(current.progress))) : null;
+          patch({ progress, queued: current.status === "queued" });
+        }, signal);
+      } catch (error) {
+        if (signal.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+        throw new PollFailure(errorCode(error));
+      }
+    }
+    if (final.status !== "done") throw new MadeFailure(typeof final.errorCode === "string" && final.errorCode ? final.errorCode : final.status);
+    await land(final);
+  }, [land, patch]);
+
+  /** Where a job that went wrong leaves the panel, and what it offers next. */
+  const fail = useCallback((error: unknown) => {
+    if (error instanceof PollFailure) {
+      // Paid and still being made: the id stays, and Try again follows it again. Never back to a choice that spends.
+      patch({ phase: "error", failure: { kind: "poll", detail: error.code } });
+      if (error.code === "unauthorized") latest.current.onSignedOut();
+      return;
+    }
+    if (error instanceof ImportFailure) {
+      patch({ phase: "error", failure: { kind: "import", detail: error.message } });
+      return;
+    }
+    // The generation ended failed or cancelled (refunded), or its create was refused (nothing spent): nothing runs any
+    // more. A refine that did not happen leaves the preview and its choice in place.
+    const phase = stateRef.current.step === "refine" ? "preview" : "error";
+    if (error instanceof MadeFailure) {
+      patch({ phase, runningId: null, failure: { kind: "made", detail: error.message } });
+      latest.current.onRefresh();
+      return;
+    }
+    const code = errorCode(error);
+    patch({ phase, runningId: null, failure: { kind: "call", detail: code } });
+    if (code === "unauthorized") latest.current.onSignedOut();
+    else latest.current.onRefresh();
+  }, [patch]);
+
+  /**
+   * Runs one Meshy job: a create and what follows it, a resumed follow, or an import. One at a time: while a job is in
+   * flight another one is refused (a double click, a second start), so nothing is created, and paid, twice.
+   */
+  const run = useCallback((job: (signal: AbortSignal) => Promise<void>): boolean => {
+    if (controllerRef.current) return false;
     const controller = new AbortController();
     controllerRef.current = controller;
     const { signal } = controller;
     void (async () => {
       try {
-        const { generation, balances } = createdGeneration(await create());
-        if (balances) latest.current.onBalances(balances);
-        patch({ phase: "making", progress: null, queued: generation.status !== "running" });
-        const final = generation.status === "done"
-          ? generation
-          : await pollGeneration(generation.id, (current) => {
-            const progress = typeof current.progress === "number" ? Math.max(0, Math.min(100, Math.round(current.progress))) : null;
-            patch({ progress, queued: current.status === "queued" });
-          }, signal);
-        if (final.status !== "done") throw new MadeFailure(typeof final.errorCode === "string" && final.errorCode ? final.errorCode : final.status);
-        await land(final);
+        await job(signal);
       } catch (error) {
         if (signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
-        // A refine that did not happen leaves the preview and its choice in place.
-        const phase = stateRef.current.step === "refine" && !(error instanceof ImportFailure) ? "preview" : "error";
-        if (error instanceof MadeFailure) {
-          patch({ phase, failure: { kind: "made", detail: error.message } });
-          latest.current.onRefresh();
-        } else if (error instanceof ImportFailure) {
-          patch({ phase, failure: { kind: "import", detail: error.message } });
-        } else {
-          const code = errorCode(error);
-          patch({ phase, failure: { kind: "call", detail: code } });
-          if (code === "unauthorized") latest.current.onSignedOut();
-        }
+        fail(error);
       } finally {
         if (controllerRef.current === controller) controllerRef.current = null;
       }
     })();
-  }, [land, patch]);
+    return true;
+  }, [fail]);
+
+  /** A create, then the generation it made, followed into the design. */
+  const create = useCallback((make: () => Promise<unknown>) => run(async (signal) => {
+    const { generation, balances } = createdGeneration(await make());
+    if (balances) latest.current.onBalances(balances);
+    await follow(generation, signal);
+  }), [follow, run]);
 
   const startPreview = useCallback((prompt: string) => {
-    setState({ ...INITIAL, phase: "starting", step: "preview", source: prompt, prompt });
-    stateRef.current = { ...INITIAL, step: "preview", source: prompt, prompt };
-    run(() => createGeneration({ engine: "meshy", mode: "text_preview", prompt }));
-  }, [run]);
+    if (controllerRef.current) return;
+    const next: MeshState = { ...INITIAL, phase: "starting", step: "preview", source: prompt, prompt };
+    setState(next);
+    stateRef.current = next;
+    create(() => createGeneration({ engine: "meshy", mode: "text_preview", prompt }));
+  }, [create]);
 
   const refine = useCallback(() => {
     const { previewId, prompt } = stateRef.current;
-    if (!previewId) return;
+    if (!previewId || controllerRef.current) return;
     patch({ phase: "starting", step: "refine", failure: null });
     stateRef.current = { ...stateRef.current, step: "refine" };
-    run(() => createGeneration({ engine: "meshy", mode: "text_refine", parentId: previewId, prompt }));
-  }, [patch, run]);
+    create(() => createGeneration({ engine: "meshy", mode: "text_refine", parentId: previewId, prompt }));
+  }, [create, patch]);
 
   const keepPreview = useCallback(() => patch({ phase: "done" }), [patch]);
 
   const startPhoto = useCallback((file: File, prompt: string) => {
+    if (controllerRef.current) return;
     const source = file.name || "photo";
-    setState({ ...INITIAL, phase: "starting", step: "photo", source, prompt });
-    stateRef.current = { ...INITIAL, step: "photo", source, prompt };
+    const next: MeshState = { ...INITIAL, phase: "starting", step: "photo", source, prompt };
+    setState(next);
+    stateRef.current = next;
     const fields: Record<string, string> = { engine: "meshy", mode: "image_to_3d" };
     if (prompt) fields.prompt = prompt;
-    run(() => uploadPhoto(file, fields));
-  }, [run]);
+    create(() => uploadPhoto(file, fields));
+  }, [create]);
 
   /** Try again after a failed import: the same finished generation, no new spend. */
   const retryImport = useCallback(() => {
     const { pending } = stateRef.current;
     if (!pending) return;
-    run(async () => ({ generation: pending }));
-  }, [run]);
+    run(() => land(pending));
+  }, [land, run]);
+
+  /** Try again after the connection was lost: follows the paid generation again, without a new create. */
+  const resumePoll = useCallback(() => {
+    const id = stateRef.current.runningId;
+    if (!id) return;
+    run((signal) => follow({ id, status: "queued" }, signal));
+  }, [follow, run]);
 
   const orderPrint = useCallback(async () => {
     const id = stateRef.current.resultId;
@@ -189,7 +255,13 @@ export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
     setState(INITIAL);
   }, []);
 
-  return { state, startPreview, refine, keepPreview, startPhoto, retryImport, orderPrint, reset };
+  return { state, startPreview, refine, keepPreview, startPhoto, retryImport, resumePoll, orderPrint, reset };
+}
+
+/** The connection lost while a paid generation is made: it goes on, and Try again fetches it (no new spend). */
+function pollFailure(code: string, lang: AiLang): string {
+  const text = aiText(lang);
+  return code === "network" ? text.pollLost : `${errorInfo(code, lang).text} ${text.pollLost}`;
 }
 
 /** A generation that failed: the sentence of its code where there is one, else the code; always the refund. */
@@ -199,7 +271,7 @@ function madeFailure(code: string, lang: AiLang): string {
   return `${info.known ? info.text : text.meshFailed(code)} ${text.refunded}`;
 }
 
-export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, onKeep, onRetryImport, onOrderPrint, onNewRequest, onBack }: {
+export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, onKeep, onRetryImport, onResume, onOrderPrint, onNewRequest, onBack }: {
   lang: AiLang;
   state: MeshState;
   session: Session;
@@ -207,6 +279,7 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
   onRefine: () => void;
   onKeep: () => void;
   onRetryImport: () => void;
+  onResume: () => void;
   onOrderPrint: () => void;
   onNewRequest: () => void;
   onBack: () => void;
@@ -265,9 +338,16 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
           </AiErrorNotice>
         ) : (
           <div className="fork-ai-error" role="alert">
-            <p>{state.failure.kind === "import" ? text.importFailed(state.failure.detail) : madeFailure(state.failure.detail, lang)}</p>
+            <p>
+              {state.failure.kind === "import"
+                ? text.importFailed(state.failure.detail)
+                : state.failure.kind === "poll"
+                  ? pollFailure(state.failure.detail, lang)
+                  : madeFailure(state.failure.detail, lang)}
+            </p>
             <div className="fork-ai-row">
-              {state.failure.kind === "import" ? <button type="button" onClick={onRetryImport}>{text.tryAgain}</button> : null}
+              {state.failure.kind === "import" ? <button className="icon-tag-ok" type="button" onClick={onRetryImport}>{text.tryAgain}</button> : null}
+              {state.failure.kind === "poll" ? <button className="icon-tag-ok" type="button" onClick={onResume}>{text.tryAgain}</button> : null}
               {state.phase === "error" ? <button type="button" onClick={onNewRequest}>{text.newRequest}</button> : null}
             </div>
           </div>

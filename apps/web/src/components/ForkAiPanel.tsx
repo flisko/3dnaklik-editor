@@ -294,6 +294,7 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
                   onRefine={mesh.refine}
                   onKeep={mesh.keepPreview}
                   onRetryImport={mesh.retryImport}
+                  onResume={mesh.resumePoll}
                   onOrderPrint={() => void mesh.orderPrint()}
                   onNewRequest={newRequest}
                   onBack={back}
