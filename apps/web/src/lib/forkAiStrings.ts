@@ -353,6 +353,29 @@ export function errorInfo(code: string, lang: AiLang): ErrorInfo {
   return genericError(code, lang);
 }
 
+/** Without a Retry-After, a rate-limited code check waits as long as a code lives. */
+const SIGN_IN_WAIT_MS = 15 * 60 * 1000;
+
+/**
+ * A rate-limited code check in the sign-in view (rulings R19 and R20), with the wait from the answer's Retry-After (15
+ * minutes without one): minutes under an hour, else hours, both rounded up, at least 1. The main site may lock typed
+ * codes for an address for up to a day while the link in the same email still signs in, so the sentence points to it.
+ * The builds keep rate_limited's own sentence. The Slovenian wait is in the accusative after "čez": minuto, minuti,
+ * minute, minut; uro, uri, ure, ur.
+ */
+export function tooManyTries(retryAfterMs: number | undefined, lang: AiLang): string {
+  const wait = typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs >= 0 ? retryAfterMs : SIGN_IN_WAIT_MS;
+  const minutes = Math.max(1, Math.ceil(wait / 60_000));
+  const inHours = minutes >= 60;
+  const n = inHours ? Math.ceil(wait / 3_600_000) : minutes;
+  if (lang === "sl") {
+    const unit = inHours ? slPlural(n, ["uro", "uri", "ure", "ur"]) : slPlural(n, ["minuto", "minuti", "minute", "minut"]);
+    return `Preveč poskusov. Poskusi znova čez ${n} ${unit} ali uporabi povezavo za prijavo v e-pošti.`;
+  }
+  const unit = inHours ? (n === 1 ? "hour" : "hours") : n === 1 ? "minute" : "minutes";
+  return `Too many tries. Try again in ${n} ${unit}, or use the sign-in link in the email.`;
+}
+
 /* ---------- the steps of a build ---------- */
 
 type StepCall = { name: string; input?: Record<string, unknown> };

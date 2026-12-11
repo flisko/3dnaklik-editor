@@ -135,6 +135,32 @@ describe("the sign-in view", () => {
     expect(button("Continue with Google")).toBeTruthy();
   });
 
+  it("the timeout puts the focus on Try again, from Use email instead or from the page", async () => {
+    await click(button("Continue with Google"));
+    const instead = button("Use email instead")!;
+    act(() => instead.focus());
+    act(() => lastWait().onTimeout());
+    expect(document.activeElement).toBe(button("Try again"));
+    // Once more with the focus fallen to the page (the button it was on went away): Escape reaches the dock again.
+    await click(button("Try again"));
+    await click(button("Continue with Google"));
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    expect(document.activeElement).toBe(document.body);
+    act(() => lastWait().onTimeout());
+    expect(document.activeElement).toBe(button("Try again"));
+  });
+
+  it("the timeout does not take the focus from elsewhere in the editor", async () => {
+    const canvas = document.createElement("canvas");
+    canvas.tabIndex = 0;
+    document.body.append(canvas);
+    await click(button("Continue with Google"));
+    act(() => canvas.focus());
+    act(() => lastWait().onTimeout());
+    expect(button("Try again")).toBeTruthy();
+    expect(document.activeElement).toBe(canvas);
+  });
+
   it("email sends a code and the sixth digit verifies once", async () => {
     await toCodeStep();
     expect(requestEmailCode).toHaveBeenCalledWith("ana@example.com", "en");
@@ -214,6 +240,35 @@ describe("the sign-in view", () => {
     expect(codeField()).toBeTruthy();
   });
 
+  it("a rate-limited code check names the wait from Retry-After, and 15 minutes without one", async () => {
+    vi.mocked(verifyEmailCode)
+      .mockRejectedValueOnce(new AiApiError("rate_limited", 429, { error: "rate_limited" }, 120_000))
+      .mockRejectedValueOnce(new AiApiError("rate_limited", 429, { error: "rate_limited" }));
+    await toCodeStep();
+    fill(codeField(), "482913");
+    await flush();
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("Too many tries. Try again in 2 minutes, or use the sign-in link in the email.");
+    expect(host.textContent).not.toContain("Too many requests at once");
+    // The field is open again: the same code can be typed once the wait is over.
+    expect(codeField()!.readOnly).toBe(false);
+    fill(codeField(), "482913");
+    await flush();
+    expect(verifyEmailCode).toHaveBeenCalledTimes(2);
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("Too many tries. Try again in 15 minutes, or use the sign-in link in the email.");
+  });
+
+  it("speaks the wait in Slovenian", async () => {
+    act(() => root!.unmount());
+    root = createRoot(host);
+    act(() => root!.render(createElement(ForkAiSignIn, { lang: "sl", onSignedIn })));
+    vi.mocked(verifyEmailCode).mockRejectedValueOnce(new AiApiError("rate_limited", 429, { error: "rate_limited" }, 3 * 3_600_000));
+    fill(emailField(), "ana@example.com");
+    await click(button("Pošlji mi kodo"));
+    fill(codeField(), "482913");
+    await flush();
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("Preveč poskusov. Poskusi znova čez 3 ure ali uporabi povezavo za prijavo v e-pošti.");
+  });
+
   it("checks the address before asking for a code", async () => {
     fill(emailField(), "not an address");
     await click(button("Email me a code"));
@@ -240,6 +295,9 @@ describe("the sign-in view", () => {
     await flush();
     expect(host.querySelector(".fork-ai-error")!.textContent).toContain("3DnaKlik could not be reached.");
     expect(codeField()!.readOnly).toBe(true);
+    // The problem shows alone: no "Checking…" spinner beside it.
+    expect(host.querySelector(".fork-ai-busy")).toBeNull();
+    expect(host.textContent).not.toContain("Checking…");
     await click(button("Try again"));
     expect(verifyEmailCode).toHaveBeenCalledTimes(1);
     expect(fetchSession).toHaveBeenCalledTimes(2);

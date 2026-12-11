@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aiLang, aiText, credits, describeStep, errorInfo, ERRORS, printCheckLines, privacyUrl, SIMPLE } from "@/lib/forkAiStrings";
+import { aiLang, aiText, credits, describeStep, errorInfo, ERRORS, printCheckLines, privacyUrl, SIMPLE, tooManyTries } from "@/lib/forkAiStrings";
 
 const ok = (answer: unknown) => ({ ok: true, content: JSON.stringify(answer) });
 const failed = (message: string) => ({ ok: false, content: message });
@@ -113,6 +113,35 @@ describe("AI panel strings", () => {
     expect(errorInfo("code_rate_limited", "sl").text).toBe("Preveč zahtev za kodo. Poskusi znova čez 15 minut.");
     expect(errorInfo("invalid_email", "en").text).toBe("Check the email address.");
     expect(errorInfo("invalid_email", "sl").text).toBe("Preveri e-naslov.");
+  });
+
+  // Ruling R19: a rate-limited code check names the wait from Retry-After, 15 minutes without one.
+  it("names the wait of a rate-limited code check: minutes under an hour, else hours, rounded up", () => {
+    expect(tooManyTries(120_000, "en")).toBe("Too many tries. Try again in 2 minutes, or use the sign-in link in the email.");
+    expect(tooManyTries(7_200_000, "en")).toBe("Too many tries. Try again in 2 hours, or use the sign-in link in the email.");
+    expect(tooManyTries(undefined, "en")).toBe("Too many tries. Try again in 15 minutes, or use the sign-in link in the email.");
+    expect(tooManyTries(Number.NaN, "en")).toBe("Too many tries. Try again in 15 minutes, or use the sign-in link in the email.");
+    expect(tooManyTries(1_000, "en")).toBe("Too many tries. Try again in 1 minute, or use the sign-in link in the email.");
+    expect(tooManyTries(60_000, "en")).toBe("Too many tries. Try again in 1 minute, or use the sign-in link in the email.");
+    expect(tooManyTries(61_000, "en")).toBe("Too many tries. Try again in 2 minutes, or use the sign-in link in the email.");
+    expect(tooManyTries(3_540_001, "en")).toBe("Too many tries. Try again in 1 hour, or use the sign-in link in the email.");
+    expect(tooManyTries(3_600_000, "en")).toBe("Too many tries. Try again in 1 hour, or use the sign-in link in the email.");
+    expect(tooManyTries(3_600_001, "en")).toBe("Too many tries. Try again in 2 hours, or use the sign-in link in the email.");
+    expect(tooManyTries(undefined, "sl")).toBe("Preveč poskusov. Poskusi znova čez 15 minut ali uporabi povezavo za prijavo v e-pošti.");
+    expect([1, 2, 3, 5].map((n) => tooManyTries(n * 60_000, "sl"))).toEqual([
+      "Preveč poskusov. Poskusi znova čez 1 minuto ali uporabi povezavo za prijavo v e-pošti.",
+      "Preveč poskusov. Poskusi znova čez 2 minuti ali uporabi povezavo za prijavo v e-pošti.",
+      "Preveč poskusov. Poskusi znova čez 3 minute ali uporabi povezavo za prijavo v e-pošti.",
+      "Preveč poskusov. Poskusi znova čez 5 minut ali uporabi povezavo za prijavo v e-pošti.",
+    ]);
+    expect([1, 2, 3, 5].map((n) => tooManyTries(n * 3_600_000, "sl"))).toEqual([
+      "Preveč poskusov. Poskusi znova čez 1 uro ali uporabi povezavo za prijavo v e-pošti.",
+      "Preveč poskusov. Poskusi znova čez 2 uri ali uporabi povezavo za prijavo v e-pošti.",
+      "Preveč poskusov. Poskusi znova čez 3 ure ali uporabi povezavo za prijavo v e-pošti.",
+      "Preveč poskusov. Poskusi znova čez 5 ur ali uporabi povezavo za prijavo v e-pošti.",
+    ]);
+    // The builds' own sentence stays as it was.
+    expect(errorInfo("rate_limited", "en").text).toBe("Too many requests at once. Try again later.");
   });
 
   it("wrongCode plural", () => {

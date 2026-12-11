@@ -6,7 +6,7 @@ import { PrivacyLine } from "@/components/ForkAiRequest";
 import { fetchSession, type Session } from "@/lib/forkAccount";
 import { AiApiError, requestEmailCode, verifyEmailCode } from "@/lib/forkAiClient";
 import { codeDigits, openSignInPopup, waitForSession } from "@/lib/forkAiSignIn";
-import { aiText, errorInfo, genericError, type AiLang, type ErrorAction } from "@/lib/forkAiStrings";
+import { aiText, errorInfo, genericError, tooManyTries, type AiLang, type ErrorAction } from "@/lib/forkAiStrings";
 
 /**
  * 3DnaKlik fork: signing in without leaving the editor, one item of the AI panel's conversation. Google or Apple sign
@@ -26,12 +26,17 @@ const CODE_LENGTH = 6;
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
- * A sign-in call's error in words. Too many codes asked for and a bad address have their own sentence, a lost
- * connection keeps its own; every other code (send_failed, invalid_request, sign_in_failed, ...) is named in the
- * generic one, since the build's sentences (invalid_request's "Check the description") would mislead here.
+ * A sign-in call's error in words. Too many codes asked for, too many tries (with the wait the answer named) and a bad
+ * address have their own sentence, a lost connection keeps its own; every other code (send_failed, invalid_request,
+ * sign_in_failed, ...) is named in the generic one, since the build's sentences (invalid_request's "Check the
+ * description") would mislead here.
  */
-function signInProblem(code: string, lang: AiLang, call: "email" | "verify"): { text: string; action: ErrorAction } {
-  if (code === "rate_limited") return errorInfo(call === "email" ? "code_rate_limited" : "rate_limited", lang);
+function signInProblem(error: unknown, lang: AiLang, call: "email" | "verify"): { text: string; action: ErrorAction } {
+  const code = errorCode(error);
+  if (code === "rate_limited") {
+    if (call === "email") return errorInfo("code_rate_limited", lang);
+    return { text: tooManyTries(error instanceof AiApiError ? error.retryAfterMs : undefined, lang), action: "none" };
+  }
   if (code === "invalid_email" || code === "network") return errorInfo(code, lang);
   return genericError(code, lang);
 }
@@ -123,7 +128,10 @@ export function ForkAiSignIn({ lang, onSignedIn }: { lang: AiLang; onSignedIn: (
     const stop = waitForSession({
       onSignedIn: finish,
       onTimeout: () => {
-        if (alive.current) setStep((now) => (now === "popup" ? "timeout" : now));
+        if (!alive.current || step !== "popup") return;
+        // "Use email instead" goes with the popup step: the focus goes on to Try again (unless it is elsewhere).
+        focusNext.current = "tryAgain";
+        setStep("timeout");
       },
     });
     stopWaiting.current = stop;
@@ -178,7 +186,7 @@ export function ForkAiSignIn({ lang, onSignedIn }: { lang: AiLang; onSignedIn: (
       go("code", "code");
     } catch (error) {
       if (!alive.current || moves.current !== move) return;
-      setProblem({ ...signInProblem(errorCode(error), lang, "email"), retry: () => void sendCode(address) });
+      setProblem({ ...signInProblem(error, lang, "email"), retry: () => void sendCode(address) });
     } finally {
       sendingRef.current = false;
       if (alive.current) setSending(false);
@@ -187,12 +195,12 @@ export function ForkAiSignIn({ lang, onSignedIn }: { lang: AiLang; onSignedIn: (
 
   /** After an accepted code the cookie is set: read the session (the wait, still running, would find it too). */
   const loadSession = async (move: number) => {
-    let failure = "sign_in_failed";
+    let failure: unknown = new AiApiError("sign_in_failed");
     try {
       const session = await fetchSession();
       if (session) return finish(session);
     } catch (error) {
-      failure = errorCode(error);
+      failure = error;
     }
     if (!alive.current || done.current || moves.current !== move) return;
     setProblem({
@@ -230,7 +238,7 @@ export function ForkAiSignIn({ lang, onSignedIn }: { lang: AiLang; onSignedIn: (
       }
       // Not an answer about the code (offline, rate-limited, the server failed): the same code may be tried again.
       tried.current.delete(digits);
-      setProblem({ ...signInProblem(failure, lang, "verify"), retry: () => void verify(address, digits) });
+      setProblem({ ...signInProblem(error, lang, "verify"), retry: () => void verify(address, digits) });
       return;
     }
     if (!alive.current || done.current) return;
@@ -307,7 +315,8 @@ export function ForkAiSignIn({ lang, onSignedIn }: { lang: AiLang; onSignedIn: (
               </span>
             ))}
           </div>
-          {busy ? <AiBusy>{text.checking}</AiBusy> : null}
+          {/* An accepted code whose session could not be read shows the problem alone, not "Checking…" beside it. */}
+          {busy && !problem ? <AiBusy>{text.checking}</AiBusy> : null}
           {notice}
           <p id={hintId} className="fork-ai-signin-hint">{words.linkHint}</p>
         </div>
