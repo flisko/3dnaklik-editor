@@ -69,6 +69,7 @@ import { rememberCameraView, useDesignViews } from "@/components/workplane/camer
 import { timedCameraDamping } from "@/lib/cameraInertia";
 import forkDynamic from "next/dynamic"; // 3DnaKlik fork: the AI front door, in a chunk of its own
 import { aiPanelEnabled, FIT_VIEW_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel and its front door
+import { dockRects, frameBoundsInSpan, uncoveredSpan } from "@/lib/forkAiFraming"; // 3DnaKlik fork: frame beside the AI dock
 import { fitCameraDepthRange, frameBounds, panCameraTo, resetCamera, selectionBounds, startViewOf, setCameraOntoPlane, setCameraToViewDirection, setCameraToViewFace, setViewCubeKeepsTurn, stepCameraTurn, syncViewCube, toggleCameraProjection, zoomCameraBy } from "@/components/workplane/cameraRig";
 import { disposeCutPreviewResources, renderFrame } from "@/components/workplane/renderFrame";
 import { DIMENSION_FORMULA_FIELDS, formulaMatchesMillimeters, formulaToRemember, withFieldFormula } from "@/lib/fieldFormulas";
@@ -4574,7 +4575,8 @@ export function WorkplaneViewport({
     setHasStartView(false);
   }, []);
 
-  // 3DnaKlik fork: the AI panel asks for the whole model in view after a build step (keeps the camera's direction).
+  // 3DnaKlik fork: the AI panel asks for the whole model in view after a build step (keeps the camera's direction),
+  // in the part of the view its dock leaves free.
   useEffect(() => {
     let frame = 0;
     const frameModel = () => {
@@ -4582,7 +4584,9 @@ export function WorkplaneViewport({
       if (!state) return;
       const bounds = selectionBounds(state, [...state.shapeRecords.keys()].filter((id) => state.shapeRecords.get(id)?.object.visible));
       if (!bounds) return;
-      frameBounds(state, bounds);
+      const box = state.renderer.domElement.getBoundingClientRect();
+      const canvas = { left: box.left, top: box.top, width: box.width, height: box.height };
+      frameBoundsInSpan(state, bounds, canvas, uncoveredSpan(canvas, dockRects()));
       syncViewCube(state, viewCubeRef.current);
       state.needsRender = true;
     };
