@@ -60,12 +60,15 @@ describe("the engine switch", () => {
     expect(needsRouting("auto", true)).toBe(false);
   });
 
-  it("shows both ways with the suggestion for Auto, the chosen one for an explicit choice, Meshy's photo route for a photo", () => {
+  it("shows both ways with the suggestion for Auto, the chosen one for an explicit choice, a drawing or a photo model for a picture", () => {
     expect(choiceCard("auto", false, { route: "mesh", reason: "A figurine", refinedPrompt: "x" })).toEqual({ options: ["cad", "mesh"], preselected: "mesh" });
     expect(choiceCard("auto", false, { route: null, reason: "", refinedPrompt: "x" })).toEqual({ options: ["cad", "mesh"], preselected: null });
     expect(choiceCard("cad", false)).toEqual({ options: ["cad"], preselected: "cad" });
     expect(choiceCard("mesh", false)).toEqual({ options: ["mesh"], preselected: "mesh" });
-    for (const engine of ["auto", "cad", "mesh"] as const) expect(choiceCard(engine, true)).toEqual({ options: ["photo"], preselected: "photo" });
+    // A picture: Auto offers the editable part from the drawing and Meshy's model of the photo, neither chosen.
+    expect(choiceCard("auto", true)).toEqual({ options: ["cad", "photo"], preselected: null });
+    expect(choiceCard("cad", true)).toEqual({ options: ["cad"], preselected: "cad" });
+    expect(choiceCard("mesh", true)).toEqual({ options: ["photo"], preselected: "photo" });
   });
 
   it("gives the router's restated prompt to the route it suggested only", () => {

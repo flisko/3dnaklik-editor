@@ -115,9 +115,9 @@ describe("the front door on an empty design", () => {
     const heading = section!.querySelector("h2")!;
     expect(heading.textContent).toBe("What do you want to make?");
     expect(section!.getAttribute("aria-labelledby")).toBe(heading.id);
-    expect(section!.textContent).toContain("Describe it and AI builds it right here, as shapes you can change. Or start from a photo.");
+    expect(section!.textContent).toContain("Describe it and AI builds it right here, as shapes you can change. Or start from a drawing with sizes, or a photo.");
     expect(prompt().placeholder).toBe("e.g. a case for a Raspberry Pi 4 with a 30 mm fan and a USB-C opening");
-    expect(buttonNamed("Photo")).toBeTruthy();
+    expect(buttonNamed("Photo or drawing")).toBeTruthy();
     expect(buttonNamed("Build")).toBe(buildButton());
     expect(buttonNamed("Or start with an empty design")).toBeTruthy();
     // The overlay lets the canvas and the ribbon through; only the card takes the pointer (forkAiFrontDoor.css).
@@ -290,10 +290,10 @@ describe("the front door on an empty design", () => {
     language.current = "sl";
     render();
     expect(door()!.querySelector("h2")!.textContent).toBe("Kaj želiš narediti?");
-    expect(door()!.textContent).toContain("Opiši predmet in AI ga zgradi kar tukaj, iz oblik, ki jih lahko spreminjaš. Lahko pa začneš s fotografijo.");
+    expect(door()!.textContent).toContain("Opiši predmet in AI ga zgradi kar tukaj, iz oblik, ki jih lahko spreminjaš. Lahko pa začneš z risbo z merami ali fotografijo.");
     expect(prompt().placeholder).toBe("npr. ohišje za Raspberry Pi 4 s 30 mm ventilatorjem in odprtino za USB-C");
     expect(buttonNamed("Zgradi")).toBeTruthy();
-    expect(buttonNamed("Fotografija")).toBeTruthy();
+    expect(buttonNamed("Fotografija ali risba")).toBeTruthy();
     expect(buttonNamed("Ali začni s praznim projektom")).toBeTruthy();
     expect(door()!.textContent).toContain("Zahteve AI obdelujeta Anthropic (Claude) in Meshy (3D modeli).");
     const chips = [...door()!.querySelectorAll<HTMLButtonElement>(".fork-ai-front-door-chip")];

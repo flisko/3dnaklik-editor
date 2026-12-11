@@ -108,7 +108,9 @@ function post<T>(path: string, body: unknown): Promise<T> {
 
 export const getPricing = () => request<unknown>("pricing");
 export const routePrompt = (prompt: string, locale: "sl" | "en") => post<RouteAnswer>("editor-builds/route", { prompt, locale });
-export const startBuild = (input: { toolset: string; prompt: string; locale: "sl" | "en"; scene: unknown }) => post<BuildTurn>("editor-builds", input);
+/** A picture sent with a build's request, as the backend takes it: JPEG or PNG, base64, at most BUILD_IMAGE_MAX_CHARS. */
+export type BuildImage = { mediaType: "image/jpeg" | "image/png"; data: string };
+export const startBuild = (input: { toolset: string; prompt: string; locale: "sl" | "en"; scene: unknown; image?: BuildImage }) => post<BuildTurn>("editor-builds", input);
 /**
  * Ends a build the client stopped (`cancelled`) or could not go on with (`failed`). `partial` holds the results of the
  * calls of turn `seq` that ran (a prefix, in order); the server ignores them when `seq` is not its current one. It is
@@ -251,6 +253,37 @@ export async function fitPhotoForUpload(file: File, encode: PhotoEncoder = canva
     if (candidate.size <= UPLOAD_MAX_BYTES) return candidate;
   }
   throw new AiApiError("image_too_large", 413, { error: "image_too_large", bytes: smallest.size, limit: UPLOAD_MAX_BYTES });
+}
+
+/** The backend's limit for a build's picture, in base64 characters. */
+export const BUILD_IMAGE_MAX_CHARS = 1_500_000;
+/** Claude reads a picture best at up to 1568 px on its long side; the smaller steps only when that is still too large. */
+const BUILD_IMAGE_STEPS = [1568, 1280, 1024];
+
+async function base64Of(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/**
+ * A drawing or photo for a build, as `startBuild` sends it. Always re-encoded as JPEG (upright, without the camera's
+ * metadata, any image the browser reads), smaller until it fits the backend's limit. Errors: photo_unreadable,
+ * image_too_large.
+ */
+export async function photoForBuild(file: File, encode: PhotoEncoder = canvasPhotoEncoder): Promise<BuildImage> {
+  for (const maxPx of BUILD_IMAGE_STEPS) {
+    let encoded: File;
+    try {
+      encoded = await encode(file, maxPx);
+    } catch {
+      throw new AiApiError("photo_unreadable", 0, null);
+    }
+    const data = await base64Of(encoded);
+    if (data.length <= BUILD_IMAGE_MAX_CHARS) return { mediaType: "image/jpeg", data };
+  }
+  throw new AiApiError("image_too_large", 413, null);
 }
 
 /** Photo to 3D: the same fields and answer as the main site's `/api/app/upload`. */

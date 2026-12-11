@@ -98,12 +98,18 @@ export function needsRouting(engine: Engine, hasPhoto: boolean): boolean {
 }
 
 /**
- * The card that names the price before anything is spent: which offers it shows and which is preselected. A photo
- * always goes to Meshy's photo route; Auto shows both text routes with the router's suggestion (none for
- * `route: null`); an explicit choice shows that one, chosen.
+ * The card that names the price before anything is spent: which offers it shows and which is preselected. A photo is
+ * either a drawing, which Claude builds as an editable part to the sizes written on it, or a photo of an object, which
+ * Meshy makes a 3D model of: Auto offers both with neither chosen (the router reads words, not pictures), an explicit
+ * engine its own. Without a photo, Auto shows both text routes with the router's suggestion (none for `route: null`);
+ * an explicit choice shows that one, chosen.
  */
 export function choiceCard(engine: Engine, hasPhoto: boolean, route: RouteAnswer | null = null): { options: Choice[]; preselected: Choice | null } {
-  if (hasPhoto) return { options: ["photo"], preselected: "photo" };
+  if (hasPhoto) {
+    if (engine === "cad") return { options: ["cad"], preselected: "cad" };
+    if (engine === "mesh") return { options: ["photo"], preselected: "photo" };
+    return { options: ["cad", "photo"], preselected: null };
+  }
   if (engine === "cad") return { options: ["cad"], preselected: "cad" };
   if (engine === "mesh") return { options: ["mesh"], preselected: "mesh" };
   return { options: ["cad", "mesh"], preselected: route?.route ?? null };

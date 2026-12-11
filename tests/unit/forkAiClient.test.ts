@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { downloadGenerationFile, fitPhotoForUpload, pollGeneration, resolveDownloadUrl, sendTurn, uploadPhoto, UPLOAD_MAX_BYTES } from "@/lib/forkAiClient";
+import { BUILD_IMAGE_MAX_CHARS, downloadGenerationFile, fitPhotoForUpload, photoForBuild, pollGeneration, resolveDownloadUrl, sendTurn, uploadPhoto, UPLOAD_MAX_BYTES } from "@/lib/forkAiClient";
 import { finishBuild, readAnswer } from "@/lib/forkAiClient";
 import { SLICER_BACKEND_URL } from "@/lib/forkAiConfig";
 import { json } from "./forkAiSupport";
@@ -216,6 +216,17 @@ describe("photo upload", () => {
     const fitted = await fitPhotoForUpload(big, async (_file, px) => { seen.push(px); return new File([new Uint8Array(sizes[px] ?? 1)], "photo.jpg"); });
     expect(seen).toEqual([2048, 1600]);
     expect(fitted.size).toBeLessThanOrEqual(UPLOAD_MAX_BYTES);
+  });
+  it("re-encodes a build's picture at 1568 px, then smaller until its base64 fits the backend's limit", async () => {
+    // base64 is 4 characters for every 3 bytes: 1,125,001 bytes are just over 1,500,000 characters.
+    const sizes: Record<number, number> = { 1568: 1_125_001, 1280: 1_124_999 };
+    const seen: number[] = [];
+    const image = await photoForBuild(new File([new Uint8Array(3)], "d.png"), async (_file, px) => { seen.push(px); return new File([new Uint8Array(sizes[px] ?? 1)], "photo.jpg"); });
+    expect(seen).toEqual([1568, 1280]);
+    expect(image.mediaType).toBe("image/jpeg");
+    expect(image.data.length).toBeLessThanOrEqual(BUILD_IMAGE_MAX_CHARS);
+    await expect(photoForBuild(new File([new Uint8Array(3)], "d.png"), async () => new File([new Uint8Array(1_200_000)], "p.jpg"))).rejects.toMatchObject({ code: "image_too_large" });
+    await expect(photoForBuild(new File([new Uint8Array(3)], "d.heic"), async () => { throw new Error("decode"); })).rejects.toMatchObject({ code: "photo_unreadable" });
   });
   it("refuses a photo that stays too large", async () => {
     await expect(fitPhotoForUpload(big, async () => new File([new Uint8Array(UPLOAD_MAX_BYTES + 1)], "p.jpg"))).rejects.toMatchObject({ code: "image_too_large" });

@@ -1,4 +1,4 @@
-import { finishBuild, sendTurn, startBuild, type BuildBalances, type BuildTurn, type ToolResult } from "@/lib/forkAiClient";
+import { finishBuild, photoForBuild, sendTurn, startBuild, type BuildBalances, type BuildTurn, type PhotoEncoder, type ToolResult } from "@/lib/forkAiClient";
 import { executeToolCall, type RunCommand, type ToolCall, type ToolOutcome } from "@/lib/forkAiTools";
 import { loadRuntime, type Runtime } from "@/lib/forkAiRuntime";
 import { runEditorCommand } from "@/lib/forkEditorCommands";
@@ -27,6 +27,10 @@ export type BuildApi = Pick<typeof import("@/lib/forkAiClient"), "startBuild" | 
 export type BuildOptions = {
   prompt: string;
   locale: "sl" | "en";
+  /** A drawing or photo of the part, read by Claude with the prompt. */
+  photo?: File | null;
+  /** The tests' stand-in for the canvas that re-encodes the photo. */
+  encodePhoto?: PhotoEncoder;
   api?: BuildApi;
   runtime?: Runtime;
   run?: RunCommand;
@@ -79,13 +83,15 @@ export async function runBuild(options: BuildOptions): Promise<void> {
   // The results of the turn being answered, as they come: Stop and a local failure both send them with the finish.
   let partial: { seq: number; toolResults: ToolResult[] } | undefined;
   try {
+    // The picture first: one that cannot be sent ends the request before anything starts or is paid.
+    const image = options.photo ? await photoForBuild(options.photo, options.encodePhoto) : undefined;
     const runtime = options.runtime ?? (await loadRuntime());
     const scene = await readScene(run, runtime);
     if (signal?.aborted) {
       onEvent({ type: "done", status: "cancelled", charged: false, text: "" });
       return;
     }
-    let turn: BuildTurn = await api.startBuild({ toolset: runtime.toolset, prompt, locale, scene });
+    let turn: BuildTurn = await api.startBuild({ toolset: runtime.toolset, prompt, locale, scene, ...(image ? { image } : {}) });
     buildId = turn.buildId;
     for (;;) {
       onEvent({ type: "turn", seq: turn.seq, text: turn.text });

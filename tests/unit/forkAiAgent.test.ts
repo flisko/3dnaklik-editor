@@ -66,6 +66,21 @@ describe("runBuild", () => {
     expect(s.events.at(-1)).toMatchObject({ type: "done", status: "done", charged: true });
   });
 
+  it("sends a drawing with the start, re-encoded as JPEG in base64; one that cannot be read starts nothing", async () => {
+    const s = setup([turn(1, [], { done: true, status: "done", charged: false, balances, stopReason: "end_turn" })]);
+    const drawing = new File([new Uint8Array([1])], "bracket.png", { type: "image/png" });
+    const encodePhoto = vi.fn(async () => new File([new Uint8Array([104, 105])], "photo.jpg", { type: "image/jpeg" }));
+    await runBuild({ prompt: "as drawn", locale: "sl", photo: drawing, encodePhoto, api: s.api, runtime, run: s.run, onEvent: s.onEvent });
+    expect(encodePhoto).toHaveBeenCalledWith(drawing, 1568);
+    expect(s.api.startBuild).toHaveBeenCalledWith({ toolset: runtime.toolset, prompt: "as drawn", locale: "sl", scene: { shapes: [] }, image: { mediaType: "image/jpeg", data: "aGk=" } });
+
+    const broken = setup([]);
+    await runBuild({ prompt: "as drawn", locale: "sl", photo: drawing, encodePhoto: async () => { throw new Error("decode"); }, api: broken.api, runtime, run: broken.run, onEvent: broken.onEvent });
+    expect(broken.api.startBuild).not.toHaveBeenCalled();
+    expect(broken.api.finishBuild).not.toHaveBeenCalled();
+    expect(broken.events).toEqual([{ type: "error", code: "photo_unreadable" }]);
+  });
+
   it("falls back to a compact object list when the scene is too long", async () => {
     const s = setup([turn(1, [], { done: true, status: "done" })]);
     const objects = Array.from({ length: 900 }, (_, i) => ({ id: `o${i}`, name: "n".repeat(100) }));

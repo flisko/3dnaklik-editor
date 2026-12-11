@@ -42,20 +42,20 @@ export const PHOTO_ONLY_IMAGES: Record<AiLang, string> = {
 export const FRONT_DOOR_TEXT = {
   en: {
     heading: "What do you want to make?",
-    subtitle: "Describe it and AI builds it right here, as shapes you can change. Or start from a photo.",
+    subtitle: "Describe it and AI builds it right here, as shapes you can change. Or start from a drawing with sizes, or a photo.",
     placeholder: "e.g. a case for a Raspberry Pi 4 with a 30 mm fan and a USB-C opening",
     build: "Build",
-    photo: "Photo",
+    photo: "Photo or drawing",
     examples: "Examples",
     startEmpty: "Or start with an empty design",
     off: "Don't show this again",
   },
   sl: {
     heading: "Kaj želiš narediti?",
-    subtitle: "Opiši predmet in AI ga zgradi kar tukaj, iz oblik, ki jih lahko spreminjaš. Lahko pa začneš s fotografijo.",
+    subtitle: "Opiši predmet in AI ga zgradi kar tukaj, iz oblik, ki jih lahko spreminjaš. Lahko pa začneš z risbo z merami ali fotografijo.",
     placeholder: "npr. ohišje za Raspberry Pi 4 s 30 mm ventilatorjem in odprtino za USB-C",
     build: "Zgradi",
-    photo: "Fotografija",
+    photo: "Fotografija ali risba",
     examples: "Primeri",
     // The editor's own word for a design is "projekt" (messages.sl.ts: "Ustvari nov 3D projekt", "Obdržim prazen
     // projekt?"): its instrumental, with the adjective agreeing (masculine "praznim", not the feminine "prazno").

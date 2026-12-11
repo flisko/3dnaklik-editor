@@ -34,6 +34,8 @@ export type BuildState = {
   errorCode: string | null;
   /** The description the build was started with, for starting it again. */
   prompt: string;
+  /** The drawing or photo it was started with, if any: a restart sends it again. */
+  photo: File | null;
   /**
    * The start was refused because a build of the user's is still open (its start answer was lost, a tab was closed):
    * its id, and Stop it's progress, its error, and whether it is stopped (ruling 21).
@@ -61,6 +63,7 @@ const INITIAL: BuildState = {
   stopped: false,
   errorCode: null,
   prompt: "",
+  photo: null,
   active: null,
   check: { running: false, answer: null, error: null },
   lastEventAt: 0,
@@ -96,7 +99,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     endRunRef.current?.();
   }, []);
 
-  const start = useCallback((prompt: string) => {
+  const start = useCallback((prompt: string, photo: File | null = null) => {
     // One build at a time: a second start while one runs does nothing.
     if (controllerRef.current) return;
     const controller = new AbortController();
@@ -105,7 +108,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     const endRun = beginAiRun();
     endRunRef.current = endRun;
     const run = (runs.current += 1);
-    setState({ ...INITIAL, phase: "running", prompt, lastEventAt: Date.now(), run });
+    setState({ ...INITIAL, phase: "running", prompt, photo, lastEventAt: Date.now(), run });
     // The build's end brought no balances: the account is read again, and its balance counts once that answered.
     const refreshBalances = () => {
       void latest.current.onRefresh().then((read) => {
@@ -127,6 +130,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     stopWatchingView.current = unwatch;
     void runBuild({
       prompt,
+      photo,
       locale: lang,
       signal: controller.signal,
       onEvent: (event) => {
@@ -199,8 +203,8 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
 
   /** Starts the same description again, once the open build is stopped (the button names the price). */
   const restart = useCallback(() => {
-    const { prompt } = stateRef.current;
-    if (prompt) start(prompt);
+    const { prompt, photo } = stateRef.current;
+    if (prompt) start(prompt, photo);
   }, [start]);
 
   const reset = useCallback(() => {

@@ -108,6 +108,8 @@ const button = (label: string | RegExp) =>
   [...panel().querySelectorAll<HTMLButtonElement>("button")].find((element) => (typeof label === "string" ? element.textContent?.trim() === label : label.test(element.textContent ?? "")));
 /** The composer's Build: it sends the request; the click that spends names its price on the card that follows. */
 const send = () => panel().querySelector<HTMLButtonElement>(".fork-ai-send")!;
+/** Picks a way on the card that names the price (it starts nothing). */
+const pickWay = (value: string) => act(() => panel().querySelector<HTMLInputElement>(`.fork-ai-choice input[type="radio"][value="${value}"]`)!.click());
 
 function type(text: string) {
   const area = composer()!;
@@ -424,11 +426,53 @@ describe("the AI panel", () => {
     expect(button("Order a print")).toBeTruthy();
   });
 
-  it("takes a photo to Meshy's photo route whatever the engine, for its named price", async () => {
+  it("builds a drawing as an editable part: Auto offers both ways for a picture, and the build gets it with the words", async () => {
+    await openPanel();
+    const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+    const drawing = new File([new Uint8Array([1])], "bracket.png", { type: "image/png" });
+    Object.defineProperty(input, "files", { value: [drawing], configurable: true });
+    URL.createObjectURL = vi.fn(() => "blob:drawing");
+    URL.revokeObjectURL = vi.fn();
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    // A picture without words can go: it is built as drawn.
+    await click(send());
+    expect(routePrompt).not.toHaveBeenCalled();
+    expect(panel().textContent).toContain("Build an editable part from the drawing");
+    expect(panel().textContent).toContain("reads the shape and the sizes written on it");
+    expect(panel().textContent).toContain("Make a 3D model of the photo");
+    // Neither is chosen for the visitor: nothing is spent until one is picked and its priced button clicked.
+    expect(panel().querySelector<HTMLInputElement>('.fork-ai-choice input[type="radio"]:checked')).toBeNull();
+    expect(panel().querySelectorAll(".fork-ai-option-photo")).toHaveLength(1);
+    pickWay("cad");
+    await click(button("Build · 3 credits"));
+    expect(runBuild).toHaveBeenCalledWith(expect.objectContaining({ prompt: "Build the part in the picture, to the sizes written on it.", photo: drawing }));
+  });
+
+  it("builds a drawing with the editable-part engine straight to its card, with the visitor's own words", async () => {
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+    const drawing = new File([new Uint8Array([1])], "bracket.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [drawing], configurable: true });
+    URL.createObjectURL = vi.fn(() => "blob:drawing");
+    URL.revokeObjectURL = vi.fn();
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    type("Make it 5 mm thick");
+    await click(send());
+    expect(panel().textContent).not.toContain("Make a 3D model of the photo");
+    await click(button("Build · 3 credits"));
+    expect(runBuild).toHaveBeenCalledWith(expect.objectContaining({ prompt: "Make it 5 mm thick", photo: drawing }));
+  });
+
+  it("takes a photo to Meshy's photo route with the sculpted-shape engine, for its named price", async () => {
     vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 0, paid: 25 } });
     vi.mocked(uploadPhoto).mockResolvedValue({ generation: { id: "p1", status: "done", formats: ["stl"] } });
     vi.mocked(runEditorCommand).mockResolvedValue({ imported: [{ id: "photo-body" }] });
-    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
     await openPanel();
     const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
     const photo = new File([new Uint8Array([1])], "cat.jpg", { type: "image/jpeg" });
@@ -464,6 +508,7 @@ describe("the AI panel", () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await click(send());
+    pickWay("photo");
     await click(button("Make it 3D · 20 credits"));
     await flush();
     expect(panel().textContent).toContain("It is paid for and still being made");
@@ -1280,6 +1325,7 @@ describe("the AI panel", () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await click(send());
+    pickWay("photo");
     const confirm = button("Make it 3D · 20 credits")!;
     act(() => confirm.focus());
     await click(confirm);

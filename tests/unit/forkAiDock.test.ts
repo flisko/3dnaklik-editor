@@ -203,7 +203,7 @@ describe("the composer", () => {
     const picker = host.querySelector<HTMLInputElement>('input[type="file"]')!;
     const opened = vi.fn();
     picker.addEventListener("click", opened);
-    act(() => button("Photo")!.click());
+    act(() => button("Photo or drawing")!.click());
     expect(opened).toHaveBeenCalledTimes(1);
   });
 

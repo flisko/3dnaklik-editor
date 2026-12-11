@@ -56,8 +56,10 @@ export function ForkAiChoiceView({ lang, options, preselected, reason, prices, s
     if (choice === "mesh") return option.total !== null ? text.meshPrices(credits(option.now, lang), credits(option.total, lang)) : credits(option.now, lang);
     return credits(option.now, lang);
   };
-  const titles: Record<Choice, string> = { cad: text.cadTitle, mesh: text.meshTitle, photo: text.photoTitle };
-  const providers: Record<Choice, string> = { cad: text.cadProvider, mesh: text.meshProvider, photo: text.photoProvider };
+  // With a picture, the editable part is built from it as a drawing; the picture is shown once, by its own way.
+  const titles: Record<Choice, string> = { cad: photo ? text.cadDrawingTitle : text.cadTitle, mesh: text.meshTitle, photo: text.photoTitle };
+  const providers: Record<Choice, string> = { cad: photo ? text.cadDrawingProvider : text.cadProvider, mesh: text.meshProvider, photo: text.photoProvider };
+  const pictured: Choice = options.includes("photo") ? "photo" : "cad";
   return (
     <div className="fork-ai-choice">
       <fieldset className="fork-ai-options">
@@ -75,7 +77,7 @@ export function ForkAiChoiceView({ lang, options, preselected, reason, prices, s
               {choice === "mesh" && meshTooLong ? <small className="qr-code-warning">{text.meshPromptTooLong(MESH_PROMPT_MAX)}</small> : null}
               {options.length > 1 && preselected === choice && reason ? <small className="fork-ai-reason">{reason}</small> : null}
             </span>
-            {choice === "photo" && photoUrl ? <img className="fork-ai-option-photo" src={photoUrl} alt={text.photoAlt} /> : null}
+            {choice === pictured && photoUrl ? <img className="fork-ai-option-photo" src={photoUrl} alt={text.photoAlt} /> : null}
           </label>
         ))}
       </fieldset>

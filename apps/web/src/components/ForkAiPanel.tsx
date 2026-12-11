@@ -271,7 +271,8 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   const begin = (choice: Choice, sent: Sent, prompt: string) => {
     if (choice === "cad") {
       setStage({ kind: "build" });
-      build.start(prompt);
+      // A drawing goes with the description: Claude reads its shape and the sizes written on it.
+      build.start(prompt, sent.photo);
     } else if (choice === "mesh") {
       setStage({ kind: "mesh" });
       mesh.startPreview(prompt);
@@ -377,7 +378,9 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   };
 
   const route = stage.kind === "choose" ? stage.route : null;
-  const prompts = { cad: promptFor("cad", request?.prompt ?? "", route), mesh: promptFor("mesh", request?.prompt ?? "", route) };
+  // A drawing sent without words is built as it is drawn.
+  const cadPrompt = promptFor("cad", request?.prompt ?? "", route) || (request?.photo ? text.drawingPrompt : "");
+  const prompts = { cad: cadPrompt, mesh: promptFor("mesh", request?.prompt ?? "", route) };
   const confirm = (choice: Choice) => {
     if (request) begin(choice, request, choice === "photo" ? request.prompt : prompts[choice]);
   };
@@ -464,7 +467,7 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
             prices={prices}
             session={signedIn}
             prompts={prompts}
-            photo={stage.options.includes("photo") ? request.photo : null}
+            photo={request.photo}
             onConfirm={confirm}
             onBack={() => clearRequest(true)}
           />
