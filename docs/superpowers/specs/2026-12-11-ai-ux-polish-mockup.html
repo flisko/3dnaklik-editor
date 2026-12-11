@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Build with AI: the redesign</title>
+<style>
+  :root{
+    --bg:#0b0e1a; --canvas:#0f1324; --grid:#2b2f63; --gridx:#7b5cff55;
+    --panel:#151a2c; --panel2:#1b2136; --line:#2a3150; --ink:#e8eaf4; --muted:#9aa1bb; --faint:#6b7290;
+    --ai:#22b8d8; --ai-ink:#04202a; --ok:#3ccf7a; --warn:#f2a33a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#070910;color:var(--ink);font:14px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Inter,system-ui,sans-serif;padding:28px}
+  h1{font-size:22px;margin:0 0 4px;font-weight:650}
+  .lede{color:var(--muted);margin:0 0 24px;max-width:70ch}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  @media (max-width:1300px){.grid{grid-template-columns:1fr}}
+  figure{margin:0}
+  figcaption{color:var(--muted);margin:10px 2px 0;max-width:68ch}
+  figcaption b{color:var(--ink)}
+  .screen{position:relative;height:520px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--canvas)}
+  /* editor chrome */
+  .title{height:38px;display:flex;align-items:center;gap:14px;padding:0 12px;background:#10142a;border-bottom:1px solid var(--line);font-size:12.5px}
+  .logo{font-weight:700}
+  .tab{color:var(--muted)} .tab.on{color:var(--ink);border-bottom:2px solid var(--ai);padding-bottom:9px;margin-top:11px}
+  .name{flex:1;max-width:260px;background:#0c1022;border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--ink)}
+  .sp{flex:1}
+  .ai-btn{display:inline-flex;align-items:center;gap:6px;background:var(--ai);color:var(--ai-ink);font-weight:650;border-radius:999px;padding:5px 12px;font-size:12.5px}
+  .ai-btn.ghost{background:transparent;color:var(--ai);border:1px solid var(--ai)}
+  .ribbon{height:46px;display:flex;gap:6px;align-items:center;padding:0 10px;background:#0e1226;border-bottom:1px solid var(--line)}
+  .rg{height:30px;border-radius:7px;border:1.5px solid;opacity:.85}
+  .stage{position:absolute;inset:84px 0 26px 0}
+  .stage svg.floor{position:absolute;inset:0;width:100%;height:100%}
+  .status{position:absolute;left:0;right:0;bottom:0;height:26px;background:#0c1022;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:14px;padding:0 12px}
+  .status .order{color:var(--ai)}
+  /* front door */
+  .door{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(560px,86%);text-align:left}
+  .door h2{font-size:26px;font-weight:650;letter-spacing:-.01em;margin:0 0 4px}
+  .door p{color:var(--muted);margin:0 0 14px}
+  .composer{background:rgba(21,26,44,.94);border:1px solid #39426a;border-radius:14px;padding:12px 12px 10px;box-shadow:0 18px 60px #0008}
+  .composer .ta{min-height:52px;color:var(--ink);font-size:15px}
+  .composer .ta .ph{color:var(--faint)}
+  .row{display:flex;align-items:center;gap:8px}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:12px}
+  .seg span{padding:4px 9px;color:var(--muted)} .seg span.on{background:var(--panel2);color:var(--ink)}
+  .send{margin-left:auto;background:var(--ai);color:var(--ai-ink);font-weight:650;border-radius:9px;padding:6px 12px;font-size:13px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .chip{border:1px solid var(--line);background:#121730;border-radius:999px;padding:5px 11px;font-size:12.5px;color:#cfd3e6}
+  .skip{margin-top:12px;font-size:12.5px;color:var(--muted)} .skip u{color:var(--ink)}
+  /* docked panel */
+  .dock{position:absolute;top:84px;right:0;bottom:26px;width:360px;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column}
+  .dh{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+  .dh b{font-size:14px}
+  .credits{margin-left:auto;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 9px;color:#cfd3e6}
+  .x{color:var(--faint);margin-left:6px}
+  .db{flex:1;overflow:hidden;padding:12px;display:flex;flex-direction:column;gap:10px}
+  .you{align-self:flex-end;max-width:85%;background:#232a45;border-radius:14px 14px 4px 14px;padding:8px 11px}
+  .say{color:#d5d9ea}
+  .steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+  .steps li{display:flex;gap:8px;align-items:center;color:#cfd3e6}
+  .ico{width:18px;height:18px;border-radius:5px;background:#202842;display:grid;place-items:center;font-size:10px;color:var(--ai);flex:none}
+  .done .ico{background:#14301f;color:var(--ok)}
+  .now{color:var(--ink)} .now .ico{background:#0e3440}
+  .more{color:var(--faint);font-size:12px}
+  .thumb{width:100%;height:120px;border-radius:9px;border:1px solid var(--line);background:linear-gradient(#141a30,#0e1224);position:relative;overflow:hidden}
+  .thumb small{position:absolute;left:8px;bottom:6px;color:var(--muted);font-size:11px}
+  .think{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:12.5px}
+  .spin{width:12px;height:12px;border-radius:50%;border:2px solid #2c3b55;border-top-color:var(--ai)}
+  .df{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .stop{align-self:flex-start;border:1px solid #4a3b2a;color:#f0c88f;border-radius:8px;padding:5px 12px;font-size:12.5px}
+  .hint{color:var(--faint);font-size:11.5px}
+  .card{border:1px solid var(--line);border-radius:12px;padding:10px;background:#12172a;display:flex;flex-direction:column;gap:8px}
+  .badge{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--ok)}
+  .primary{background:var(--ai);color:var(--ai-ink);font-weight:650;border-radius:10px;padding:9px 12px;text-align:center}
+  .secondary{border:1px solid var(--line);border-radius:10px;padding:8px 12px;text-align:center;color:#cfd3e6}
+  .input{border:1px solid #39426a;border-radius:10px;padding:8px 10px;color:var(--faint);display:flex;align-items:center}
+  .input .send{padding:4px 9px;font-size:12px}
+  .oauth{display:flex;flex-direction:column;gap:8px}
+  .oauth div{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#191f35;display:flex;gap:10px;align-items:center}
+  .or{display:flex;align-items:center;gap:8px;color:var(--faint);font-size:12px}
+  .or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+  .code{display:flex;gap:6px} .code span{width:36px;height:42px;border:1px solid #39426a;border-radius:8px;display:grid;place-items:center;font-size:18px;font-weight:600}
+  .code span.cur{border-color:var(--ai)}
+  .muted{color:var(--muted)} .small{font-size:12px}
+  .notes{margin-top:30px;max-width:90ch;color:#cfd3e6}
+  .notes li{margin:4px 0}
+</style>
+</head>
+<body>
+<h1>Build with AI: the redesign</h1>
+<p class="lede">AI is the front door: an empty design asks what you want to make. Signing in happens inside the editor (Google or Apple in a small window, or a code from your email). The build runs as a conversation in a full-height panel on the right, and ends with the print order.</p>
+
+<div class="grid">
+
+<!-- 1. FRONT DOOR -->
+<figure>
+<div class="screen">
+  <div class="title"><span class="logo">3DnaKlik</span><span class="tab on">3D EDITOR</span><span class="tab">SKETCH</span><span class="name">Untitled design 3</span><span class="sp"></span><span class="ai-btn">✦ Build with AI</span><span class="muted">⚙</span></div>
+  <div class="ribbon"><div class="rg" style="width:44px;border-color:#22b8d8"></div><div class="rg" style="width:44px;border-color:#3ccf7a"></div><div class="rg" style="width:44px;border-color:#f2c94c"></div><div class="rg" style="width:90px;border-color:#9aa1bb"></div><div class="rg" style="width:44px;border-color:#7b5cff"></div><div class="rg" style="width:150px;border-color:#f2a33a"></div><div class="rg" style="width:150px;border-color:#f2a33a"></div><div class="rg" style="width:120px;border-color:#f06b5b"></div></div>
+  <div class="stage">
+    <svg class="floor" viewBox="0 0 800 420" preserveAspectRatio="none"><g stroke="#2b2f63" stroke-width="1"><path d="M0 420 L330 120 M120 420 L390 120 M240 420 L450 120 M360 420 L510 120 M480 420 L570 120 M600 420 L630 120 M720 420 L690 120 M800 380 L750 120"/><path d="M0 380 H800 M40 330 H780 M80 285 H760 M120 245 H745 M160 210 H730 M190 180 H715 M220 152 H700 M250 128 H690"/></g><path d="M150 420 L420 120" stroke="#3ccf7a" stroke-width="1.5"/><path d="M60 300 L760 200" stroke="#f06b5b" stroke-width="1.2" opacity=".7"/></svg>
+    <div class="door">
+      <h2>What do you want to make?</h2>
+      <p>Describe it. AI builds it right here, as shapes you can change. Or start from a photo.</p>
+      <div class="composer">
+        <div class="ta"><span class="ph">e.g. a case for a Raspberry Pi 4 with a 30 mm fan and a USB-C opening</span></div>
+        <div class="row"><span class="seg"><span class="on">Auto</span><span>Editable part</span><span>Sculpted shape</span></span><span class="muted small">📷 Photo</span><span class="send">Build ↵</span></div>
+      </div>
+      <div class="chips"><span class="chip">Raspberry Pi 4 case</span><span class="chip">Wall hook for a 2 kg bag</span><span class="chip">Cable clips, 6 mm</span><span class="chip">Phone stand</span></div>
+      <div class="skip">Or <u>start with an empty design</u>: pick a shape in the ribbon above.</div>
+    </div>
+  </div>
+  <div class="status"><span class="order">🖨 Order the 3D print → 3DnaKlik</span><span>User guide</span><span>FAQ</span></div>
+</div>
+<figcaption><b>1 · The front door.</b> Shown on an empty design, with no network request until you press Build. It goes away when you place a shape or choose to start empty, and you can turn it off for good. A labelled <b>Build with AI</b> button replaces the small wand icon.</figcaption>
+</figure>
+
+<!-- 2. SIGN IN IN PLACE -->
+<figure>
+<div class="screen">
+  <div class="title"><span class="logo">3DnaKlik</span><span class="tab on">3D EDITOR</span><span class="tab">SKETCH</span><span class="name">Untitled design 3</span><span class="sp"></span><span class="ai-btn ghost">✦ Build with AI</span><span class="muted">⚙</span></div>
+  <div class="ribbon"><div class="rg" style="width:44px;border-color:#22b8d8"></div><div class="rg" style="width:44px;border-color:#3ccf7a"></div><div class="rg" style="width:44px;border-color:#f2c94c"></div><div class="rg" style="width:150px;border-color:#f2a33a"></div></div>
+  <div class="stage"><svg class="floor" viewBox="0 0 800 420" preserveAspectRatio="none"><g stroke="#2b2f63"><path d="M0 420 L330 120 M160 420 L410 120 M320 420 L490 120 M480 420 L570 120"/><path d="M0 380 H800 M60 300 H760 M140 230 H735 M210 165 H705"/></g></svg></div>
+  <div class="dock">
+    <div class="dh"><b>✦ Build with AI</b><span class="sp"></span><span class="x">✕</span></div>
+    <div class="db">
+      <div class="you">a case for a Raspberry Pi 4 with a 30 mm fan and a USB-C opening</div>
+      <div class="say"><b>Sign in to build it.</b> New accounts get 15 free credits. A build like this costs 3.</div>
+      <div class="oauth"><div>G&nbsp; Continue with Google</div><div>&nbsp;Continue with Apple</div></div>
+      <div class="or">or with email</div>
+      <div class="input">you@example.com<span class="sp"></span><span class="send">Email me a code</span></div>
+      <div class="card">
+        <div class="small muted">We sent a 6-digit code to <b style="color:var(--ink)">you@example.com</b></div>
+        <div class="code"><span>4</span><span>8</span><span>2</span><span class="cur"></span><span></span><span></span></div>
+        <div class="small muted">The email also has a link, if you prefer to click.</div>
+      </div>
+    </div>
+    <div class="df"><div class="hint">Your prompt is kept. After signing in you confirm the price with one click.</div></div>
+  </div>
+  <div class="status"><span class="order">🖨 Order the 3D print → 3DnaKlik</span></div>
+</div>
+<figcaption><b>2 · Signing in without leaving the editor.</b> Google or Apple opens a small window that closes itself, and the panel notices within seconds. With email, you type the code here, which also works when the email opens on your phone. Your prompt waits, and the price is named before anything is spent.</figcaption>
+</figure>
+
+<!-- 3. BUILDING -->
+<figure>
+<div class="screen">
+  <div class="title"><span class="logo">3DnaKlik</span><span class="tab on">3D EDITOR</span><span class="tab">SKETCH</span><span class="name">Raspberry Pi 4 case</span><span class="sp"></span><span class="ai-btn ghost">✦ Build with AI</span><span class="muted">⚙</span></div>
+  <div class="ribbon"><div class="rg" style="width:44px;border-color:#22b8d8"></div><div class="rg" style="width:44px;border-color:#3ccf7a"></div><div class="rg" style="width:44px;border-color:#f2c94c"></div><div class="rg" style="width:150px;border-color:#f2a33a"></div></div>
+  <div class="stage">
+    <svg class="floor" viewBox="0 0 800 420" preserveAspectRatio="none"><g stroke="#2b2f63"><path d="M0 420 L330 120 M160 420 L410 120 M320 420 L490 120 M480 420 L570 120"/><path d="M0 380 H800 M60 300 H760 M140 230 H735 M210 165 H705"/></g></svg>
+    <svg style="position:absolute;left:70px;top:70px" width="300" height="220" viewBox="0 0 300 220"><polygon points="20,70 170,20 290,75 140,130" fill="#4fae5c"/><polygon points="20,70 140,130 140,205 20,145" fill="#3b8f48"/><polygon points="140,130 290,75 290,150 140,205" fill="#2f7a3c"/><polygon points="34,72 170,28 276,76 140,122" fill="#5fc06d"/><polygon points="44,74 170,36 262,77 140,114" fill="#367f43"/></svg>
+  </div>
+  <div class="dock">
+    <div class="dh"><b>✦ Build with AI</b><span class="sp"></span><span class="credits">7 credits</span><span class="x">✕</span></div>
+    <div class="db">
+      <div class="you">a case for a Raspberry Pi 4 with a 30 mm fan and a USB-C opening</div>
+      <div class="say">I'll start with the shell, then add the board mounts and the openings.</div>
+      <ul class="steps">
+        <li class="more">＋ 4 earlier steps</li>
+        <li class="done"><span class="ico">✓</span>Hollowed it to a 2 mm wall</li>
+        <li class="done"><span class="ico">✓</span>Added 4 screw bosses, M2.5</li>
+        <li class="done"><span class="ico">✓</span>Added a USB-C opening, 11 × 6 mm</li>
+      </ul>
+      <div class="thumb"><svg width="100%" height="100%" viewBox="0 0 320 120"><polygon points="70,45 170,20 250,48 150,74" fill="#4fae5c"/><polygon points="70,45 150,74 150,108 70,80" fill="#3b8f48"/><polygon points="150,74 250,48 250,82 150,108" fill="#2f7a3c"/></svg><small>Claude took a look · front-right</small></div>
+      <ul class="steps"><li class="now"><span class="ico">◌</span>Adding the fan grille, 30 mm…</li></ul>
+      <div class="think"><span class="spin"></span>Thinking · 12 s</div>
+    </div>
+    <div class="df"><span class="stop">Stop</span><div class="hint">Every step lands in your design and can be undone with Ctrl+Z.</div></div>
+  </div>
+  <div class="status"><span class="order">🖨 Order the 3D print → 3DnaKlik</span></div>
+</div>
+<figcaption><b>3 · Watching it build.</b> It reads like a short chat: your request, Claude's plan, the steps with icons (older ones fold away), and the pictures Claude takes to check its work. The canvas stays clean, without selection handles, and keeps the model in view, which makes it easy to record.</figcaption>
+</figure>
+
+<!-- 4. DONE -->
+<figure>
+<div class="screen">
+  <div class="title"><span class="logo">3DnaKlik</span><span class="tab on">3D EDITOR</span><span class="tab">SKETCH</span><span class="name">Raspberry Pi 4 case</span><span class="sp"></span><span class="ai-btn ghost">✦ Build with AI</span><span class="muted">⚙</span></div>
+  <div class="ribbon"><div class="rg" style="width:44px;border-color:#22b8d8"></div><div class="rg" style="width:44px;border-color:#3ccf7a"></div><div class="rg" style="width:44px;border-color:#f2c94c"></div><div class="rg" style="width:150px;border-color:#f2a33a"></div></div>
+  <div class="stage">
+    <svg class="floor" viewBox="0 0 800 420" preserveAspectRatio="none"><g stroke="#2b2f63"><path d="M0 420 L330 120 M160 420 L410 120 M320 420 L490 120 M480 420 L570 120"/><path d="M0 380 H800 M60 300 H760 M140 230 H735 M210 165 H705"/></g></svg>
+    <svg style="position:absolute;left:70px;top:70px" width="300" height="220" viewBox="0 0 300 220"><polygon points="20,70 170,20 290,75 140,130" fill="#4fae5c"/><polygon points="20,70 140,130 140,205 20,145" fill="#3b8f48"/><polygon points="140,130 290,75 290,150 140,205" fill="#2f7a3c"/><polygon points="44,74 170,36 262,77 140,114" fill="#367f43"/><g fill="#1d4f27"><circle cx="210" cy="150" r="4"/><circle cx="222" cy="145" r="4"/><circle cx="234" cy="140" r="4"/></g></svg>
+  </div>
+  <div class="dock">
+    <div class="dh"><b>✦ Build with AI</b><span class="sp"></span><span class="credits">4 credits</span><span class="x">✕</span></div>
+    <div class="db">
+      <div class="you">a case for a Raspberry Pi 4 with a 30 mm fan and a USB-C opening</div>
+      <div class="more">＋ 14 steps · 2 min 40 s</div>
+      <div class="card">
+        <div class="thumb" style="height:110px"><svg width="100%" height="100%" viewBox="0 0 320 110"><polygon points="70,40 170,15 250,43 150,69" fill="#4fae5c"/><polygon points="70,40 150,69 150,103 70,75" fill="#3b8f48"/><polygon points="150,69 250,43 250,77 150,103" fill="#2f7a3c"/></svg></div>
+        <div class="say">A 93 × 64 × 30 mm case with 2 mm walls, M2.5 mounts for the board, a 30 mm fan grille on top and openings for USB-C and both micro-HDMI ports.</div>
+        <div class="badge">● Ready to print · no problems found</div>
+        <div class="primary">Order a print</div>
+        <div class="row"><span class="secondary" style="flex:1">Download STL</span><span class="secondary" style="flex:1">Undo the build</span></div>
+        <div class="small muted">Used 3 credits · 4 left</div>
+      </div>
+    </div>
+    <div class="df"><div class="input">Ask for a change, e.g. make the walls 3 mm<span class="sp"></span><span class="send">Send · 3</span></div></div>
+  </div>
+  <div class="status"><span class="order">🖨 Order the 3D print → 3DnaKlik</span></div>
+</div>
+<figcaption><b>4 · The result.</b> A short summary, the final picture, the print check, and <b>Order a print</b> as the one main action. You can ask for a change right underneath, with its price on the button.</figcaption>
+</figure>
+
+</div>
+
+<div class="notes">
+<h3>What else changes</h3>
+<ul>
+<li><b>The landing page</b> gets the same prompt in its hero. It opens a new design and starts there.</li>
+<li><b>The sign-in email</b> from the editor leads with the code ("Your 3DnaKlik code: 482 913") and keeps the link below it. The main site's own sign-in emails stay as they are.</li>
+<li><b>Sculpted shapes and photos</b> run in the same conversation: preview, then "Add detail", then the model in your design.</li>
+<li><b>Unchanged:</b> prices, the money rules (nothing is spent without a click that names the price), and no contact with 3dnaklik.si until you use AI.</li>
+</ul>
+</div>
+</body>
+</html>
