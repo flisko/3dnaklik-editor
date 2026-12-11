@@ -1,14 +1,14 @@
 ---
 slug: 3d-modeling-for-beginners
-title: 3D modeling for beginners: your first printable part
-description: Learn 3D modeling from scratch: build a pen holder from a box and three holes, round its corners and export an STL, free in your browser.
+title: "3D modeling for 3D printing: a beginner's first part"
+description: 3D modeling for 3D printing, for beginners: build a pen holder from a box and three holes, round its corners and export an STL, free in your browser.
 summary: Build a desk pen holder from a box and three holes, round its corners and export it for printing in about 15 minutes.
-updated: 2026-12-10
+updated: 2026-12-11
 time: 15 min
 level: beginner
 ---
 
-The easiest way to learn 3D modeling is to make one useful part from start to finish. Here you build a desk pen holder in the free 3DnaKlik 3D Editor: a box with three pen pockets cut by hole shapes and rounded corners, exported as an STL or 3MF file ready to print. The editor runs in your browser, with no install and no account.
+The easiest way to learn 3D modeling for 3D printing is to make one useful part from start to finish. Here you build a desk pen holder in the free 3DnaKlik 3D Editor: a box with three pen pockets cut by hole shapes and rounded corners, exported as an STL or 3MF file ready to print. The editor runs in your browser, with no install and no account.
 
 ## What you will build
 

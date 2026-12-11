@@ -1,6 +1,6 @@
 ---
 slug: brezplacni-programi-za-3d-modeliranje
-title: "Brezplačni programi za 3D modeliranje in 3D tisk: primerjava"
+title: "Brezplačni programi za 3D modeliranje: Tinkercad, FreeCAD, Blender"
 description: Brezplačni program za 3D modeliranje za 3D tisk? Primerjava sedmih: brskalnik ali namestitev, račun, pogoji, izvoz STL, 3MF in STEP ter kaj izbrati.
 summary: Sedem brezplačnih 3D programov na enem mestu: kje tečejo, kaj dovoli brezplačna različica, kaj izvozijo za tisk in kateri ustreza tvojemu projektu.
 updated: 2026-12-11

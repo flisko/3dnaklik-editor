@@ -107,7 +107,7 @@ export const TUTORIAL_STRINGS = {
 };
 
 /** The order in which tutorials are listed: first steps first. Ids not named here follow in alphabetical order. */
-const ORDER = ["first-model", "name-keychain", "box-with-lid", "threads", "tolerances", "edit-stl", "svg-to-stl", "stl-3mf-step", "gridfinity", "cookie-cutter", "free-3d-software", "tinkercad-alternative"];
+const ORDER = ["first-model", "name-keychain", "box-with-lid", "threads", "tolerances", "edit-stl", "svg-to-stl", "image-to-stl", "stl-3mf-step", "stl-to-step", "gridfinity", "cookie-cutter", "gears", "hinges-snap-fits", "enclosure", "free-3d-software", "tinkercad-alternative"];
 
 /** A link to the quote that says, in the main site's analytics, which tutorial sent the visitor. */
 export function quoteLink(language, campaign) {
