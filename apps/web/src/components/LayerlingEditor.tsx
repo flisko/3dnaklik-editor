@@ -1,7 +1,7 @@
 "use client";
 import { registerCommandRunner } from "@/lib/forkEditorCommands"; // 3DnaKlik fork: the AI panel
 import forkDynamic from "next/dynamic"; // 3DnaKlik fork: the AI panel, loaded only where the build switches it on
-import { aiPanelEnabled, OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel
+import { aiPanelEnabled, CLEAR_SELECTION_EVENT, OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel
 import { pressedKey } from "@/lib/keyPressed";
 import { NoticeHelpLink } from "@/components/NoticeHelpLink";
 import { UnsavedDesignBanner } from "@/components/UnsavedDesignBanner";
@@ -21628,7 +21628,11 @@ export function LayerlingEditor({
     };
     window.addEventListener(OPEN_AI_EVENT, openAi);
     window.addEventListener(OPEN_EXPORT_EVENT, openExport);
+    // 3DnaKlik fork: a running build leaves no selection handles over the model.
+    const clearSelection = () => selectSetIds([]);
+    window.addEventListener(CLEAR_SELECTION_EVENT, clearSelection);
     return () => {
+      window.removeEventListener(CLEAR_SELECTION_EVENT, clearSelection);
       window.removeEventListener(OPEN_AI_EVENT, openAi);
       window.removeEventListener(OPEN_EXPORT_EVENT, openExport);
     };

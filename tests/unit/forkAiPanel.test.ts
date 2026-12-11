@@ -47,7 +47,7 @@ import { runBuild } from "@/lib/forkAiAgent";
 import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
 import { AiApiError, createGeneration, downloadGenerationFile, finishBuild, getPricing, pollGeneration, routePrompt, uploadPhoto } from "@/lib/forkAiClient";
 import { runEditorCommand } from "@/lib/forkEditorCommands";
-import { OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
+import { CLEAR_SELECTION_EVENT, FIT_VIEW_EVENT, OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
 import { aiDockStore, openAiPanel, PENDING_KEY } from "@/lib/forkAiHandoff";
 import { resetAiResumeForTests } from "@/lib/forkAiResume";
 import { streamLines } from "@/lib/forkAiStream";
@@ -185,6 +185,48 @@ describe("the AI panel", () => {
     expect(panel().querySelectorAll('input[name="fork-ai-choice"]')).toHaveLength(2);
     expect(panel().querySelector('input[name="fork-ai-choice"]:checked')).toBeNull();
     expect(button("Continue")!.disabled).toBe(true);
+  });
+
+  it("a build clears the selection after each change and stops fitting once the visitor moves the view", async () => {
+    const stage = document.createElement("div");
+    stage.className = "workplane-stage";
+    const canvas = document.createElement("canvas");
+    stage.appendChild(canvas);
+    document.body.appendChild(stage);
+    const clears = vi.fn();
+    const fits = vi.fn();
+    window.addEventListener(CLEAR_SELECTION_EVENT, clears);
+    window.addEventListener(FIT_VIEW_EVENT, fits);
+    const call = (id: string) => ({ id, name: "create_shape", input: {} });
+    const changed = (id: string) => ({ type: "step" as const, phase: "end" as const, call: call(id), result: { toolUseId: id, ok: true, content: "{}", mutated: true } });
+    let emit: ((event: Parameters<Parameters<typeof runBuild>[0]["onEvent"]>[0]) => void) | null = null;
+    let finish: (() => void) | null = null;
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      emit = onEvent;
+      return new Promise((resolve) => { finish = () => resolve(); });
+    });
+    try {
+      await openPanel();
+      type("A wall bracket");
+      await click(send());
+      await click(button("Build · 3 credits"));
+      act(() => { emit!(changed("a")); emit!(changed("b")); emit!(changed("c")); });
+      expect(clears).toHaveBeenCalledTimes(3);
+      expect(fits).toHaveBeenCalledTimes(3);
+      canvas.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      act(() => emit!(changed("d")));
+      expect(clears).toHaveBeenCalledTimes(4);
+      expect(fits).toHaveBeenCalledTimes(3);
+      act(() => emit!({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "Ready." }));
+      expect(clears).toHaveBeenCalledTimes(5);
+      expect(fits).toHaveBeenCalledTimes(3);
+      act(() => finish!());
+      await flush();
+    } finally {
+      window.removeEventListener(CLEAR_SELECTION_EVENT, clears);
+      window.removeEventListener(FIT_VIEW_EVENT, fits);
+      stage.remove();
+    }
   });
 
   it("keeps Stop in sight while Claude builds, then says what it cost and opens the export window for the print", async () => {

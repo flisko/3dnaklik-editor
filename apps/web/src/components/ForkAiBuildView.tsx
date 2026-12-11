@@ -5,6 +5,7 @@ import { AiBusy, AiErrorNotice, errorCode } from "@/components/ForkAiCommon";
 import { ForkAiBuildStream } from "@/components/ForkAiBuildStream";
 import { costLine, ForkAiResultCard } from "@/components/ForkAiResultCard";
 import { runBuild } from "@/lib/forkAiAgent";
+import { CLEAR_SELECTION_EVENT, FIT_VIEW_EVENT } from "@/lib/forkAiConfig";
 import { finishBuild, type BuildBalances } from "@/lib/forkAiClient";
 import { loadRuntime } from "@/lib/forkAiRuntime";
 import type { BuildEntry } from "@/lib/forkAiStream";
@@ -77,7 +78,12 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
   // The callbacks of the latest render, for events that arrive later.
   const latest = useRef({ onBalances, onRefresh, onSignedOut });
   latest.current = { onBalances, onRefresh, onSignedOut };
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  // The visitor touching the canvas stops the fitting for the rest of that build; the listeners go when it ends.
+  const stopWatchingView = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+    stopWatchingView.current?.();
+  }, []);
 
   const start = useCallback((prompt: string) => {
     // One build at a time: a second start while one runs does nothing.
@@ -86,6 +92,18 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     controllerRef.current = controller;
     setState({ ...INITIAL, phase: "running", prompt, lastEventAt: Date.now(), run: (runs.current += 1) });
     let texts = 0;
+    let visitorMovedView = false;
+    const onViewTouched = (event: Event) => {
+      if (event.target instanceof Element && event.target.matches(".workplane-stage canvas")) visitorMovedView = true;
+    };
+    document.addEventListener("pointerdown", onViewTouched, { capture: true, passive: true });
+    document.addEventListener("wheel", onViewTouched, { capture: true, passive: true });
+    const unwatch = () => {
+      document.removeEventListener("pointerdown", onViewTouched, { capture: true });
+      document.removeEventListener("wheel", onViewTouched, { capture: true });
+      if (stopWatchingView.current === unwatch) stopWatchingView.current = null;
+    };
+    stopWatchingView.current = unwatch;
     void runBuild({
       prompt,
       locale: lang,
@@ -102,7 +120,13 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
             lastEventAt: Date.now(),
             entries: current.entries.map((entry) => (entry.kind === "step" && entry.key === event.call.id ? { ...entry, result: event.result } : entry)),
           }));
+          // No selection handles over the model, and the model stays in view unless the visitor took the camera.
+          if (event.result.ok && event.result.mutated) {
+            window.dispatchEvent(new Event(CLEAR_SELECTION_EVENT));
+            if (!visitorMovedView) window.dispatchEvent(new Event(FIT_VIEW_EVENT));
+          }
         } else if (event.type === "done") {
+          window.dispatchEvent(new Event(CLEAR_SELECTION_EVENT));
           setState((current) => {
             const last = current.entries[current.entries.length - 1];
             // The final reply is the summary, not one more line of the list.
@@ -112,6 +136,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
           if (event.balances) latest.current.onBalances(event.balances);
           else latest.current.onRefresh();
         } else {
+          window.dispatchEvent(new Event(CLEAR_SELECTION_EVENT));
           const active = event.activeBuildId ? { id: event.activeBuildId, stopping: false, stopped: false, error: null } : null;
           // What a failed build cost is the server's answer to its finish; without one, nothing is said about it.
           setState((current) => ({ ...current, phase: "error", errorCode: event.code, active, charged: event.charged ?? false, costKnown: event.charged !== undefined }));
@@ -121,6 +146,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
         }
       },
     }).finally(() => {
+      unwatch();
       if (controllerRef.current === controller) controllerRef.current = null;
     });
   }, [lang]);

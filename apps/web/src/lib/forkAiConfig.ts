@@ -34,6 +34,10 @@ export function aiPanelEnabled(settings: { panel?: string; api?: string; develop
 export const OPEN_AI_EVENT = "fork:open-ai";
 /** The window event that opens the export window, where "Send to 3DnaKlik" is (the panel's "Order a print"). */
 export const OPEN_EXPORT_EVENT = "fork:open-export";
+/** The window event that clears the editor's selection while a build runs (no handles over the model). */
+export const CLEAR_SELECTION_EVENT = "fork:clear-selection";
+/** The window event that asks the editor to bring the whole model into view after a build step. */
+export const FIT_VIEW_EVENT = "fork:fit-view";
 
 /**
  * The panel's name for the toolbar button and the command search, in Slovenian or English as the panel itself
