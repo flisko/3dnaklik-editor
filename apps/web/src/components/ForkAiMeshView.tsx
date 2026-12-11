@@ -79,6 +79,11 @@ class PollFailure extends Error {
 
 const FINISHED = ["done", "failed", "cancelled"];
 
+/** A Meshy job is under way: being created, made, or brought into the design. */
+export function meshWorking(phase: MeshState["phase"]): boolean {
+  return phase === "starting" || phase === "making" || phase === "importing";
+}
+
 export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
   onBalances: (balances: BuildBalances) => void;
   onRefresh: () => void;
@@ -256,7 +261,10 @@ export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
     setState(INITIAL);
   }, []);
 
-  return { state, startPreview, refine, keepPreview, startPhoto, retryImport, resumePoll, orderPrint, reset };
+  /** Whether a job is in flight now (not as of the last render): a second click in the same moment starts nothing. */
+  const busy = useCallback(() => controllerRef.current !== null, []);
+
+  return { state, startPreview, refine, keepPreview, startPhoto, retryImport, resumePoll, orderPrint, reset, busy };
 }
 
 /** The connection lost while a paid generation is made: it goes on, and Try again fetches it (no new spend). */
@@ -286,42 +294,42 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
   onBack: () => void;
 }) {
   const text = aiText(lang);
-  const working = state.phase === "starting" || state.phase === "making" || state.phase === "importing";
   const canRefine = refinePrice !== null && affordable(session.balances, refinePrice, true);
   const progressText = state.phase === "making" && !state.queued && state.progress !== null ? text.making(state.progress) : text.queued;
+  // Items of the dock's conversation, which is the one live region (ForkAiDock.tsx): none is a live region itself.
   return (
     <div className="fork-ai-mesh">
       {state.prompt ? <p className="fork-ai-quote">“{state.prompt}”</p> : null}
-      <div className="fork-ai-live" aria-live="polite">
-        {state.phase === "starting" || state.phase === "making" ? <AiBusy>{progressText}</AiBusy> : null}
-        {state.phase === "importing" ? <AiBusy>{text.importing}</AiBusy> : null}
-        {state.phase === "preview" ? <p className="fork-ai-summary">{text.previewReady}</p> : null}
-        {state.phase === "done" ? <p className="fork-ai-summary">{text.meshDone}</p> : null}
-      </div>
+      {state.phase === "starting" || state.phase === "making" ? <AiBusy>{progressText}</AiBusy> : null}
+      {state.phase === "importing" ? <AiBusy>{text.importing}</AiBusy> : null}
       {state.phase === "making" ? (
         <div className="fork-ai-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.progress ?? 0} aria-label={progressText}>
           <span style={{ width: `${state.progress ?? 0}%` }} />
         </div>
       ) : null}
-      {working ? null : state.phase === "preview" || state.phase === "done" ? <p className="fork-ai-note">{text.undoNote}</p> : null}
       {state.phase === "preview" ? (
-        <div className="fork-ai-actions">
-          <button className="icon-tag-ok" type="button" onClick={onRefine} disabled={!canRefine}>
+        <div className="fork-ai-card">
+          <p className="fork-ai-summary">{text.previewReady}</p>
+          <button className="icon-tag-ok fork-ai-primary" type="button" onClick={onRefine} disabled={!canRefine}>
             {refinePrice !== null ? `${text.refine} · ${credits(refinePrice, lang)}` : text.refine}
           </button>
-          <button type="button" onClick={onKeep}>{text.useThis}</button>
+          <div className="fork-ai-card-row">
+            <button type="button" onClick={onKeep}>{text.useThis}</button>
+          </div>
           <p className="fork-ai-note">{text.refineNote}</p>
           {refinePrice !== null && !canRefine ? (
             <p className="fork-ai-note">
               {text.notEnough}. {text.meshPaidOnly} <BuyCreditsLink lang={lang} />
             </p>
           ) : null}
+          <p className="fork-ai-note">{text.undoNote}</p>
         </div>
       ) : null}
       {state.phase === "done" ? (
-        <>
-          <div className="fork-ai-actions">
-            <button className="icon-tag-ok" type="button" onClick={onOrderPrint} disabled={state.order.busy}>{text.orderPrint}</button>
+        <div className="fork-ai-card">
+          <p className="fork-ai-summary">{text.meshDone}</p>
+          <button className="icon-tag-ok fork-ai-primary" type="button" onClick={onOrderPrint} disabled={state.order.busy}>{text.orderPrint}</button>
+          <div className="fork-ai-card-row">
             <button type="button" onClick={onNewRequest}>{text.newRequest}</button>
           </div>
           {state.order.url ? (
@@ -331,7 +339,8 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
             </p>
           ) : null}
           {state.order.code ? <AiErrorNotice code={state.order.code} lang={lang} onRetry={onOrderPrint} /> : null}
-        </>
+          <p className="fork-ai-note">{text.undoNote}</p>
+        </div>
       ) : null}
       {(state.phase === "error" || state.phase === "preview") && state.failure ? (
         state.failure.kind === "call" ? (
@@ -339,7 +348,7 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
             {state.phase === "error" ? <button type="button" onClick={onBack}>{text.back}</button> : null}
           </AiErrorNotice>
         ) : (
-          <div className="fork-ai-error" role="alert">
+          <div className="fork-ai-error">
             <p>
               {state.failure.kind === "import"
                 ? text.importFailed(state.failure.detail)

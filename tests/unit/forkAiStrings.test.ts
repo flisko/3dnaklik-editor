@@ -126,6 +126,34 @@ describe("AI panel strings", () => {
     expect(aiText("en").signIn.wrongCode(1)).toBe("Wrong code. 1 try left.");
     expect(aiText("en").signIn.wrongCode(2)).toBe("Wrong code. 2 tries left.");
   });
+
+  it("says the build's conversation and its result card in both languages, with the plurals", () => {
+    const en = aiText("en");
+    const sl = aiText("sl");
+    expect(en.thinking(12)).toBe("Thinking · 12 s");
+    expect(sl.thinking(12)).toBe("Razmišljam · 12 s");
+    expect(en.earlier(3)).toBe("+ 3 earlier steps");
+    expect(en.earlier(1)).toBe("+ 1 earlier step");
+    expect([1, 2, 3, 4, 5, 101].map((n) => sl.earlier(n))).toEqual([
+      "+ še 1 prejšnji korak", "+ še 2 prejšnja koraka", "+ še 3 prejšnji koraki", "+ še 4 prejšnji koraki", "+ še 5 prejšnjih korakov", "+ še 101 prejšnji korak",
+    ]);
+    expect(en.badgeOk).toBe("Ready to print · no problems found");
+    expect(sl.badgeOk).toBe("Pripravljeno za tisk · brez težav");
+    expect(en.badgeIssues(2)).toBe("2 things to check");
+    expect(en.badgeIssues(1)).toBe("1 thing to check");
+    expect(sl.badgeIssues(2)).toBe("Za preverbo: 2");
+    expect(en.usedLeft("3 credits", 4)).toBe("Used 3 credits · 4 left");
+    expect(sl.usedLeft("3 krediti", 4)).toBe("Porabljeno: 3 krediti · na voljo še 4");
+    expect(en.downloadStl).toBe("Download STL");
+    expect(sl.downloadStl).toBe("Prenesi STL");
+    expect(en.followUp).toBe("Ask for a change, e.g. make the walls 3 mm");
+    expect(sl.followUp).toBe("Zahtevaj spremembo, npr. stene naj bodo debele 3 mm");
+    expect(en.runLine("Raspberry Pi 4 case", 14, "3 credits")).toBe("Raspberry Pi 4 case · 14 steps · 3 credits");
+    expect(en.runLine("Hook", 1, "3 credits")).toBe("Hook · 1 step · 3 credits");
+    expect([1, 2, 3, 5].map((n) => sl.runLine("Ohišje", n, "3 krediti"))).toEqual([
+      "Ohišje · 1 korak · 3 krediti", "Ohišje · 2 koraka · 3 krediti", "Ohišje · 3 koraki · 3 krediti", "Ohišje · 5 korakov · 3 krediti",
+    ]);
+  });
 });
 
 describe("describeStep", () => {

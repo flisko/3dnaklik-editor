@@ -175,6 +175,18 @@ describe("the composer", () => {
     expect(send().disabled).toBe(false);
     act(() => send().click());
     expect(props.onSend).toHaveBeenCalledTimes(1);
+    // The click on the button that names the price says so; Enter in the field is no such click.
+    expect(props.onSend).toHaveBeenLastCalledWith("button");
+    act(() => {
+      host.querySelector("textarea")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    expect(props.onSend).toHaveBeenLastCalledWith("key");
+    // Enter on the engine switch does not submit the form (implicit submission would "click" the priced Send).
+    const radioEnter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    act(() => {
+      host.querySelector('input[type="radio"]')!.dispatchEvent(radioEnter);
+    });
+    expect(radioEnter.defaultPrevented).toBe(true);
     // A sculpted shape takes at most 400 characters: Build waits, and the field says why.
     renderComposer({ prompt: "x".repeat(401), engine: "mesh" });
     expect(send().disabled).toBe(true);

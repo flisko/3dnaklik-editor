@@ -2,25 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AiBusy, AiErrorNotice, errorCode } from "@/components/ForkAiCommon";
+import { ForkAiBuildStream } from "@/components/ForkAiBuildStream";
+import { costLine, ForkAiResultCard } from "@/components/ForkAiResultCard";
 import { runBuild } from "@/lib/forkAiAgent";
 import { finishBuild, type BuildBalances } from "@/lib/forkAiClient";
 import { loadRuntime } from "@/lib/forkAiRuntime";
-import { aiText, credits, describeStep, errorInfo, printCheckLines, type AiLang } from "@/lib/forkAiStrings";
-import type { ToolCall, ToolOutcome } from "@/lib/forkAiTools";
+import { pictureUrl, type BuildEntry } from "@/lib/forkAiStream";
+import { aiText, credits, errorInfo, type AiLang } from "@/lib/forkAiStrings";
 import { runEditorCommand } from "@/lib/forkEditorCommands";
 import { localizedError } from "@/lib/userErrors";
 
 /**
  * 3DnaKlik fork: an editable part built by Claude in the open design (lib/forkAiAgent.ts runs it). The state lives in
- * the panel's host, so closing the panel leaves the build running; the view lists every step in plain words, keeps
- * Stop in sight, and ends with the summary, the last picture, what it cost and the way to the print.
+ * the panel's host, so closing the panel leaves the build running. The view reads as a conversation: Claude's text,
+ * every step in plain words with its icon and every picture Claude takes (ForkAiBuildStream.tsx), then the result card
+ * (ForkAiResultCard.tsx) with the summary, the last picture, the print check, what it cost and the way to the print.
+ * Stop sits in the dock's footer while it builds (ForkAiBuildStop).
  */
-
-type Entry = { key: string; kind: "text"; text: string } | { key: string; kind: "step"; call: ToolCall; result?: ToolOutcome };
 
 export type BuildState = {
   phase: "idle" | "running" | "done" | "error";
-  entries: Entry[];
+  entries: BuildEntry[];
   summary: string;
   /** The last capture_image of the build, as a data URL. */
   picture: string | null;
@@ -38,6 +40,8 @@ export type BuildState = {
    */
   active: { id: string; stopping: boolean; stopped: boolean; error: string | null } | null;
   check: { running: boolean; answer: unknown; error: string | null };
+  /** When the build last said something (its start, a turn, a step): "Thinking · N s" counts from there. */
+  lastEventAt: number;
 };
 
 const INITIAL: BuildState = {
@@ -53,6 +57,7 @@ const INITIAL: BuildState = {
   prompt: "",
   active: null,
   check: { running: false, answer: null, error: null },
+  lastEventAt: 0,
 };
 
 const CHECK_TIMEOUT_MS = 180_000;
@@ -78,7 +83,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     if (controllerRef.current) return;
     const controller = new AbortController();
     controllerRef.current = controller;
-    setState({ ...INITIAL, phase: "running", prompt });
+    setState({ ...INITIAL, phase: "running", prompt, lastEventAt: Date.now() });
     let texts = 0;
     void runBuild({
       prompt,
@@ -86,15 +91,17 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
       signal: controller.signal,
       onEvent: (event) => {
         if (event.type === "turn") {
-          if (event.text.trim()) setState((current) => ({ ...current, entries: [...current.entries, { key: `text-${(texts += 1)}`, kind: "text", text: event.text.trim() }] }));
+          const said = event.text.trim();
+          setState((current) => ({ ...current, lastEventAt: Date.now(), entries: said ? [...current.entries, { key: `text-${(texts += 1)}`, kind: "text", text: said }] : current.entries }));
         } else if (event.type === "step" && event.phase === "start") {
-          setState((current) => ({ ...current, entries: [...current.entries, { key: event.call.id, kind: "step", call: event.call }] }));
+          setState((current) => ({ ...current, lastEventAt: Date.now(), entries: [...current.entries, { key: event.call.id, kind: "step", call: event.call }] }));
         } else if (event.type === "step") {
-          const image = event.result.image;
+          const picture = event.result.ok ? pictureUrl(event.result.image) : null;
           setState((current) => ({
             ...current,
+            lastEventAt: Date.now(),
             entries: current.entries.map((entry) => (entry.kind === "step" && entry.key === event.call.id ? { ...entry, result: event.result } : entry)),
-            picture: image ? `data:${image.mediaType};base64,${image.data}` : current.picture,
+            picture: picture ?? current.picture,
           }));
         } else if (event.type === "done") {
           setState((current) => {
@@ -170,98 +177,37 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     }
   }, []);
 
-  return { state, start, stop, stopActive, restart, reset, checkPrint };
+  /** Whether a build is in flight now (not as of the last render): a second click in the same moment starts nothing. */
+  const busy = useCallback(() => controllerRef.current !== null, []);
+
+  return { state, start, stop, stopActive, restart, reset, checkPrint, busy };
 }
 
-/** Consecutive steps that read the same (Claude looks at the design several times) are one line with a count. */
-function lines(entries: Entry[], lang: AiLang) {
-  const out: { key: string; kind: "text" | "running" | "ok" | "failed"; text: string; count: number }[] = [];
-  for (const entry of entries) {
-    if (entry.kind === "text") {
-      out.push({ key: entry.key, kind: "text", text: entry.text, count: 1 });
-      continue;
-    }
-    const kind = !entry.result ? "running" : entry.result.ok ? "ok" : "failed";
-    const text = describeStep(entry.call, entry.result, lang);
-    const previous = out[out.length - 1];
-    if (previous && previous.kind === kind && kind === "ok" && previous.text === text) previous.count += 1;
-    else out.push({ key: entry.key, kind, text, count: 1 });
-  }
-  return out;
-}
-
-export function ForkAiBuildView({ lang, state, price, onStop, onStopActive, onRestart, onCheckPrint, onOrderPrint, onNewRequest, onBack }: {
+export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRestart, onCheckPrint, onOrderPrint, onDownload, onBack }: {
   lang: AiLang;
   state: BuildState;
   /** The price of a build, for "Used N credits" and the button that starts it again. */
   price: number | null;
-  onStop: () => void;
+  /** The credits left after the build (the balance the server answered), for the result card. */
+  left: number | null;
   onStopActive: () => void;
   onRestart: () => void;
   onCheckPrint: () => void;
   onOrderPrint: () => void;
-  onNewRequest: () => void;
+  onDownload: () => void;
   onBack: () => void;
 }) {
   const text = aiText(lang);
-  const running = state.phase === "running";
-  const list = lines(state.entries, lang);
   const spent = price !== null ? credits(price, lang) : "";
-  // What it cost, as the server's `charged` says (the price only names the amount).
-  const costLine = (stopped: boolean) => {
-    if (!state.charged) return stopped ? text.stoppedNone : text.noneUsed;
-    if (!spent) return stopped ? text.stoppedCharged : text.charged;
-    return stopped ? text.stoppedUsed(spent) : text.used(spent);
-  };
-  const cost = costLine(state.stopped);
-  const lastIsRunning = list[list.length - 1]?.kind === "running";
   return (
     <div className="fork-ai-build">
-      <h3 className="fork-ai-heading">{text.building}</h3>
-      <ol className="fork-ai-steps" aria-label={text.steps} aria-live="polite">
-        {list.map((line) => (
-          <li key={line.key} className={`fork-ai-step fork-ai-step-${line.kind}`}>
-            {line.kind === "text" ? null : <span className="fork-ai-dot" aria-hidden="true" />}
-            <span>
-              {line.text}
-              {line.count > 1 ? <span className="fork-ai-muted"> ×{line.count}</span> : null}
-            </span>
-          </li>
-        ))}
-      </ol>
-      {running && !lastIsRunning ? <AiBusy>{state.stopped ? text.stopping : text.waiting}</AiBusy> : null}
-      {running ? (
-        <>
-          <button className="fork-ai-stop" type="button" onClick={onStop} disabled={state.stopped}>
-            {state.stopped ? text.stopping : text.stop}
-          </button>
-          <p className="fork-ai-note">{text.undoNote}</p>
-        </>
-      ) : null}
+      <ForkAiBuildStream lang={lang} state={state} />
       {state.phase === "done" ? (
-        <div className="fork-ai-result">
-          {state.summary ? <p className="fork-ai-summary">{state.summary}</p> : null}
-          {!state.summary && state.status === "failed" ? <p className="fork-ai-summary">{text.failedBuild}</p> : null}
-          {state.picture ? <img className="fork-ai-picture" src={state.picture} alt={text.picture} /> : null}
-          <p className="fork-ai-cost">{cost}</p>
-          <p className="fork-ai-note">{text.undoNote}</p>
-          {state.check.running ? <AiBusy>{text.checking}</AiBusy> : null}
-          {state.check.answer ? (
-            <ul className="fork-ai-check" aria-label={text.checkPrint}>
-              {printCheckLines(state.check.answer, lang).map((line) => <li key={line}>{line}</li>)}
-            </ul>
-          ) : null}
-          {state.check.error ? <p className="fork-ai-error-text" role="alert">{state.check.error}</p> : null}
-          <div className="fork-ai-actions">
-            <button type="button" onClick={onCheckPrint} disabled={state.check.running}>{text.checkPrint}</button>
-            <button className="icon-tag-ok" type="button" onClick={onOrderPrint}>{text.orderPrint}</button>
-            <button type="button" onClick={onNewRequest}>{text.newRequest}</button>
-          </div>
-        </div>
+        <ForkAiResultCard lang={lang} state={state} price={price} left={left} actions={{ onOrderPrint, onDownload, onCheckPrint }} />
       ) : null}
       {state.phase === "error" && state.active ? (
-        <div className={state.active.stopped ? "fork-ai-result" : "fork-ai-error"} role={state.active.stopped ? "status" : "alert"}>
-          <p className={state.active.stopped ? "fork-ai-cost" : undefined}>{state.active.stopped ? costLine(true) : text.activeBuild}</p>
+        <div className={state.active.stopped ? "fork-ai-card" : "fork-ai-error"}>
+          <p className={state.active.stopped ? "fork-ai-cost" : undefined}>{state.active.stopped ? costLine(state, price, null, lang, true) : text.activeBuild}</p>
           {state.active.stopping ? <AiBusy>{text.stoppingActive}</AiBusy> : null}
           {state.active.error ? <p className="fork-ai-error-text">{errorInfo(state.active.error, lang).text}</p> : null}
           <div className="fork-ai-row">
@@ -276,7 +222,20 @@ export function ForkAiBuildView({ lang, state, price, onStop, onStopActive, onRe
           <button type="button" onClick={onBack}>{text.back}</button>
         </AiErrorNotice>
       ) : null}
-      {state.phase === "error" && !state.active && state.costKnown ? <p className="fork-ai-cost">{costLine(false)}</p> : null}
+      {state.phase === "error" && !state.active && state.costKnown ? <p className="fork-ai-cost">{costLine(state, price, null, lang, false)}</p> : null}
+    </div>
+  );
+}
+
+/** The dock's footer while Claude builds: a quiet Stop, and that every step can be undone. */
+export function ForkAiBuildStop({ lang, stopped, onStop }: { lang: AiLang; stopped: boolean; onStop: () => void }) {
+  const text = aiText(lang);
+  return (
+    <div className="fork-ai-runbar">
+      <button className="fork-ai-stop" type="button" onClick={onStop} disabled={stopped}>
+        {stopped ? text.stopping : text.stop}
+      </button>
+      <p className="fork-ai-note">{text.undoNote}</p>
     </div>
   );
 }

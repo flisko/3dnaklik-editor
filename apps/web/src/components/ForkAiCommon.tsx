@@ -7,7 +7,8 @@ import { aiText, errorInfo, type AiLang, type ErrorAction } from "@/lib/forkAiSt
 
 /**
  * 3DnaKlik fork: pieces the AI panel's views share (components/ForkAiPanel.tsx): the error with its next action, the
- * spinner line and the "Buy credits" link.
+ * spinner line and the "Buy credits" link. They sit in the dock's conversation, which is the one live region
+ * (ForkAiDock.tsx): none of them is a live region of its own, so each line is read once.
  */
 
 /** The code of anything a call threw: the server's word, `network`, or `unknown`. */
@@ -39,7 +40,7 @@ export function AiErrorNotice({ code, info, lang, onRetry, children }: {
   const text = aiText(lang);
   const { text: sentence, action } = info ?? errorInfo(code ?? "unknown", lang);
   return (
-    <div className="fork-ai-error" role="alert">
+    <div className="fork-ai-error">
       <p>{sentence}</p>
       <div className="fork-ai-row">
         {action === "buy" ? <BuyCreditsLink lang={lang} className="fork-ai-button-link" /> : null}
@@ -54,7 +55,7 @@ export function AiErrorNotice({ code, info, lang, onRetry, children }: {
 /** A line with a turning circle (still under reduced motion: see forkAiPanel.css). */
 export function AiBusy({ children }: { children: React.ReactNode }) {
   return (
-    <p className="fork-ai-busy" role="status">
+    <p className="fork-ai-busy">
       <LoaderCircle className="fork-ai-spinner" size={16} aria-hidden="true" />
       <span>{children}</span>
     </p>

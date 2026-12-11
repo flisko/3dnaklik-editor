@@ -1,20 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ForkAiBuildView, useAiBuild } from "@/components/ForkAiBuildView";
+import { ForkAiBuildStop, ForkAiBuildView, useAiBuild } from "@/components/ForkAiBuildView";
 import { AiBusy, AiErrorNotice, errorCode } from "@/components/ForkAiCommon";
 import { ForkAiComposer, requestReady } from "@/components/ForkAiComposer";
+import { ForkAiEarlierRun, RequestBubble, Welcome, type EarlierRun } from "@/components/ForkAiConversation";
 import { ForkAiDock } from "@/components/ForkAiDock";
-import { ForkAiMeshView, useAiMesh } from "@/components/ForkAiMeshView";
-import { ForkAiChoiceView, PrivacyLine } from "@/components/ForkAiRequest";
+import { ForkAiMeshView, meshWorking, useAiMesh } from "@/components/ForkAiMeshView";
+import { ForkAiChoiceView } from "@/components/ForkAiRequest";
 import { ForkAiSignIn } from "@/components/ForkAiSignIn";
 import { fetchSession, watchSession, type Session } from "@/lib/forkAccount";
-import { choiceCard, needsRouting, promptFor, readEngine, readPrices, storeEngine, type Choice, type Engine, type Prices } from "@/lib/forkAiChoices";
+import {
+  affordable, choiceCard, choiceCost, MESH_PROMPT_MAX, needsRouting, PROMPT_MIN, promptFor, readEngine, readPrices, storeEngine,
+  type Choice, type Engine, type Prices,
+} from "@/lib/forkAiChoices";
 import { getPricing, routePrompt, type BuildBalances, type RouteAnswer } from "@/lib/forkAiClient";
 import { OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
 import { aiDockStore, aiRequestOf, openAiPanel, takePendingRequest } from "@/lib/forkAiHandoff";
 import { clearSignInStarted, takeAiResume } from "@/lib/forkAiResume";
-import { aiLang, aiText, type AiLang } from "@/lib/forkAiStrings";
+import { aiLang, aiText, credits } from "@/lib/forkAiStrings";
 import { useLanguage } from "@/lib/useLanguage";
 import "./forkAiPanel.css";
 
@@ -27,9 +31,13 @@ import "./forkAiPanel.css";
  * front door, which is sent as if Build was pressed), a request the landing left in sessionStorage (filled in, not
  * sent), and the return of a sign-in tab of the old kind (lib/forkAiResume.ts).
  *
- * A request sent while signed out waits in the conversation through the sign-in (ForkAiSignIn.tsx), then goes to the
- * card that names its price: nothing is spent without a click that names it, and nothing starts by itself.
- * 3dnaklik.si is contacted only once the dock is open. Closing the dock keeps what runs, and the conversation.
+ * A request goes to the card that names its price, through the router for Auto. When the composer already knows the
+ * price (signed in, the prices read, the engine fixed to an editable part or a sculpted shape, no photo, and the balance
+ * covers it), its Send names it ("Build · 3 credits") and is that click: it starts at once (ruling R6). A request sent
+ * while signed out waits in the conversation through the sign-in (ForkAiSignIn.tsx), then goes to the card: nothing
+ * is spent without a click that names the price, and nothing starts by itself. A finished build folds into one line
+ * when a follow-up is sent (ForkAiConversation.tsx). 3dnaklik.si is contacted only once the dock is open. Closing the
+ * dock keeps what runs, and the conversation.
  */
 
 type Account =
@@ -49,8 +57,6 @@ type Stage =
 
 /** The request as sent: the bubble, the card and the run read it. */
 type Sent = { prompt: string; engine: Engine; photo: File | null };
-
-const MESH_WORKING = ["starting", "making", "importing"];
 
 const storage = (kind: "localStorage" | "sessionStorage") => {
   try {
@@ -80,6 +86,9 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   /** The event brought a request: it is sent once the account is known. */
   const [autoSend, setAutoSend] = useState(false);
   const requestRef = useRef<Sent | null>(null);
+  /** The finished builds a follow-up folded away, oldest first. */
+  const [earlier, setEarlier] = useState<EarlierRun[]>([]);
+  const runKey = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const focusComposer = useRef(false);
 
@@ -93,7 +102,10 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   }, [setSession]);
   const build = useAiBuild({ lang, onBalances: setBalances, onRefresh: refresh, onSignedOut: signedOut });
   const mesh = useAiMesh({ onBalances: setBalances, onRefresh: refresh, onSignedOut: signedOut });
-  const running = build.state.phase === "running" || MESH_WORKING.includes(mesh.state.phase);
+  const running = build.state.phase === "running" || meshWorking(mesh.state.phase);
+  // A paid Meshy model lost on the way waits for Try again (it fetches it, without paying again): a new request would
+  // reset it and lose it, so the composer gives way until then.
+  const meshHeld = mesh.state.runningId !== null;
 
   const chooseEngine = useCallback((next: Engine) => {
     setEngine(next);
@@ -156,6 +168,8 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   // While the dock is open the session is read again on focus: a sign-in finished elsewhere (a popup left behind
   // after "Use email instead", an email link clicked after the sign-in view stopped waiting), credits bought in a tab.
   const signedIn = account.status === "signedIn" ? account.session : null;
+  /** The credits the account holds, after the last build the server answered with its balance. */
+  const left = signedIn ? signedIn.balances.free_gpu + signedIn.balances.paid : null;
   const known = account.status === "signedIn" || account.status === "signedOut";
   const watching = open && (known || account.status === "error");
   useEffect(() => {
@@ -217,16 +231,42 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedInNow, request, stage.kind]);
 
-  const send = () => {
-    if (running || stage.kind === "routing" || !requestReady(draft, engine, photo)) return;
+  /** Starts the chosen way for its named price: the card's priced click, or the composer's priced Send. */
+  const begin = (choice: Choice, sent: Sent, prompt: string) => {
+    if (choice === "cad") {
+      setStage({ kind: "build" });
+      build.start(prompt);
+    } else if (choice === "mesh") {
+      setStage({ kind: "mesh" });
+      mesh.startPreview(prompt);
+    } else if (sent.photo) {
+      setStage({ kind: "mesh" });
+      // The words go with the photo only when Meshy takes them.
+      const words = sent.prompt.trim();
+      mesh.startPhoto(sent.photo, words.length >= PROMPT_MIN && words.length <= MESH_PROMPT_MAX ? words : "");
+    }
+  };
+
+  /**
+   * Sends the composer's request. `priced`: the way the Send button named the price of, a click that starts it at once;
+   * without it the request goes to its card. A finished build folds into one line of the conversation.
+   */
+  const send = (priced: Choice | null = null) => {
+    // build.busy() and mesh.busy() read what runs now: a double click is one request, and never resets a paid job.
+    if (running || meshHeld || build.busy() || mesh.busy() || stage.kind === "routing" || !requestReady(draft, engine, photo)) return;
+    if (stage.kind === "build" && build.state.phase === "done" && request) {
+      const run: EarlierRun = { key: (runKey.current += 1), prompt: request.prompt, photo: request.photo, state: build.state, price: prices?.build ?? null, left };
+      setEarlier((runs) => [...runs, run]);
+    }
     build.reset();
     mesh.reset();
     const sent: Sent = { prompt: draft.trim(), engine, photo };
     requestRef.current = sent;
     setRequest(sent);
-    setStage({ kind: "none" });
     setDraft("");
     setPhoto(null);
+    if (priced) begin(priced, sent, sent.prompt);
+    else setStage({ kind: "none" });
   };
 
   // The event's request, once the account is known (signed out, it then waits in the conversation for the sign-in).
@@ -264,26 +304,26 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   const route = stage.kind === "choose" ? stage.route : null;
   const prompts = { cad: promptFor("cad", request?.prompt ?? "", route), mesh: promptFor("mesh", request?.prompt ?? "", route) };
   const confirm = (choice: Choice) => {
-    if (!request) return;
-    if (choice === "cad") {
-      setStage({ kind: "build" });
-      build.start(prompts.cad);
-    } else if (choice === "mesh") {
-      setStage({ kind: "mesh" });
-      mesh.startPreview(prompts.mesh);
-    } else if (request.photo) {
-      setStage({ kind: "mesh" });
-      const words = request.prompt;
-      mesh.startPhoto(request.photo, words.length >= 3 && words.length <= 400 ? words : "");
-    }
+    if (request) begin(choice, request, choice === "photo" ? request.prompt : prompts[choice]);
   };
 
-  const orderCadPrint = () => {
-    // "Send to 3DnaKlik" lives in the export window (lib/sendBridge.ts): it opens in the dock's spot, for the whole
-    // design (LayerlingEditor clears the selection the build left), and the dock folds into its tab.
+  const openExport = () => {
+    // "Send to 3DnaKlik" and the STL download live in the export window (lib/sendBridge.ts): it opens in the dock's
+    // spot, for the whole design (LayerlingEditor clears the selection the build left), and the dock folds into its tab.
     setCollapsed(true);
     window.dispatchEvent(new Event(OPEN_EXPORT_EVENT));
   };
+
+  // The composer's Send names the price when it knows it (ruling R6): the engine fixed, no photo (a photo has its own
+  // way and price on its card), the prices read, and the balance covering it. Else the card names it. A click on it
+  // starts the run; Enter in the field still goes to the card (no click on the button that names the price).
+  const fixed: Choice | null = !photo && (engine === "cad" || engine === "mesh") ? engine : null;
+  const fixedCost = fixed && prices ? choiceCost(fixed, prices) : null;
+  const priced =
+    fixed && signedIn && fixedCost?.available && fixedCost.now !== null && affordable(signedIn.balances, fixedCost.now, fixedCost.paidOnly)
+      ? { choice: fixed, label: text.confirm[fixed], price: credits(fixedCost.now, lang) }
+      : null;
+  const followUp = earlier.length > 0 || (stage.kind === "build" && build.state.phase === "done");
 
   if (!open) return null;
   const waitingForSignIn = account.status === "signedOut" && (request !== null || stage.kind !== "none");
@@ -301,7 +341,9 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
       closeDisabled={running}
       tabLabel={running ? text.tabBuilding : text.tabIdle}
       footer={
-        running ? null : (
+        build.state.phase === "running" ? (
+          <ForkAiBuildStop lang={lang} stopped={build.state.stopped} onStop={build.stop} />
+        ) : running || meshHeld ? null : (
           <ForkAiComposer
             lang={lang}
             engine={engine}
@@ -310,15 +352,23 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
             onPrompt={setDraft}
             photo={photo}
             onPhoto={setPhoto}
-            placeholder={text.composerPlaceholderFirst}
+            placeholder={followUp ? text.followUp : text.composerPlaceholderFirst}
+            action={priced?.label}
+            price={priced?.price ?? null}
             disabled={stage.kind === "routing"}
-            onSend={send}
+            // Only the click on the Send that names the price is that priced click; Enter in the field goes to the card.
+            onSend={(how) => send(how === "button" ? (priced?.choice ?? null) : null)}
             inputRef={composerRef}
           />
         )
       }
     >
-      {request ? <RequestBubble lang={lang} sent={request} /> : <Welcome lang={lang} signedOut={account.status === "signedOut"} />}
+      {earlier.map((run) => <ForkAiEarlierRun key={run.key} lang={lang} run={run} />)}
+      {request ? (
+        <RequestBubble lang={lang} prompt={request.prompt} photo={request.photo} />
+      ) : earlier.length ? null : (
+        <Welcome lang={lang} signedOut={account.status === "signedOut"} />
+      )}
       {account.status === "idle" || account.status === "loading" ? <AiBusy>{text.connecting}</AiBusy> : null}
       {account.status === "error" ? <AiErrorNotice code={account.code} lang={lang} onRetry={() => void loadAccount()} /> : null}
       {signedIn && pricesError ? <AiErrorNotice code={pricesError} lang={lang} onRetry={() => setPricesTry((count) => count + 1)} /> : null}
@@ -346,12 +396,12 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
           lang={lang}
           state={build.state}
           price={prices?.build ?? null}
-          onStop={build.stop}
+          left={left}
           onStopActive={() => void build.stopActive()}
           onRestart={build.restart}
           onCheckPrint={() => void build.checkPrint()}
-          onOrderPrint={orderCadPrint}
-          onNewRequest={() => clearRequest(false)}
+          onOrderPrint={openExport}
+          onDownload={openExport}
           onBack={() => clearRequest(true)}
         />
       ) : null}
@@ -372,37 +422,5 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
       ) : null}
       {waitingForSignIn ? <ForkAiSignIn lang={lang} onSignedIn={setSession} /> : null}
     </ForkAiDock>
-  );
-}
-
-/** The visitor's request, a bubble on the right (with the photo, when one was sent). */
-function RequestBubble({ lang, sent }: { lang: AiLang; sent: Sent }) {
-  const text = aiText(lang);
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!sent.photo) return;
-    const objectUrl = URL.createObjectURL(sent.photo);
-    setUrl(objectUrl);
-    return () => URL.revokeObjectURL(objectUrl);
-  }, [sent.photo]);
-  return (
-    <div className="fork-ai-bubble">
-      {sent.photo && url ? <img src={url} alt={text.photoAlt} /> : null}
-      <p>{sent.prompt || sent.photo?.name}</p>
-    </div>
-  );
-}
-
-/** A fresh dock: what it does, the sign-up credits while signed out, and who processes a request. */
-function Welcome({ lang, signedOut }: { lang: AiLang; signedOut: boolean }) {
-  const text = aiText(lang);
-  return (
-    <div className="fork-ai-welcome">
-      <ul className="fork-ai-pitch">
-        {text.pitch.map((line) => <li key={line}>{line}</li>)}
-      </ul>
-      {signedOut ? <p className="fork-ai-bonus">{text.signUpBonus}</p> : null}
-      <PrivacyLine lang={lang} />
-    </div>
   );
 }

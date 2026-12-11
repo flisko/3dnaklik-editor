@@ -45,8 +45,7 @@
 .fork-ai-welcome,
 .fork-ai-choice,
 .fork-ai-build,
-.fork-ai-mesh,
-.fork-ai-result {
+.fork-ai-mesh {
   display: grid;
   gap: 10px;
 }
@@ -286,77 +285,229 @@
   border-radius: 6px;
 }
 
-/* ---------- the build ---------- */
+/* ---------- the build as a conversation (ForkAiBuildStream.tsx; the mockup's screen 3) ---------- */
 
-.fork-ai-steps {
+.fork-ai-stream {
   display: grid;
-  gap: 5px;
-  max-height: 260px;
+  gap: 6px;
   margin: 0;
   padding: 0;
-  overflow-y: auto;
   list-style: none;
 }
 
+/* Claude's own words: plain short paragraphs. */
+.fork-ai-panel .top-action-body .fork-ai-say p {
+  margin: 4px 0 2px;
+  color: #d5d9ea;
+  font-weight: 500;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .fork-ai-step {
-  display: grid;
-  grid-template-columns: 10px minmax(0, 1fr);
-  align-items: baseline;
+  display: flex;
+  align-items: flex-start;
   gap: 8px;
-  color: var(--fa-text);
+  color: var(--fa-soft);
   font-size: 13px;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
-.fork-ai-step-text {
-  display: block;
-  color: var(--fa-muted);
-  font-weight: 500;
-  font-style: italic;
+.fork-ai-step-icon {
+  display: grid;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  color: var(--fa-green);
+  background: #14301f;
+  border-radius: 5px;
 }
 
-.fork-ai-dot {
-  width: 8px;
-  height: 8px;
-  background: var(--fa-green);
-  border-radius: 50%;
-  transform: translateY(-1px);
+.fork-ai-step-running {
+  color: var(--fa-strong);
 }
 
-.fork-ai-step-running .fork-ai-dot {
-  background: transparent;
-  border: 2px solid var(--fa-cyan);
+.fork-ai-step-running .fork-ai-step-icon {
+  color: var(--fa-cyan);
+  background: #0e3440;
 }
 
 .fork-ai-step-failed {
   color: var(--fa-red);
 }
 
-.fork-ai-step-failed .fork-ai-dot {
-  background: var(--fa-red);
+.fork-ai-step-failed .fork-ai-step-icon {
+  color: var(--fa-red);
+  background: rgba(255, 138, 112, 0.14);
+}
+
+/* A step the focus was brought back to ("+ N earlier steps"). */
+.fork-ai-step:focus,
+.fork-ai-look:focus {
+  outline: none;
+}
+
+.fork-ai-step:focus-visible,
+.fork-ai-look:focus-visible {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* A picture Claude took, with its step as the caption. */
+.fork-ai-look figure {
+  position: relative;
+  margin: 2px 0;
+  overflow: hidden;
+  background: linear-gradient(#141a30, #0e1224);
+  border: 1px solid var(--fa-line);
+  border-radius: 9px;
+}
+
+.fork-ai-look img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.fork-ai-look figcaption {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  color: var(--fa-soft);
+  background: rgba(10, 12, 24, 0.78);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fork-ai-look figcaption svg {
+  color: var(--fa-cyan);
+}
+
+/* "+ N earlier steps": quiet, a link more than a button. */
+.fork-ai-panel .top-action-body .fork-ai-more button {
+  min-height: 24px;
+  padding: 0 4px;
+  color: var(--fa-muted);
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-more button:hover {
+  color: var(--fa-strong);
+  background: transparent;
+  text-decoration: underline;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fa-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The footer while Claude builds: a quiet Stop and the undo line. */
+.fork-ai-runbar {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
 }
 
 .fork-ai-panel .top-action-body .fork-ai-stop {
+  min-height: 32px;
+  padding: 0 12px;
+  color: #f0c88f;
+  background: transparent;
+  border: 1px solid #4a3b2a;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-stop:hover:not(:disabled) {
   color: var(--fa-strong);
-  border-color: var(--fa-red);
+  background: var(--fa-hover);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-stop:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+/* ---------- the result card (ForkAiResultCard.tsx; the mockup's screen 4), also the mesh's preview and model ---------- */
+
+.fork-ai-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  background: #12172a;
+  border: 1px solid var(--fa-line);
+  border-radius: 12px;
+}
+
+.fork-ai-card-picture {
+  width: 100%;
+  max-height: 200px;
+  object-fit: contain;
+  background: linear-gradient(#141a30, #0e1224);
+  border: 1px solid var(--fa-line);
+  border-radius: 9px;
 }
 
 .fork-ai-panel .top-action-body .fork-ai-summary {
   color: var(--fa-text);
+  font-weight: 500;
   white-space: pre-line;
 }
 
-.fork-ai-picture {
+.fork-ai-panel .top-action-body .fork-ai-badge-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-badge-line.ok {
+  color: var(--fa-green);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-badge-line.warn {
+  color: #f2a33a;
+}
+
+/* Order a print: the one main action, the editor's primary button across the card. */
+.fork-ai-panel .top-action-body .fork-ai-card .fork-ai-primary {
   width: 100%;
-  max-height: 240px;
-  object-fit: contain;
-  background: #fff;
-  border-radius: 6px;
+  border-radius: 10px;
+  font-weight: 700;
+}
+
+.fork-ai-card-row {
+  display: flex;
+  gap: 8px;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-card-row button {
+  flex: 1;
+  border-radius: 10px;
 }
 
 .fork-ai-panel .top-action-body .fork-ai-cost {
-  color: var(--fa-strong);
+  color: var(--fa-muted);
+  font-size: 12px;
 }
 
 .fork-ai-check {
@@ -375,17 +526,59 @@
   text-align: left;
 }
 
+/* ---------- an earlier build, folded into one line (ForkAiConversation.tsx) ---------- */
+
+.fork-ai-run {
+  display: grid;
+  gap: 10px;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-run-line {
+  justify-content: flex-start;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 4px;
+  color: var(--fa-muted);
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-run-line:hover {
+  color: var(--fa-strong);
+  background: transparent;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-run-line svg {
+  flex: none;
+}
+
+/* No transition: the chevron simply turns. */
+.fork-ai-run.open .fork-ai-run-chevron {
+  transform: rotate(90deg);
+}
+
+.fork-ai-run-body {
+  display: grid;
+  gap: 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--fa-line);
+}
+
+/* In the grid of an opened run, the request keeps to the right as in the conversation. */
+.fork-ai-run-body .fork-ai-bubble {
+  justify-self: end;
+}
+
 /* ---------- the mesh ---------- */
 
 .fork-ai-panel .top-action-body .fork-ai-quote {
   color: var(--fa-muted);
   font-style: italic;
   overflow-wrap: anywhere;
-}
-
-.fork-ai-live {
-  display: grid;
-  gap: 8px;
 }
 
 .fork-ai-progress {

@@ -14,6 +14,10 @@ import { markEscapeHandled } from "@/lib/escapeHandled";
  * footer, where the composer sits. Collapsed, only a slim tab shows; the conversation stays mounted behind it, so a
  * sign-in or a card half done keeps its state.
  *
+ * The conversation is the dock's one live region (polite): what is added to it is read once. Nothing inside it is a
+ * live region of its own (no status or alert roles), and what ticks there (the build's "Thinking · N s") is hidden
+ * from it.
+ *
  * Escape inside it closes the popover, else the dock, unless closing is held (something runs: Stop is explicit).
  */
 

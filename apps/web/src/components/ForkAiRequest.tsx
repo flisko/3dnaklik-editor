@@ -80,7 +80,7 @@ export function ForkAiChoiceView({ lang, options, preselected, reason, prices, s
         ))}
       </fieldset>
       {chosen && cost?.now !== null && cost && !enough ? (
-        <p className="fork-ai-note" role="status">
+        <p className="fork-ai-note">
           {text.notEnough}. {cost.paidOnly ? `${text.meshPaidOnly} ` : ""}
           <BuyCreditsLink lang={lang} />
         </p>

@@ -100,7 +100,7 @@ describe("the sign-in view", () => {
   it("Google opens the popup and waits", async () => {
     await click(button("Continue with Google"));
     expect(openSignInPopup).toHaveBeenCalledWith("google", "en");
-    expect(host.querySelector('[role="status"]')!.textContent).toContain("Finish signing in in the window that opened.");
+    expect(host.querySelector(".fork-ai-busy")!.textContent).toContain("Finish signing in in the window that opened.");
     expect(waitForSession).toHaveBeenCalledTimes(1);
     expect(emailField()).toBeNull();
     await click(button("Use email instead"));
@@ -163,7 +163,7 @@ describe("the sign-in view", () => {
     await toCodeStep();
     fill(codeField(), "111111");
     await flush();
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("Wrong code. 2 tries left.");
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("Wrong code. 2 tries left.");
     expect(codeField()!.value).toBe("");
     expect(codeField()!.disabled).toBe(false);
     expect(codeField()!.readOnly).toBe(false);
@@ -179,11 +179,11 @@ describe("the sign-in view", () => {
     await toCodeStep();
     fill(codeField(), "482913");
     await flush();
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("This code has expired. Send a new one.");
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("This code has expired. Send a new one.");
     await click(button("Send a new code"));
     expect(requestEmailCode).toHaveBeenCalledTimes(2);
     expect(requestEmailCode).toHaveBeenLastCalledWith("ana@example.com", "en");
-    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector(".fork-ai-error")).toBeNull();
     fill(codeField(), "482913");
     await flush();
     expect(verifyEmailCode).toHaveBeenCalledTimes(2);
@@ -201,14 +201,14 @@ describe("the sign-in view", () => {
   it("names a rate-limited email and a bad address, and keeps the generic sentence for the rest", async () => {
     vi.mocked(requestEmailCode).mockRejectedValueOnce(new AiApiError("rate_limited", 429, { error: "rate_limited" }));
     await toCodeStep();
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("Too many codes asked for. Try again in 15 minutes.");
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("Too many codes asked for. Try again in 15 minutes.");
     expect(codeField()).toBeNull();
     vi.mocked(requestEmailCode).mockRejectedValueOnce(new AiApiError("invalid_email", 400, { error: "invalid_email" }));
     await click(button("Email me a code"));
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("Check the email address.");
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("Check the email address.");
     vi.mocked(requestEmailCode).mockRejectedValueOnce(new AiApiError("invalid_request", 400, { error: "invalid_request" }));
     await click(button("Email me a code"));
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("That did not work (invalid_request). Try again.");
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("That did not work (invalid_request). Try again.");
     await click(button("Try again"));
     expect(requestEmailCode).toHaveBeenCalledTimes(4);
     expect(codeField()).toBeTruthy();
@@ -218,7 +218,7 @@ describe("the sign-in view", () => {
     fill(emailField(), "not an address");
     await click(button("Email me a code"));
     expect(requestEmailCode).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("Check the email address.");
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("Check the email address.");
   });
 
   it("drops a code request that answers after the visitor chose Google instead", async () => {
@@ -238,7 +238,7 @@ describe("the sign-in view", () => {
     await toCodeStep();
     fill(codeField(), "482913");
     await flush();
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain("3DnaKlik could not be reached.");
+    expect(host.querySelector(".fork-ai-error")!.textContent).toContain("3DnaKlik could not be reached.");
     expect(codeField()!.readOnly).toBe(true);
     await click(button("Try again"));
     expect(verifyEmailCode).toHaveBeenCalledTimes(1);

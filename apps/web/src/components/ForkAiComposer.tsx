@@ -8,8 +8,10 @@ import { aiText, type AiLang } from "@/lib/forkAiStrings";
 /**
  * 3DnaKlik fork: the AI dock's composer (components/ForkAiDock.tsx), at the foot of the conversation: the description,
  * the engine switch, a photo (chosen or dropped) and Build. Enter sends, Shift+Enter is a new line, and nothing is sent
- * while an input method is still composing a word. Sending only hands the request on: what it costs is named on the
- * card that follows, before the click that spends.
+ * while an input method is still composing a word. Sending hands the request on to the card that names its price; when
+ * the panel already knows that price, Send names it ("Build · 3 credits") and is the click that spends it. `onSend`
+ * says how it was sent: a click on Send (or Space/Enter on the button itself), or Enter in the field, which is no
+ * click on the button that names the price, so the panel takes it to the card.
  */
 
 /** Whether a request can go: a photo, or a description of 3 to 1000 characters (400 for a sculpted shape). */
@@ -19,7 +21,7 @@ export function requestReady(prompt: string, engine: Engine, photo: File | null)
   return length >= PROMPT_MIN && length <= PROMPT_MAX && !(engine === "mesh" && length > MESH_PROMPT_MAX);
 }
 
-export function ForkAiComposer({ lang, engine, onEngine, prompt, onPrompt, photo, onPhoto, placeholder, price = null, disabled = false, onSend, inputRef }: {
+export function ForkAiComposer({ lang, engine, onEngine, prompt, onPrompt, photo, onPhoto, placeholder, action, price = null, disabled = false, onSend, inputRef }: {
   lang: AiLang;
   engine: Engine;
   onEngine: (engine: Engine) => void;
@@ -28,11 +30,13 @@ export function ForkAiComposer({ lang, engine, onEngine, prompt, onPrompt, photo
   photo: File | null;
   onPhoto: (photo: File | null) => void;
   placeholder: string;
-  /** What Build spends, named on it ("Build · 3 credits"); none by default. */
+  /** What Send starts, with the price ("Make a preview · 4 credits"); Build by default. */
+  action?: string;
+  /** What Send spends, named on it ("Build · 3 credits"); none by default. */
   price?: string | null;
   /** Sending waits (the router is reading the last request). */
   disabled?: boolean;
-  onSend: () => void;
+  onSend: (how: "button" | "key") => void;
   inputRef?: React.Ref<HTMLTextAreaElement>;
 }) {
   const text = aiText(lang);
@@ -66,7 +70,7 @@ export function ForkAiComposer({ lang, engine, onEngine, prompt, onPrompt, photo
       className="fork-ai-composer"
       onSubmit={(event) => {
         event.preventDefault();
-        if (canSend) onSend();
+        if (canSend) onSend("button");
       }}
       onDragOver={(event) => {
         event.preventDefault();
@@ -106,7 +110,7 @@ export function ForkAiComposer({ lang, engine, onEngine, prompt, onPrompt, photo
           // Shift+Enter is a new line; Ctrl+Enter (Cmd+Enter) sends like Enter.
           if (event.shiftKey && !event.ctrlKey && !event.metaKey) return;
           event.preventDefault();
-          if (canSend) onSend();
+          if (canSend) onSend("key");
         }}
       />
       {meshTooLong ? (
@@ -116,7 +120,13 @@ export function ForkAiComposer({ lang, engine, onEngine, prompt, onPrompt, photo
       ) : null}
       {photoError ? <p className="fork-ai-error-text" role="alert">{text.photoOnlyImages}</p> : null}
       <div className="fork-ai-composer-row">
-        <fieldset className="fork-ai-segments">
+        <fieldset
+          className="fork-ai-segments"
+          // Enter on a radio would submit the form implicitly, as a click on Send: it does nothing here.
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.preventDefault();
+          }}
+        >
           <legend className="visually-hidden">{text.engine}</legend>
           {ENGINES.map((option) => (
             <label key={option} className={`fork-ai-segment ${engine === option ? "active" : ""}`} title={text.engines[option][1]}>
@@ -141,7 +151,7 @@ export function ForkAiComposer({ lang, engine, onEngine, prompt, onPrompt, photo
           <span>{text.photo}</span>
         </button>
         <button type="submit" className="icon-tag-ok fork-ai-send" disabled={!canSend}>
-          {price ? `${text.send} · ${price}` : text.send}
+          {price ? `${action ?? text.send} · ${price}` : text.send}
         </button>
       </div>
     </form>

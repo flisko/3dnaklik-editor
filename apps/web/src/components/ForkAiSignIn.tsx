@@ -269,7 +269,7 @@ export function ForkAiSignIn({ lang, onSignedIn }: { lang: AiLang; onSignedIn: (
   if (step === "timeout") {
     return (
       <div className="fork-ai-signin" ref={rootRef}>
-        <p className="fork-ai-signin-intro" role="status">{words.timeout}</p>
+        <p className="fork-ai-signin-intro">{words.timeout}</p>
         <button type="button" ref={tryAgainRef} onClick={() => go("choose", "google")}>
           {text.tryAgain}
         </button>
@@ -284,7 +284,7 @@ export function ForkAiSignIn({ lang, onSignedIn }: { lang: AiLang; onSignedIn: (
     return (
       <div className="fork-ai-signin" ref={rootRef}>
         <div className="fork-ai-signin-card">
-          <p id={sentId} className="fork-ai-signin-sent" role="status">{words.sent(sentTo)}</p>
+          <p id={sentId} className="fork-ai-signin-sent">{words.sent(sentTo)}</p>
           <label className="visually-hidden" htmlFor={`${id}-code`}>{words.codeLabel}</label>
           <div className={`fork-ai-signin-code${codeState === "expired" ? " expired" : ""}`}>
             <input

@@ -108,12 +108,10 @@ const TEXT = {
       mesh: "Make a preview",
       photo: "Make it 3D",
     },
-    building: "Building in your design",
     stop: "Stop",
     stopping: "Stopping after this step…",
     undoNote: "Every step can be undone with Ctrl+Z.",
     steps: "Steps",
-    waiting: "Claude is thinking…",
     picture: "The last picture Claude took of the design",
     used: (price: string) => `Used ${price}.`,
     noneUsed: "No credits used.",
@@ -146,6 +144,14 @@ const TEXT = {
     openQuote: "Open the quote",
     tabBlocked: "The browser did not open a new tab.",
     photoAlt: "The chosen photo",
+    thinking: (s: number) => `Thinking · ${s} s`,
+    earlier: (n: number) => `+ ${n} earlier ${n === 1 ? "step" : "steps"}`,
+    badgeOk: "Ready to print · no problems found",
+    badgeIssues: (n: number) => `${n} ${n === 1 ? "thing" : "things"} to check`,
+    usedLeft: (used: string, left: number) => `Used ${used} · ${left} left`,
+    downloadStl: "Download STL",
+    followUp: "Ask for a change, e.g. make the walls 3 mm",
+    runLine: (prompt: string, n: number, used: string) => `${prompt} · ${n} ${n === 1 ? "step" : "steps"} · ${used}`,
   },
   sl: {
     title: aiPanelName("sl"),
@@ -223,12 +229,10 @@ const TEXT = {
       mesh: "Naredi predogled",
       photo: "Naredi 3D",
     },
-    building: "Gradnja v tvoji zasnovi",
     stop: "Ustavi",
     stopping: "Ustavljam po tem koraku …",
     undoNote: "Vsak korak lahko razveljaviš s Ctrl+Z.",
     steps: "Koraki",
-    waiting: "Claude razmišlja …",
     picture: "Zadnji Claudov posnetek zasnove",
     used: (price: string) => `Porabljeno: ${price}.`,
     noneUsed: "Krediti niso bili porabljeni.",
@@ -261,6 +265,14 @@ const TEXT = {
     openQuote: "Odpri ponudbo",
     tabBlocked: "Brskalnik ni odprl novega zavihka.",
     photoAlt: "Izbrana fotografija",
+    thinking: (s: number) => `Razmišljam · ${s} s`,
+    earlier: (n: number) => `+ še ${n} ${slPlural(n, ["prejšnji korak", "prejšnja koraka", "prejšnji koraki", "prejšnjih korakov"])}`,
+    badgeOk: "Pripravljeno za tisk · brez težav",
+    badgeIssues: (n: number) => `Za preverbo: ${n}`,
+    usedLeft: (used: string, left: number) => `Porabljeno: ${used} · na voljo še ${left}`,
+    downloadStl: "Prenesi STL",
+    followUp: "Zahtevaj spremembo, npr. stene naj bodo debele 3 mm",
+    runLine: (prompt: string, n: number, used: string) => `${prompt} · ${n} ${slPlural(n, ["korak", "koraka", "koraki", "korakov"])} · ${used}`,
   },
 } as const;
 
@@ -561,12 +573,11 @@ type PrintCheckAnswer = {
   openMeshes?: unknown[];
 };
 
-/** The editor's check_print answer in plain lines: what to look at, or that nothing was found. */
-export function printCheckLines(answer: unknown, lang: AiLang): string[] {
+/** What the editor's check_print answer found, one plain line per kind of problem; none when it found nothing. */
+export function printCheckFindings(answer: unknown, lang: AiLang): string[] {
   const check = (answer && typeof answer === "object" ? answer : {}) as PrintCheckAnswer;
   const sl = lang === "sl";
   const lines: string[] = [];
-  if (check.scope === "selection") lines.push(sl ? "Preverjeni so samo izbrani predmeti." : "Only the selected objects were checked.");
   const thin = check.thinWalls?.thinnestMm ?? check.thinWalls?.places?.[0]?.thinnestMm;
   if (check.thinWalls?.places?.length) {
     const min = isNumber(check.minimumWallMm) ? number(check.minimumWallMm, lang) : "";
@@ -588,7 +599,16 @@ export function printCheckLines(answer: unknown, lang: AiLang): string[] {
   }
   const open = check.openMeshes?.length ?? 0;
   if (open) lines.push(sl ? `Odprte mreže: ${open}.` : `${open} ${open === 1 ? "body has" : "bodies have"} an open mesh.`);
-  const found = lines.length - (check.scope === "selection" ? 1 : 0);
-  if (found === 0) lines.push(sl ? "Ni najdenih težav za tisk." : "No printing problems found.");
   return lines;
+}
+
+/** The editor's check_print answer in plain lines: what was checked when not all, then what to look at, or that nothing was found. */
+export function printCheckLines(answer: unknown, lang: AiLang): string[] {
+  const sl = lang === "sl";
+  const selection = Boolean(answer && typeof answer === "object" && (answer as PrintCheckAnswer).scope === "selection");
+  const found = printCheckFindings(answer, lang);
+  return [
+    ...(selection ? [sl ? "Preverjeni so samo izbrani predmeti." : "Only the selected objects were checked."] : []),
+    ...(found.length ? found : [sl ? "Ni najdenih težav za tisk." : "No printing problems found."]),
+  ];
 }

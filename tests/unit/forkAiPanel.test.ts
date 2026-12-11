@@ -55,7 +55,7 @@ beforeEach(() => {
   vi.mocked(fetchSession).mockReset().mockResolvedValue(SESSION);
   vi.mocked(getPricing).mockReset().mockResolvedValue(PRICES);
   vi.mocked(routePrompt).mockReset().mockResolvedValue({ route: "cad", reason: "It needs exact holes.", refinedPrompt: "Wall bracket, 60 mm wide, two countersunk holes" });
-  vi.mocked(runBuild).mockReset();
+  vi.mocked(runBuild).mockReset().mockResolvedValue(undefined);
   vi.mocked(createGeneration).mockReset();
   vi.mocked(uploadPhoto).mockReset();
   vi.mocked(pollGeneration).mockReset();
@@ -238,9 +238,10 @@ describe("the AI panel", () => {
     window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
     await openPanel();
     type("A wall bracket");
+    // The engine is fixed and the price known: the composer's Send names it and is the priced click (ruling R6).
+    expect(send().textContent).toBe("Build · 3 credits");
     await click(send());
-    await click(button("Build · 3 credits"));
-    expect(panel().querySelector('[role="alert"]')!.textContent).toContain("A build is already running.");
+    expect(panel().querySelector(".fork-ai-error")!.textContent).toContain("A build is already running.");
     await click(button("Stop it"));
     expect(finishBuild).toHaveBeenCalledWith("open-1", "cancelled");
     // The server charged it (geometry had been built): that is what the panel says, and the balance follows.
@@ -249,7 +250,7 @@ describe("the AI panel", () => {
     await click(button("Build · 3 credits"));
     expect(runBuild).toHaveBeenCalledTimes(2);
     expect(vi.mocked(runBuild).mock.calls[1][0].prompt).toBe("A wall bracket");
-    expect(panel().textContent).toContain("Used 3 credits.");
+    expect(panel().textContent).toContain("Used 3 credits · 9 left");
   });
 
   it("says what a failed build cost from the server's answer, never assuming a refund", async () => {
@@ -258,7 +259,6 @@ describe("the AI panel", () => {
     await openPanel();
     type("A wall bracket");
     await click(send());
-    await click(button("Build · 3 credits"));
     expect(panel().textContent).toContain("Check your connection");
     expect(panel().textContent).toContain("Used 3 credits.");
     expect(panel().textContent).toContain("12 credits");
@@ -270,10 +270,10 @@ describe("the AI panel", () => {
     act(() => cad.click());
     expect(window.localStorage.getItem(ENGINE_STORAGE_KEY)).toBe("cad");
     type("A wall bracket");
+    expect(send().textContent).toBe("Build · 3 credits");
     await click(send());
     expect(routePrompt).not.toHaveBeenCalled();
-    expect(panel().querySelectorAll('input[name="fork-ai-choice"]')).toHaveLength(1);
-    expect(button("Build · 3 credits")!.disabled).toBe(false);
+    expect(runBuild).toHaveBeenCalledTimes(1);
 
     // A new editor visit starts from the stored choice.
     act(() => root!.unmount());
@@ -297,8 +297,8 @@ describe("the AI panel", () => {
     window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
     await openPanel();
     type("A small dragon figurine");
+    expect(send().textContent).toBe("Make a preview · 4 credits");
     await click(send());
-    await click(button("Make a preview · 4 credits"));
     expect(createGeneration).toHaveBeenLastCalledWith({ engine: "meshy", mode: "text_preview", prompt: "A small dragon figurine" });
     await flush();
     expect(vi.mocked(runEditorCommand).mock.calls[0][0]).toBe("import_file");
@@ -361,6 +361,7 @@ describe("the AI panel", () => {
     await flush();
     expect(panel().textContent).toContain("It is paid for and still being made");
     expect(button("Try again")).toBeTruthy();
+    expect(composer()).toBeNull();
     await click(button("Try again"));
     await flush();
     expect(vi.mocked(pollGeneration).mock.calls.map((call) => call[0])).toEqual(["p1", "p1"]);
@@ -383,7 +384,6 @@ describe("the AI panel", () => {
     await openPanel();
     type("A small dragon figurine");
     await click(send());
-    await click(button("Make a preview · 4 credits"));
     await flush();
     await click(button("Add detail · 15 credits"));
     await flush();
@@ -432,7 +432,6 @@ describe("the AI panel", () => {
     await openPanel();
     type("A small dragon figurine");
     await click(send());
-    await click(button("Make a preview · 4 credits"));
     await flush();
     await click(button("Add detail · 15 credits"));
     await flush();
@@ -521,7 +520,6 @@ describe("the AI panel", () => {
     await openPanel();
     type("A wall bracket");
     await click(send());
-    await click(button("Build · 3 credits"));
     const escape = () =>
       act(() => {
         panel().querySelector(".fork-ai-build")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
@@ -542,7 +540,7 @@ describe("the AI panel", () => {
   it("says what went wrong and the next step when the prices cannot be read, and spends nothing", async () => {
     vi.mocked(getPricing).mockRejectedValue(new AiApiError("network"));
     await openPanel();
-    expect(panel().querySelector('[role="alert"]')!.textContent).toContain("Check your connection");
+    expect(panel().querySelector(".fork-ai-error")!.textContent).toContain("Check your connection");
     type("A wall bracket");
     await click(send());
     // No button names a price it cannot know (the chip, the balance, is no such button).
@@ -638,14 +636,347 @@ describe("the AI panel", () => {
     act(() => root!.render(createElement(ForkAiPanel)));
     await flush();
     expect(panel()).toBeNull();
-    // Build goes on from the filled composer, to the priced confirm.
+    // Build goes on from the filled composer: its Send names the price, and nothing runs before that click.
     act(() => root!.unmount());
     window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ prompt: "wall hook for a 2 kg bag", engine: "cad", at: Date.now() }));
     root = createRoot(host);
     act(() => root!.render(createElement(ForkAiPanel)));
     await flush();
-    await click(send());
-    expect(button("Build · 3 credits")).toBeTruthy();
+    expect(send().textContent).toBe("Build · 3 credits");
     expect(runBuild).not.toHaveBeenCalled();
+    await click(send());
+    expect(runBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it("a build shows every picture Claude took", async () => {
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      for (const [id, data] of [["p1", "AAAA"], ["p2", "BBBB"]]) {
+        const call = { id, name: "capture_image", input: {} };
+        onEvent({ type: "step", phase: "start", call });
+        onEvent({ type: "step", phase: "end", call, result: { toolUseId: id, ok: true, content: "{}", mutated: false, image: { mediaType: "image/jpeg", data } } });
+      }
+      return new Promise(() => undefined);
+    });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    const pictures = [...panel().querySelectorAll<HTMLImageElement>(".fork-ai-stream img")];
+    expect(pictures.map((picture) => picture.getAttribute("src"))).toEqual(["data:image/jpeg;base64,AAAA", "data:image/jpeg;base64,BBBB"]);
+    // Each picture is named by its step's caption.
+    expect(pictures.map((picture) => picture.alt)).toEqual(["Took a picture", "Took a picture"]);
+  });
+
+  it("the stream folds older steps", async () => {
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      onEvent({ type: "turn", seq: 1, text: "I'll build the shelf from boxes." });
+      for (let index = 1; index <= 9; index += 1) {
+        const call = { id: `s${index}`, name: "create_shape", input: { kind: "box", width: index * 10, depth: 10, height: 2 } };
+        onEvent({ type: "step", phase: "start", call });
+        onEvent({ type: "step", phase: "end", call, result: { toolUseId: call.id, ok: true, content: "{}", mutated: true } });
+      }
+      return new Promise(() => undefined);
+    });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A shelf");
+    await click(send());
+    const steps = () => [...panel().querySelectorAll(".fork-ai-stream .fork-ai-step")].map((step) => step.textContent);
+    expect(steps()).toHaveLength(6);
+    expect(steps()[0]).toBe("Added a box 40 × 10 × 2 mm");
+    // Claude's own words stay in sight.
+    expect(panel().textContent).toContain("I'll build the shelf from boxes.");
+    await click(button("+ 3 earlier steps"));
+    expect(steps()).toHaveLength(9);
+    expect(steps()[0]).toBe("Added a box 10 × 10 × 2 mm");
+    expect(button(/earlier step/)).toBeUndefined();
+    // The focus goes to the first step it brought back, not to the page.
+    expect(document.activeElement!.textContent).toBe("Added a box 10 × 10 × 2 mm");
+  });
+
+  it("the result card leads with Order a print and the used line", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 7, paid: 0 } });
+    vi.mocked(runBuild).mockImplementation(async ({ onEvent }) => {
+      const shot = { id: "p1", name: "capture_image", input: {} };
+      onEvent({ type: "step", phase: "start", call: shot });
+      onEvent({ type: "step", phase: "end", call: shot, result: { toolUseId: "p1", ok: true, content: "{}", mutated: false, image: { mediaType: "image/jpeg", data: "AAAA" } } });
+      onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 4, paid: 0 }, text: "The case is ready." });
+    });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    expect(panel().querySelector("[aria-expanded]")!.textContent).toBe("7 credits");
+    type("A Raspberry Pi 4 case");
+    await click(send());
+    const card = panel().querySelector<HTMLElement>(".fork-ai-card")!;
+    expect(card.textContent).toContain("The case is ready.");
+    expect(card.querySelector("img")!.getAttribute("src")).toBe("data:image/jpeg;base64,AAAA");
+    const labels = [...card.querySelectorAll("button")].map((element) => element.textContent?.trim());
+    expect(labels[0]).toBe("Order a print");
+    expect(card.querySelector("button")!.className).toContain("icon-tag-ok");
+    expect(labels).toContain("Download STL");
+    expect(labels.some((label) => /undo/i.test(label ?? ""))).toBe(false);
+    // The build ran no print check of its own: the check stays a button.
+    expect(labels).toContain("Check for printing");
+    expect(card.textContent).toContain("Used 3 credits · 4 left");
+    // Download STL opens the export window, as Order a print does.
+    const opened = vi.fn();
+    window.addEventListener(OPEN_EXPORT_EVENT, opened);
+    await click(button("Download STL"));
+    window.removeEventListener(OPEN_EXPORT_EVENT, opened);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("the result card shows the print-check badge of the build's last check instead of the button", async () => {
+    const checked = (id: string, answer: unknown) => ({ toolUseId: id, ok: true, content: JSON.stringify(answer), mutated: false });
+    vi.mocked(runBuild)
+      .mockImplementationOnce(async ({ onEvent }) => {
+        const call = { id: "k1", name: "check_print", input: {} };
+        onEvent({ type: "step", phase: "start", call });
+        onEvent({ type: "step", phase: "end", call, result: checked("k1", { scope: "design", floating: [], overhangs: { areaMm2: 0 } }) });
+        onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "Done." });
+      })
+      .mockImplementationOnce(async ({ onEvent }) => {
+        const call = { id: "k2", name: "check_print", input: {} };
+        onEvent({ type: "step", phase: "start", call });
+        onEvent({ type: "step", phase: "end", call, result: checked("k2", { scope: "design", floating: [{}], openMeshes: [{}] }) });
+        onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 9, paid: 0 }, text: "Done." });
+      });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    const card = () => panel().querySelector<HTMLElement>(".fork-ai-card")!;
+    expect(card().textContent).toContain("Ready to print · no problems found");
+    expect(button("Check for printing")).toBeUndefined();
+    type("Make it longer");
+    await click(send());
+    expect(card().textContent).toContain("2 things to check");
+    expect(card().textContent).toContain("1 part floats above the plate.");
+    expect(card().textContent).toContain("1 body has an open mesh.");
+  });
+
+  it("a follow-up keeps the earlier run as one line", async () => {
+    vi.mocked(runBuild)
+      .mockImplementationOnce(async ({ onEvent }) => {
+        for (const [id, width] of [["a1", 60], ["a2", 30]] as const) {
+          const call = { id, name: "create_shape", input: { kind: "box", width, depth: 20, height: 4 } };
+          onEvent({ type: "step", phase: "start", call });
+          onEvent({ type: "step", phase: "end", call, result: { toolUseId: id, ok: true, content: "{}", mutated: true } });
+        }
+        onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "The bracket is ready." });
+      })
+      .mockImplementationOnce(() => new Promise(() => undefined));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    expect(composer()!.placeholder).toBe("Ask for a change, e.g. make the walls 3 mm");
+    type("Make the plate 6 mm thick");
+    await click(send());
+    expect(runBuild).toHaveBeenCalledTimes(2);
+    const line = panel().querySelector<HTMLButtonElement>(".fork-ai-run-line")!;
+    expect(line.textContent).toContain("steps");
+    expect(line.textContent).toBe("A wall bracket · 2 steps · 3 credits");
+    expect(line.getAttribute("aria-expanded")).toBe("false");
+    expect(panel().textContent).not.toContain("Added a box 60 × 20 × 4 mm");
+    expect(panel().textContent).not.toContain("The bracket is ready.");
+    expect([...panel().querySelectorAll(".fork-ai-bubble")].map((bubble) => bubble.textContent)).toEqual(["Make the plate 6 mm thick"]);
+    // It opens again as it was, without the actions, which would act on the design as it is now.
+    await click(line);
+    expect(line.getAttribute("aria-expanded")).toBe("true");
+    const run = panel().querySelector<HTMLElement>(".fork-ai-run")!;
+    expect(run.textContent).toContain("A wall bracket");
+    expect(run.textContent).toContain("Added a box 60 × 20 × 4 mm");
+    expect(run.textContent).toContain("The bracket is ready.");
+    expect(run.textContent).toContain("Used 3 credits · 12 left");
+    expect([...run.querySelectorAll("button")].map((element) => element.textContent)).toEqual(["A wall bracket · 2 steps · 3 credits"]);
+    // And it folds again.
+    await click(line);
+    expect(panel().textContent).not.toContain("The bracket is ready.");
+  });
+
+  it("cuts a long prompt in the earlier run's line at 60 characters", async () => {
+    const long = "A wall bracket for a heavy shelf, 60 mm wide, with two countersunk screw holes and a lip";
+    vi.mocked(runBuild)
+      .mockImplementationOnce(async ({ onEvent }) => onEvent({ type: "done", status: "done", charged: false, balances: { free_gpu: 15, paid: 0 }, text: "Nothing to do." }))
+      .mockImplementationOnce(() => new Promise(() => undefined));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type(long);
+    await click(send());
+    type("Again");
+    await click(send());
+    expect(panel().querySelector(".fork-ai-run-line")!.textContent).toBe(`${long.slice(0, 60).trimEnd()}… · 0 steps · 0 credits`);
+  });
+
+  it("a priced Send starts the build with exactly one start call", async () => {
+    vi.mocked(runBuild).mockImplementation(() => new Promise(() => undefined));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    const priced = send();
+    expect(priced.textContent).toBe("Build · 3 credits");
+    // A double click is one build.
+    act(() => {
+      priced.click();
+      priced.click();
+    });
+    await flush();
+    expect(runBuild).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(runBuild).mock.calls[0][0].prompt).toBe("A wall bracket");
+    expect(routePrompt).not.toHaveBeenCalled();
+    expect(panel().querySelector(".fork-ai-choice")).toBeNull();
+    expect(button("Stop")).toBeTruthy();
+  });
+
+  it("Enter with a priced Send goes to the card: only the click on the button that names the price starts it", async () => {
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    expect(send().textContent).toBe("Build · 3 credits");
+    act(() => {
+      composer()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(runBuild).not.toHaveBeenCalled();
+    const card = panel().querySelector<HTMLElement>(".fork-ai-choice")!;
+    expect(card).not.toBeNull();
+    await click([...card.querySelectorAll<HTMLButtonElement>("button")].find((element) => element.textContent === "Build · 3 credits"));
+    expect(runBuild).toHaveBeenCalledTimes(1);
+  });
+
+  it("a priced Send of a sculpted shape makes one preview, also on a double click", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 15, paid: 30 } });
+    vi.mocked(createGeneration).mockReturnValue(new Promise(() => undefined));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
+    await openPanel();
+    type("A small dragon figurine");
+    const priced = send();
+    expect(priced.textContent).toBe("Make a preview · 4 credits");
+    act(() => {
+      priced.click();
+      priced.click();
+    });
+    await flush();
+    expect(createGeneration).toHaveBeenCalledTimes(1);
+    expect(panel().querySelector(".fork-ai-choice")).toBeNull();
+  });
+
+  it("keeps Send unpriced, going through the card, in Auto, with a photo, or when the balance does not cover it", async () => {
+    await openPanel();
+    type("A wall bracket");
+    // Auto: the router and the card decide.
+    expect(send().textContent).toBe("Build");
+    const cad = panel().querySelector<HTMLInputElement>('.fork-ai-composer input[type="radio"][value="cad"]')!;
+    act(() => cad.click());
+    expect(send().textContent).toBe("Build · 3 credits");
+    // A photo goes to Meshy's photo route whatever the engine: its card names that price.
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+    const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [new File([new Uint8Array([1])], "cat.jpg", { type: "image/jpeg" })], configurable: true });
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(send().textContent).toBe("Build");
+    act(() => panel().querySelector<HTMLButtonElement>('button[aria-label="Remove the photo"]')!.click());
+    expect(send().textContent).toBe("Build · 3 credits");
+    // Meshy is paid from bought credits only, and this account has none: the card says so.
+    const mesh = panel().querySelector<HTMLInputElement>('.fork-ai-composer input[type="radio"][value="mesh"]')!;
+    act(() => mesh.click());
+    expect(send().textContent).toBe("Build");
+    await click(send());
+    expect(createGeneration).not.toHaveBeenCalled();
+    expect(button("Make a preview · 4 credits")!.disabled).toBe(true);
+  });
+
+  it("the sign-in path still lands on the card", async () => {
+    vi.mocked(fetchSession).mockResolvedValue(null);
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    act(() => root!.render(createElement(ForkAiPanel)));
+    act(() => openAiPanel({ prompt: "wall hook for a 2 kg bag", engine: "cad" }));
+    await flush();
+    act(() => signIn.props!.onSignedIn(SESSION));
+    await flush();
+    const card = panel().querySelector<HTMLElement>(".fork-ai-choice")!;
+    expect(card).not.toBeNull();
+    expect([...card.querySelectorAll("button")].map((element) => element.textContent)).toContain("Build · 3 credits");
+    expect(runBuild).not.toHaveBeenCalled();
+    // The composer names the price for a new request; it is empty, so it sends nothing.
+    expect(send().disabled).toBe(true);
+  });
+
+  it("a sign-in noticed twice at once (the sign-in view and the focus watch) asks the router once and shows one card", async () => {
+    vi.mocked(fetchSession).mockResolvedValue(null);
+    act(() => root!.render(createElement(ForkAiPanel)));
+    act(() => openAiPanel({ prompt: "wall hook for a 2 kg bag", engine: "auto" }));
+    await flush();
+    const watched = vi.mocked(watchSession).mock.calls.at(-1)![0];
+    act(() => {
+      signIn.props!.onSignedIn(SESSION);
+      watched(SESSION);
+    });
+    await flush();
+    // And once more from the watch, after the card is up.
+    act(() => vi.mocked(watchSession).mock.calls.at(-1)![0](SESSION));
+    await flush();
+    expect(routePrompt).toHaveBeenCalledTimes(1);
+    expect(panel().querySelectorAll(".fork-ai-choice")).toHaveLength(1);
+    expect(runBuild).not.toHaveBeenCalled();
+    expect(createGeneration).not.toHaveBeenCalled();
+  });
+
+  it("hides the composer while a paid model waits for Try again, so a new request cannot drop it", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 0, paid: 30 } });
+    vi.mocked(createGeneration).mockResolvedValue({ generation: { id: "g1", status: "queued" }, balances: { free_gpu: 0, paid: 26 } });
+    vi.mocked(pollGeneration)
+      .mockRejectedValueOnce(new AiApiError("network"))
+      .mockResolvedValueOnce({ id: "g1", status: "done", formats: ["stl"] });
+    vi.mocked(runEditorCommand).mockResolvedValue({ imported: [{ id: "preview-body" }] });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
+    await openPanel();
+    type("A small dragon figurine");
+    await click(send());
+    await flush();
+    expect(panel().textContent).toContain("It is paid for and still being made");
+    expect(composer()).toBeNull();
+    await click(button("Try again"));
+    await flush();
+    expect(vi.mocked(pollGeneration).mock.calls.map((call) => call[0])).toEqual(["g1", "g1"]);
+    expect(createGeneration).toHaveBeenCalledTimes(1);
+    expect(panel().textContent).toContain("The preview is in your design.");
+    expect(composer()).not.toBeNull();
+  });
+
+  it("announces the conversation once: one live region, and the ticking timer outside what it reads", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-11T10:00:00Z"));
+      vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+        const call = { id: "c1", name: "create_shape", input: { kind: "box", width: 60, depth: 20, height: 4 } };
+        onEvent({ type: "step", phase: "start", call });
+        onEvent({ type: "step", phase: "end", call, result: { toolUseId: "c1", ok: true, content: "{}", mutated: true } });
+        return new Promise(() => undefined);
+      });
+      window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+      await openPanel();
+      type("A wall bracket");
+      await click(send());
+      const live = [...panel().querySelectorAll("[aria-live]")];
+      expect(live).toHaveLength(1);
+      expect(live[0].getAttribute("aria-live")).toBe("polite");
+      expect(live[0].textContent).toContain("Added a box 60 × 20 × 4 mm");
+      // No live region inside it, so each line is read once.
+      expect(live[0].querySelectorAll('[role="status"], [role="alert"], [role="log"], [role="timer"]')).toHaveLength(0);
+      const thinking = () => panel().querySelector<HTMLElement>(".fork-ai-thinking")!;
+      expect(thinking().textContent).toBe("Thinking · 0 s");
+      expect(thinking().getAttribute("aria-hidden")).toBe("true");
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(thinking().textContent).toBe("Thinking · 3 s");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
