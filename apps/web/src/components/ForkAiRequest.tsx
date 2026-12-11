@@ -33,7 +33,7 @@ export function ForkAiSignedOut({ lang, onSignIn }: { lang: AiLang; onSignIn: ()
       </ul>
       <p className="fork-ai-bonus">{text.signUpBonus}</p>
       <a className="icon-tag-ok fork-ai-primary-link" href={signInUrl(lang)} target="_blank" rel="noopener" onClick={onSignIn}>
-        {text.signIn}
+        {text.signInOrUp}
       </a>
       <p className="fork-ai-note">{text.signInHint}</p>
       <PrivacyLine lang={lang} />

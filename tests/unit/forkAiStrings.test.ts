@@ -1,8 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { aiLang, aiText, credits, describeStep, errorInfo, printCheckLines, privacyUrl } from "@/lib/forkAiStrings";
+import { aiLang, aiText, credits, describeStep, errorInfo, ERRORS, printCheckLines, privacyUrl, SIMPLE } from "@/lib/forkAiStrings";
 
 const ok = (answer: unknown) => ({ ok: true, content: JSON.stringify(answer) });
 const failed = (message: string) => ({ ok: false, content: message });
+
+/** Every string of a table: the values, the items of arrays, and what each function says for sample arguments. */
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return [value];
+  if (typeof value === "function") return [String((value as (...args: unknown[]) => unknown)(3, 5))];
+  if (Array.isArray(value)) return value.flatMap(strings);
+  if (value && typeof value === "object") return Object.values(value).flatMap(strings);
+  return [];
+}
+
+/** The shape of a table: its keys, nested, and the arity of each function. */
+function shape(value: unknown): unknown {
+  if (typeof value === "function") return `fn/${value.length}`;
+  if (Array.isArray(value)) return value.map(shape);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => [key, shape(item)]));
+  return typeof value;
+}
 
 describe("AI panel strings", () => {
   it("speaks Slovenian for Slovenian and English for every other language", () => {
@@ -66,6 +83,48 @@ describe("AI panel strings", () => {
       expect(text.privacyBefore).toContain("Anthropic");
       expect(text.privacyBefore).toContain("Meshy");
     }
+  });
+
+  it("has the same keys in English and Slovenian", () => {
+    expect(shape(aiText("sl"))).toEqual(shape(aiText("en")));
+    expect(Object.keys(ERRORS.sl).sort()).toEqual(Object.keys(ERRORS.en).sort());
+    for (const code of Object.keys(ERRORS.en)) expect(ERRORS.sl[code][1]).toBe(ERRORS.en[code][1]);
+    expect(Object.keys(SIMPLE.sl).sort()).toEqual(Object.keys(SIMPLE.en).sort());
+  });
+
+  // Ruling 8 of the UX polish: the site's voice is informal ("ti") and gender-neutral, the AI strings included.
+  it("every sl string is informal", () => {
+    const sl = [...strings(aiText("sl")), ...strings(ERRORS.sl), ...strings(SIMPLE.sl), errorInfo("http_500", "sl").text];
+    expect(sl.length).toBeGreaterThan(100);
+    for (const line of sl) {
+      expect(line).not.toMatch(/\b(dobite|izberite|poskusite|prijavite|kliknite|kupite|lahko greste|ste)\b/i);
+      // "vaš", "vam", "vas" as whole words (\b does not see č, š or ž as letters).
+      expect(line).not.toMatch(/(^|[^\p{L}])(vaš\p{L}*|vam|vas)(?!\p{L})/iu);
+    }
+  });
+
+  it("says the sign-in lines in both languages", () => {
+    expect(aiText("en").signIn.intro).toBe("Sign in to build it. New accounts get 15 free credits.");
+    expect(aiText("sl").signIn.intro).toBe("Za gradnjo se prijavi. Nov račun dobi 15 brezplačnih kreditov.");
+    expect(aiText("en").signIn.sent("ana@example.com")).toBe("We sent a 6-digit code to ana@example.com.");
+    expect(aiText("sl").signIn.sent("ana@example.com")).toBe("Na ana@example.com smo poslali 6-mestno kodo.");
+    expect(aiText("sl").signIn.kept).toBe("Tvoja zahteva ostane. Po prijavi ceno potrdiš z enim klikom.");
+    expect(errorInfo("code_rate_limited", "en").text).toBe("Too many codes asked for. Try again in 15 minutes.");
+    expect(errorInfo("code_rate_limited", "sl").text).toBe("Preveč zahtev za kodo. Poskusi znova čez 15 minut.");
+    expect(errorInfo("invalid_email", "en").text).toBe("Check the email address.");
+    expect(errorInfo("invalid_email", "sl").text).toBe("Preveri e-naslov.");
+  });
+
+  it("wrongCode plural", () => {
+    const sl = aiText("sl").signIn.wrongCode;
+    expect(sl(1)).toBe("Koda ni prava. Še 1 poskus.");
+    expect(sl(2)).toMatch(/Še 2 poskusa\.$/);
+    expect(sl(3)).toMatch(/Še 3 poskusi\.$/);
+    expect(sl(4)).toMatch(/Še 4 poskusi\.$/);
+    expect(sl(5)).toMatch(/Še 5 poskusov\.$/);
+    expect(sl(101)).toMatch(/Še 101 poskus\.$/);
+    expect(aiText("en").signIn.wrongCode(1)).toBe("Wrong code. 1 try left.");
+    expect(aiText("en").signIn.wrongCode(2)).toBe("Wrong code. 2 tries left.");
   });
 });
 
@@ -133,7 +192,7 @@ describe("errors and the print check", () => {
     expect(errorInfo("insufficient_credits", "en")).toMatchObject({ action: "buy", known: true });
     expect(errorInfo("build_active", "en").text).toContain("A build is already running");
     expect(errorInfo("rate_limited", "en").text).toContain("Try again later");
-    expect(errorInfo("daily_limit", "sl").text).toContain("Poskusite znova pozneje");
+    expect(errorInfo("daily_limit", "sl").text).toContain("Poskusi znova pozneje");
     expect(errorInfo("editor_ai_off", "en").text).toBe("AI building is paused right now.");
     expect(errorInfo("toolset_unavailable", "en")).toMatchObject({ action: "reload" });
     expect(errorInfo("toolset_unavailable", "en").text).toContain("Reload the page to update the editor");

@@ -379,7 +379,7 @@ describe("the AI panel", () => {
       act(() => root!.render(createElement(ForkAiMeshView, { ...props, state: base, refinePrice: price })));
       expect(labels()).toContain(label);
     }
-    expect(view().textContent).toContain("Predogled je v vaši zasnovi. Obdržite ga ali naj Meshy doda podrobnosti.");
+    expect(view().textContent).toContain("Predogled je v tvoji zasnovi. Obdrži ga ali naj Meshy doda podrobnosti.");
     expect(view().textContent).toContain("Meshy izboljša obliko. Barvna različica ostane v AI Studiu na 3dnaklik.si: urejevalnik uvozi samo obliko.");
     expect(view().textContent).not.toMatch(/barv[ea]\b/);
     const lost: MeshState = { ...base, phase: "error", step: "refine", runningId: "g2", failure: { kind: "poll", detail: "network" } };

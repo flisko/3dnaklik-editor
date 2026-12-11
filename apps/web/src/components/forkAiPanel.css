@@ -513,3 +513,227 @@
   background: var(--fa-cyan);
   transition: width 400ms ease;
 }
+
+/* ---------- signing in (components/ForkAiSignIn.tsx; the mockup's screen 2) ---------- */
+
+.fork-ai-signin,
+.fork-ai-signin-providers,
+.fork-ai-signin-card {
+  display: grid;
+  gap: 10px;
+}
+
+.fork-ai-signin-providers {
+  gap: 8px;
+}
+
+.fork-ai-signin p {
+  margin: 0;
+}
+
+.fork-ai-panel .fork-ai-signin p.fork-ai-signin-intro {
+  color: var(--fa-strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fork-ai-panel .fork-ai-signin .fork-ai-signin-provider {
+  display: flex;
+  min-height: 40px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 12px;
+  color: var(--fa-strong);
+  background: var(--fa-card);
+  border: 1px solid var(--fa-line);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fork-ai-panel .fork-ai-signin .fork-ai-signin-provider:hover {
+  background: var(--fa-hover);
+}
+
+.fork-ai-panel .fork-ai-signin .fork-ai-signin-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* "or with email" between two rules. */
+.fork-ai-panel .fork-ai-signin p.fork-ai-signin-or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fa-muted);
+  font-size: 12px;
+}
+
+.fork-ai-signin-or::before,
+.fork-ai-signin-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--fa-line);
+}
+
+/* The address and its button in one field. */
+.fork-ai-panel .fork-ai-signin-email {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 3px 3px 10px;
+  background: var(--fa-card);
+  border: 1px solid #4a4c6c;
+  border-radius: 8px;
+}
+
+.fork-ai-panel .fork-ai-signin-email:focus-within {
+  border-color: var(--fa-cyan);
+}
+
+.fork-ai-panel .fork-ai-signin-email:has(input:focus-visible) {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: 2px;
+}
+
+.fork-ai-panel .fork-ai-signin-email input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0;
+  color: var(--fa-strong);
+  background: transparent;
+  border: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fork-ai-panel .fork-ai-signin-email input::placeholder {
+  color: var(--fa-muted);
+}
+
+/* The field shows the focus (above): the input's own ring would sit inside it. */
+.fork-ai-panel .fork-ai-signin-email input:focus-visible {
+  outline: none;
+}
+
+.fork-ai-panel .fork-ai-signin .fork-ai-signin-send {
+  flex: none;
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--fa-ink);
+  background: var(--fa-cyan);
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fork-ai-panel .fork-ai-signin .fork-ai-signin-send:hover {
+  background: #5ce1ff;
+}
+
+.fork-ai-panel .fork-ai-signin .fork-ai-signin-send:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.fork-ai-panel .fork-ai-signin p.fork-ai-signin-kept,
+.fork-ai-panel .fork-ai-signin p.fork-ai-signin-hint,
+.fork-ai-panel .fork-ai-signin p.fork-ai-signin-sent {
+  color: var(--fa-muted);
+  font-size: 12px;
+}
+
+.fork-ai-panel .fork-ai-signin p.fork-ai-signin-sent {
+  color: var(--fa-soft);
+  overflow-wrap: anywhere;
+}
+
+.fork-ai-signin-card {
+  padding: 10px;
+  background: #15152a;
+  border: 1px solid var(--fa-line);
+  border-radius: 10px;
+}
+
+/* The code: one input over six boxes. The input takes the typing, the paste and the autofill; the boxes show it. */
+.fork-ai-signin-code {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 36px);
+  gap: 6px;
+  width: max-content;
+  border-radius: 8px;
+}
+
+.fork-ai-panel .fork-ai-signin-code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+
+.fork-ai-signin-box {
+  display: grid;
+  height: 42px;
+  place-items: center;
+  color: var(--fa-strong);
+  background: var(--fa-card);
+  border: 1px solid #4a4c6c;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Where the next digit goes, while the field has focus; the ring when the keyboard brought it there. */
+.fork-ai-signin-code:focus-within .fork-ai-signin-box.cur {
+  border-color: var(--fa-cyan);
+  box-shadow: inset 0 0 0 1px var(--fa-cyan);
+}
+
+.fork-ai-signin-code:has(input:focus-visible) {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: 3px;
+}
+
+.fork-ai-signin-code:has(input[aria-busy="true"]) .fork-ai-signin-box,
+.fork-ai-signin-code.expired .fork-ai-signin-box {
+  opacity: 0.6;
+}
+
+/* Quiet actions: Use email instead, Use a different email. */
+.fork-ai-panel .fork-ai-signin .fork-ai-signin-text-button {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0 4px;
+  color: var(--fa-cyan);
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fork-ai-panel .fork-ai-signin .fork-ai-signin-text-button:hover {
+  background: transparent;
+  color: #5ce1ff;
+}
+
+/* A phone does not zoom into a field whose text is 16 px or more. */
+@media (max-width: 900px) {
+  .fork-ai-panel .fork-ai-signin-email input {
+    font-size: 16px;
+  }
+}

@@ -13,12 +13,16 @@ export function aiLang(language: string): AiLang {
   return language === "sl" ? "sl" : "en";
 }
 
+/** The Slovenian form for a count, by its last two digits: one (1), two (2), few (3, 4), other. */
+function slPlural(n: number, [one, two, few, other]: readonly [string, string, string, string]): string {
+  const rest = Math.abs(Math.trunc(n)) % 100;
+  return rest === 1 ? one : rest === 2 ? two : rest === 3 || rest === 4 ? few : other;
+}
+
 /** "1 credit", "3 credits"; "1 kredit", "2 kredita", "3 krediti", "5 kreditov" (and 101 kredit, 102 kredita, ...). */
 export function credits(n: number, lang: AiLang): string {
   if (lang === "en") return `${n} ${n === 1 ? "credit" : "credits"}`;
-  const rest = Math.abs(Math.trunc(n)) % 100;
-  const word = rest === 1 ? "kredit" : rest === 2 ? "kredita" : rest === 3 || rest === 4 ? "krediti" : "kreditov";
-  return `${n} ${word}`;
+  return `${n} ${slPlural(n, ["kredit", "kredita", "krediti", "kreditov"])}`;
 }
 
 /** The privacy policy in the panel's language: the configured page, its /sl/ swapped for /en/ in English. */
@@ -38,8 +42,28 @@ const TEXT = {
       "Order a print of the result.",
     ],
     signUpBonus: "Sign up and get 15 free credits.",
-    signIn: "Sign in or sign up",
+    signInOrUp: "Sign in or sign up",
     signInHint: "The sign-in page opens in a new tab. Come back here when you are signed in.",
+    signIn: {
+      intro: "Sign in to build it. New accounts get 15 free credits.",
+      google: "Continue with Google",
+      apple: "Continue with Apple",
+      orEmail: "or with email",
+      emailLabel: "Email",
+      emailPlaceholder: "you@example.com",
+      sendCode: "Email me a code",
+      sent: (email: string) => `We sent a 6-digit code to ${email}.`,
+      codeLabel: "6-digit code",
+      linkHint: "The email also has a link, if you'd rather click.",
+      otherEmail: "Use a different email",
+      popupWaiting: "Finish signing in in the window that opened.",
+      useEmail: "Use email instead",
+      kept: "Your request is kept. After you sign in, you confirm the price with one click.",
+      timeout: "You're not signed in yet. Try again.",
+      wrongCode: (n: number) => `Wrong code. ${n} ${n === 1 ? "try" : "tries"} left.`,
+      expired: "This code has expired. Send a new one.",
+      resend: "Send a new code",
+    },
     privacyBefore: "AI requests are processed by Anthropic (Claude) and Meshy (3D models). ",
     privacyLink: "Privacy policy",
     signedInAs: "Signed in as",
@@ -126,41 +150,61 @@ const TEXT = {
     close: "Zapri gradnjo z AI",
     connecting: "Povezovanje s 3DnaKlik …",
     pitch: [
-      "Opišite del in glejte, kako nastaja kot urejljiv CAD, ki ga lahko spreminjate.",
-      "Iz fotografije naredite 3D model.",
-      "Naročite tisk rezultata.",
+      "Opiši del in glej, kako nastaja kot urejljiv CAD, ki ga lahko spreminjaš.",
+      "Iz fotografije naredi 3D model.",
+      "Naroči tisk rezultata.",
     ],
-    signUpBonus: "Ob registraciji dobite 15 brezplačnih kreditov.",
-    signIn: "Prijava ali registracija",
-    signInHint: "Prijava se odpre v novem zavihku. Ko boste prijavljeni, se vrnite sem.",
+    signUpBonus: "Ob registraciji dobiš 15 brezplačnih kreditov.",
+    signInOrUp: "Prijava ali registracija",
+    signInHint: "Prijava se odpre v novem zavihku. Po prijavi se vrni sem.",
+    signIn: {
+      intro: "Za gradnjo se prijavi. Nov račun dobi 15 brezplačnih kreditov.",
+      google: "Nadaljuj z Googlom",
+      apple: "Nadaljuj z Applom",
+      orEmail: "ali z e-pošto",
+      emailLabel: "E-pošta",
+      emailPlaceholder: "ti@primer.si",
+      sendCode: "Pošlji mi kodo",
+      sent: (email: string) => `Na ${email} smo poslali 6-mestno kodo.`,
+      codeLabel: "6-mestna koda",
+      linkHint: "V sporočilu je tudi povezava, če raje klikneš.",
+      otherEmail: "Uporabi drug e-naslov",
+      popupWaiting: "Prijavo dokončaj v oknu, ki se je odprlo.",
+      useEmail: "Raje uporabi e-pošto",
+      kept: "Tvoja zahteva ostane. Po prijavi ceno potrdiš z enim klikom.",
+      timeout: "Prijava še ni uspela. Poskusi znova.",
+      wrongCode: (n: number) => `Koda ni prava. Še ${n} ${slPlural(n, ["poskus", "poskusa", "poskusi", "poskusov"])}.`,
+      expired: "Koda je potekla. Pošlji novo.",
+      resend: "Pošlji novo kodo",
+    },
     privacyBefore: "Zahteve AI obdelujeta Anthropic (Claude) in Meshy (3D modeli). ",
     privacyLink: "Politika zasebnosti",
-    signedInAs: "Prijavljeni kot",
+    signedInAs: "Tvoj račun:",
     balance: "Stanje",
     balanceDetail: (free: string, paid: string) => `brezplačni: ${free} (za urejljive dele), kupljeni: ${paid}`,
     buyCredits: "Kupi kredite",
     engine: "Način",
     engines: {
-      auto: ["Samodejno", "Izbere pot, ki ustreza vašemu opisu"],
+      auto: ["Samodejno", "Izbere pot, ki ustreza tvojemu opisu"],
       cad: ["Urejljiv del", "Claude (Anthropic) ga zgradi iz oblik urejevalnika"],
       mesh: ["Oblikovan model", "Meshy naredi 3D mrežo"],
     },
-    prompt: "Opišite, kaj naj nastane",
+    prompt: "Opiši, kaj naj nastane",
     placeholder: "Stenski nosilec, širok 60 mm, z dvema ugreznima luknjama za vijake",
     count: (used: number, max: number) => `${used} / ${max}`,
     photo: "Ali fotografija",
-    photoDrop: "Spustite fotografijo sem ali kliknite za izbiro",
+    photoDrop: "Spusti fotografijo sem ali klikni za izbiro",
     photoHint: "JPG, PNG ali WebP. Meshy iz nje naredi 3D model.",
-    photoOnlyImages: "Izberite slikovno datoteko (JPG, PNG ali WebP).",
+    photoOnlyImages: "Izberi slikovno datoteko (JPG, PNG ali WebP).",
     removePhoto: "Odstrani fotografijo",
     continue: "Naprej",
-    routing: "Berem vaš opis …",
+    routing: "Berem tvoj opis …",
     back: "Nazaj",
     chooseRoute: "Kako naj nastane?",
     confirmTitle: "Pripravljeno za začetek",
     suggested: "Predlagano",
     cadTitle: "Zgradi urejljiv del",
-    cadProvider: "Claude (Anthropic) · urejljiv CAD v vaši zasnovi",
+    cadProvider: "Claude (Anthropic) · urejljiv CAD v tvoji zasnovi",
     meshTitle: "Ustvari oblikovan model",
     meshProvider: "Meshy · najprej predogled, nato po želji več podrobnosti",
     meshPrices: (preview: string, total: string) => `predogled: ${preview}, s podrobnostmi: ${total}`,
@@ -175,13 +219,13 @@ const TEXT = {
       mesh: "Naredi predogled",
       photo: "Naredi 3D",
     },
-    building: "Gradnja v vaši zasnovi",
+    building: "Gradnja v tvoji zasnovi",
     stop: "Ustavi",
     stopping: "Ustavljam po tem koraku …",
-    undoNote: "Vsak korak lahko razveljavite s Ctrl+Z.",
+    undoNote: "Vsak korak lahko razveljaviš s Ctrl+Z.",
     steps: "Koraki",
     waiting: "Claude razmišlja …",
-    picture: "Zadnja slika zasnove, ki jo je posnel Claude",
+    picture: "Zadnji Claudov posnetek zasnove",
     used: (price: string) => `Porabljeno: ${price}.`,
     noneUsed: "Krediti niso bili porabljeni.",
     stoppedUsed: (price: string) => `Ustavljeno. Porabljeno: ${price}.`,
@@ -197,16 +241,16 @@ const TEXT = {
     orderPrint: "Naroči tisk",
     newRequest: "Nova zahteva",
     tryAgain: "Poskusi znova",
-    pollLost: "Povezava se je prekinila, medtem ko je Meshy izdeloval model. Model je plačan in se še izdeluje: s Poskusi znova ga prevzamete, ne da bi ponovno plačali. Prikazal se bo tudi v AI Studiu na 3dnaklik.si.",
+    pollLost: "Povezava se je prekinila, medtem ko je Meshy izdeloval model. Model je plačan in se še izdeluje: s Poskusi znova ga prevzameš brez ponovnega plačila. Prikazal se bo tudi v AI Studiu na 3dnaklik.si.",
     reload: "Znova naloži stran",
     queued: "Čakam na Meshy …",
     making: (percent: number) => `Meshy dela model … ${percent} %`,
-    importing: "Dodajam ga v vašo zasnovo …",
-    previewReady: "Predogled je v vaši zasnovi. Obdržite ga ali naj Meshy doda podrobnosti.",
+    importing: "Dodajam ga v tvojo zasnovo …",
+    previewReady: "Predogled je v tvoji zasnovi. Obdrži ga ali naj Meshy doda podrobnosti.",
     refine: "Dodaj podrobnosti",
     refineNote: "Meshy izboljša obliko. Barvna različica ostane v AI Studiu na 3dnaklik.si: urejevalnik uvozi samo obliko.",
     useThis: "Uporabi tega",
-    meshDone: "Model je v vaši zasnovi.",
+    meshDone: "Model je v tvoji zasnovi.",
     meshFailed: (reason: string) => `Meshy modela ni mogel narediti (${reason}).`,
     refunded: "Krediti so bili vrnjeni.",
     importFailed: (reason: string) => `Model je pripravljen, a ga ni bilo mogoče dodati v zasnovo: ${reason}`,
@@ -227,7 +271,8 @@ export function aiText(lang: AiLang): AiText {
 /** What the panel offers after an error: buy credits, try again, reload the page, sign in again, or nothing. */
 export type ErrorAction = "buy" | "retry" | "reload" | "signIn" | "none";
 
-const ERRORS: Record<AiLang, Record<string, [string, ErrorAction]>> = {
+/** Exported for the tests (the two languages say the same, informally in Slovenian). */
+export const ERRORS: Record<AiLang, Record<string, [string, ErrorAction]>> = {
   en: {
     insufficient_credits: ["You don't have enough credits for this.", "buy"],
     build_active: ["A build is already running. Wait until it has finished, then try again.", "retry"],
@@ -249,40 +294,52 @@ const ERRORS: Record<AiLang, Record<string, [string, ErrorAction]>> = {
     turn_in_progress: ["The server is still working on the last step. Start a new request in a few minutes.", "none"],
     not_found: ["The request could not be found any more. Start a new request.", "none"],
     download_url_missing: ["The model could not be downloaded.", "retry"],
+    // The sign-in view's own: rate_limited from auth/email reads as code_rate_limited there (components/ForkAiSignIn.tsx).
+    code_rate_limited: ["Too many codes asked for. Try again in 15 minutes.", "none"],
+    invalid_email: ["Check the email address.", "none"],
   },
   sl: {
-    insufficient_credits: ["Za to nimate dovolj kreditov.", "buy"],
-    build_active: ["Gradnja že poteka. Počakajte, da se konča, nato poskusite znova.", "retry"],
-    rate_limited: ["Preveč zahtev naenkrat. Poskusite znova pozneje.", "none"],
-    daily_limit: ["Današnja omejitev gradenj z AI je dosežena. Poskusite znova pozneje.", "none"],
+    insufficient_credits: ["Za to nimaš dovolj kreditov.", "buy"],
+    build_active: ["Gradnja že poteka. Počakaj, da se konča, nato poskusi znova.", "retry"],
+    rate_limited: ["Preveč zahtev naenkrat. Poskusi znova pozneje.", "none"],
+    daily_limit: ["Današnja omejitev gradenj z AI je dosežena. Poskusi znova pozneje.", "none"],
     editor_ai_off: ["Gradnja z AI je trenutno ustavljena.", "none"],
-    toolset_unavailable: ["Urejevalnik za gradnjo z AI ni posodobljen. Znova naložite stran, da ga posodobite.", "reload"],
-    network: ["3DnaKlik ni dosegljiv. Preverite povezavo.", "retry"],
-    unauthorized: ["Niste več prijavljeni. Prijavite se znova.", "signIn"],
-    too_many_active: ["Dva modela že nastajata. Poskusite znova, ko bo eden končan.", "none"],
-    meshy_error: ["Meshy se trenutno ne odziva. Poskusite znova pozneje.", "none"],
+    toolset_unavailable: ["Urejevalnik za gradnjo z AI ni posodobljen. Znova naloži stran, da ga posodobiš.", "reload"],
+    network: ["3DnaKlik ni dosegljiv. Preveri povezavo.", "retry"],
+    unauthorized: ["Prijava je potekla. Prijavi se znova.", "signIn"],
+    too_many_active: ["Dva modela že nastajata. Poskusi znova, ko bo eden končan.", "none"],
+    meshy_error: ["Meshy se trenutno ne odziva. Poskusi znova pozneje.", "none"],
     meshy_paused: ["Meshy je trenutno ustavljen. Urejljivi deli še delujejo.", "none"],
     bad_input: ["Opis ni bil sprejet. Naj bo dolg od 3 do 400 znakov.", "none"],
-    invalid_request: ["Zahteva ni bila sprejeta. Preverite opis in poskusite znova.", "none"],
-    image_too_large: ["Fotografija je prevelika. Izberite manjšo.", "none"],
-    not_a_photo: ["Na fotografiji ni predmeta, ki bi ga lahko naredili v 3D. Poskusite z drugo.", "none"],
-    stale_seq: ["Gradnja je izgubila svoje mesto in je bila končana. Začnite novo zahtevo.", "none"],
-    build_finished: ["Gradnja se je že končala. Začnite novo zahtevo.", "none"],
-    turn_in_progress: ["Strežnik še dela na zadnjem koraku. Novo zahtevo začnite čez nekaj minut.", "none"],
-    not_found: ["Zahteve ni več mogoče najti. Začnite novo zahtevo.", "none"],
+    invalid_request: ["Zahteva ni bila sprejeta. Preveri opis in poskusi znova.", "none"],
+    image_too_large: ["Fotografija je prevelika. Izberi manjšo.", "none"],
+    not_a_photo: ["Na fotografiji ni predmeta, ki bi ga bilo mogoče narediti v 3D. Poskusi z drugo.", "none"],
+    stale_seq: ["Gradnja je izgubila svoje mesto in je bila končana. Začni novo zahtevo.", "none"],
+    build_finished: ["Gradnja se je že končala. Začni novo zahtevo.", "none"],
+    turn_in_progress: ["Strežnik še dela na zadnjem koraku. Novo zahtevo začni čez nekaj minut.", "none"],
+    not_found: ["Zahteve ni več mogoče najti. Začni novo zahtevo.", "none"],
     download_url_missing: ["Modela ni bilo mogoče prenesti.", "retry"],
+    code_rate_limited: ["Preveč zahtev za kodo. Poskusi znova čez 15 minut.", "none"],
+    invalid_email: ["Preveri e-naslov.", "none"],
   },
 };
 
-/** A clear sentence for an error code and what to do next. An unknown code is named, with Try again. */
-export function errorInfo(code: string, lang: AiLang): { text: string; action: ErrorAction; known: boolean } {
-  const known = ERRORS[lang][code];
-  if (known) return { text: known[0], action: known[1], known: true };
+export type ErrorInfo = { text: string; action: ErrorAction; known: boolean };
+
+/** The sentence for a code without one of its own: the code is named, with Try again. */
+export function genericError(code: string, lang: AiLang): ErrorInfo {
   return {
-    text: lang === "sl" ? `To ni uspelo (${code}). Poskusite znova.` : `That did not work (${code}). Try again.`,
+    text: lang === "sl" ? `To ni uspelo (${code}). Poskusi znova.` : `That did not work (${code}). Try again.`,
     action: "retry",
     known: false,
   };
+}
+
+/** A clear sentence for an error code and what to do next. An unknown code is named, with Try again. */
+export function errorInfo(code: string, lang: AiLang): ErrorInfo {
+  const known = ERRORS[lang][code];
+  if (known) return { text: known[0], action: known[1], known: true };
+  return genericError(code, lang);
 }
 
 /* ---------- the steps of a build ---------- */
@@ -368,8 +425,8 @@ const READING = new Set([
   "measure_angle", "inspect_errors", "list_reference_points", "estimate_print",
 ]);
 
-/** For a tool without a sentence of its own: [done, en verb / sl noun]. */
-const SIMPLE: Record<AiLang, Record<string, [string, string]>> = {
+/** For a tool without a sentence of its own: [done, en verb / sl noun]. Exported for the tests. */
+export const SIMPLE: Record<AiLang, Record<string, [string, string]>> = {
   en: {
     boolean_cut: ["Cut the holes", "cut the holes"],
     group_objects: ["Joined the parts", "join the parts"],

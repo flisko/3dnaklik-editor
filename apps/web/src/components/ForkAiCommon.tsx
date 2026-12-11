@@ -3,7 +3,7 @@
 import { LoaderCircle } from "lucide-react";
 import { buyCreditsUrl } from "@/lib/forkAccount";
 import { AiApiError } from "@/lib/forkAiClient";
-import { aiText, errorInfo, type AiLang } from "@/lib/forkAiStrings";
+import { aiText, errorInfo, type AiLang, type ErrorAction } from "@/lib/forkAiStrings";
 
 /**
  * 3DnaKlik fork: pieces the AI panel's views share (components/ForkAiPanel.tsx): the error with its next action, the
@@ -25,10 +25,19 @@ export function BuyCreditsLink({ lang, className = "fork-ai-link" }: { lang: AiL
   );
 }
 
-/** A clear sentence and the next action: Buy credits, Try again or Reload the page. */
-export function AiErrorNotice({ code, lang, onRetry, children }: { code: string; lang: AiLang; onRetry?: () => void; children?: React.ReactNode }) {
+/**
+ * A clear sentence and the next action: Buy credits, Try again or Reload the page. The sentence is `code`'s, or `info`
+ * when the caller words it itself (the sign-in view, whose codes read differently from a build's).
+ */
+export function AiErrorNotice({ code, info, lang, onRetry, children }: {
+  code?: string;
+  info?: { text: string; action: ErrorAction };
+  lang: AiLang;
+  onRetry?: () => void;
+  children?: React.ReactNode;
+}) {
   const text = aiText(lang);
-  const { text: sentence, action } = errorInfo(code, lang);
+  const { text: sentence, action } = info ?? errorInfo(code ?? "unknown", lang);
   return (
     <div className="fork-ai-error" role="alert">
       <p>{sentence}</p>
