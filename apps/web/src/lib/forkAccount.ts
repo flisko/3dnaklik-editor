@@ -1,5 +1,6 @@
 import { AiApiError, apiUrl, readAnswer, type BuildBalances } from "@/lib/forkAiClient";
 import { MAIN_SITE_API } from "@/lib/forkAiConfig";
+import type { AiLang } from "@/lib/forkAiStrings";
 
 /**
  * 3DnaKlik fork: the visitor's 3dnaklik.si account as the AI panel needs it. Nothing runs at import time; the main
@@ -28,6 +29,11 @@ export async function fetchSession(fetchFn: typeof fetch = fetch): Promise<Sessi
 /** The login page, which returns the visitor to the editor. `next` is fixed: no value of the page reaches it. */
 export function signInUrl(lang: "sl" | "en"): string {
   return `${MAIN_SITE_API}/${lang}/login?next=${encodeURIComponent(`/${lang}/app/editor`)}`;
+}
+
+/** The popup page of the main site's sign-in with Google or Apple. */
+export function popupSignInUrl(provider: "google" | "apple", lang: AiLang): string {
+  return `${MAIN_SITE_API}/${lang}/login/editor?provider=${provider}`;
 }
 
 export function buyCreditsUrl(lang: "sl" | "en"): string {

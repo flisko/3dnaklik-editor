@@ -1,4 +1,5 @@
 import { MAIN_SITE_API, SLICER_BACKEND_URL } from "@/lib/forkAiConfig";
+import type { AiLang } from "@/lib/forkAiStrings";
 
 /**
  * 3DnaKlik fork: the AI panel's API client for the main site's /api/editor/* (the contract's section 1). Every call
@@ -281,3 +282,8 @@ export async function downloadGenerationFile(id: string, format: DownloadFormat,
   const named = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1];
   return { bytes: await response.arrayBuffer(), fileName: named ? decodeURIComponent(named) : `${id}.${format}` };
 }
+
+/** Sign in without a popup: the main site mails a 6-digit code. Errors: invalid_email, rate_limited, send_failed. */
+export const requestEmailCode = (email: string, locale: AiLang) => post<{ ok: true }>("auth/email", { email, locale });
+/** Checks the code and sets the session cookie. Errors: code_invalid (body.attemptsLeft), code_expired, invalid_request, rate_limited, sign_in_failed. */
+export const verifyEmailCode = (email: string, code: string) => post<{ ok: true }>("auth/verify", { email, code });
