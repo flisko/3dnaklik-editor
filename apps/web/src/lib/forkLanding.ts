@@ -16,7 +16,8 @@ export const LANDING_LANGUAGES: readonly LandingLanguage[] = ["en", "sl"];
 
 export const SITE_ORIGIN = "https://tools.3dnaklik.si";
 export const MAIN_SITE_URL = "https://3dnaklik.si/";
-export const ORGANIZATION_ID = "https://3dnaklik.si/#organization";
+/** The main site's own LocalBusiness (3dnaklik.si, `@id` …/#business): one entity on both sites, its details there. */
+export const ORGANIZATION_ID = "https://3dnaklik.si/#business";
 export const SOURCE_URL = "https://github.com/flisko/3dnaklik-editor";
 export const UPSTREAM_URL = "https://github.com/henmedia/layerling";
 export const SOCIAL_CARD_PATH = "/assets/layerling/layerling-social.png";
@@ -62,10 +63,12 @@ export function startPathFor(pathname: string, language: Language | string): str
  * - data-start="app": the address opens the editor (the main site's /?editor=1&resume=1); the landing stays hidden;
  * - data-start="redirect": the Slovenian page is the right one (the language came from this browser, not from the
  *   address), and the page moves there at once; ?lang=en on a link to / is how someone asks for English instead;
- * - data-start="returning": designs are stored here, so the start page will show them first, not the landing.
- * The storage key is upstream's list of designs (page.tsx PROJECTS_STORAGE_KEY).
+ * - data-start="designs": the start page shows the designs, not the landing (lib/forkStartView.ts says when: ?designs,
+ *   the designs already asked for in this tab, the installed app). Designs merely stored here do not count: a visit
+ *   to / is a visit to the website, and the landing leads on to them.
+ * The session key is lib/forkStartView.ts START_VIEW_KEY (a test holds the two together).
  */
-export const START_BOOT_SCRIPT = `try{var d=document.documentElement,u=new URL(location.href),s=u.searchParams;if(s.get("editor")==="1"||s.has("codexBooleanCase")){d.setAttribute("data-start","app")}else if(u.pathname==="/"&&d.lang==="sl"){s.delete("lang");var r=s.toString();d.setAttribute("data-start","redirect");location.replace("/sl/"+(r?"?"+r:"")+u.hash)}else{try{var p=JSON.parse(localStorage.getItem("layerling.projects")||"[]");if(p&&p.length)d.setAttribute("data-start","returning")}catch(e){}}}catch(e){}`;
+export const START_BOOT_SCRIPT = `try{var d=document.documentElement,u=new URL(location.href),s=u.searchParams;if(s.get("editor")==="1"||s.has("codexBooleanCase")){d.setAttribute("data-start","app")}else if(u.pathname==="/"&&d.lang==="sl"){s.delete("lang");var r=s.toString();d.setAttribute("data-start","redirect");location.replace("/sl/"+(r?"?"+r:"")+u.hash)}else{var v=s.has("designs");try{v=v||sessionStorage.getItem("3dnaklik.startView")==="designs"}catch(e){}try{v=v||navigator.standalone===true||matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)").matches}catch(e){}if(v)d.setAttribute("data-start","designs")}}catch(e){}`;
 
 type Meta = { name: string; title: string; description: string; ogLocale: string };
 
@@ -95,6 +98,10 @@ export type LandingCopy = {
   startDesign: string;
   openFile: string;
   openFileHint: string;
+  /** For a visitor with designs stored here: the last one by name, all of them, and the two ways to start. */
+  continueDesign: string;
+  myDesigns: string;
+  orStart: readonly [string, string, string, string, string];
   trust: readonly string[];
   shotAlt: string;
   stepsTitle: string;
@@ -125,6 +132,9 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     startDesign: "Start a new design",
     openFile: "Open a file",
     openFileHint: "STL, 3MF, OBJ, STEP, SVG or DXF, or a design you saved before",
+    continueDesign: "Continue",
+    myDesigns: "My designs",
+    orStart: ["Or ", "start a new design", " or ", "open a file", "."],
     trust: ["Free, no account", "Nothing to install", "Your designs stay on your computer"],
     shotAlt: "The 3DnaKlik 3D Editor in a browser: a Gridfinity bin, a gear, an M12 screw and a nut on the workplane, with the screw's thread settings open",
     stepsTitle: "From idea to printed part in three steps",
@@ -250,6 +260,9 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     startDesign: "Začni nov model",
     openFile: "Odpri datoteko",
     openFileHint: "STL, 3MF, OBJ, STEP, SVG ali DXF ali že shranjen model",
+    continueDesign: "Nadaljuj",
+    myDesigns: "Moji modeli",
+    orStart: ["Lahko pa ", "začneš nov model", " ali ", "odpreš datoteko", "."],
     trust: ["Brezplačno, brez prijave", "Brez namestitve", "Modeli ostanejo na tvojem računalniku"],
     shotAlt: "3DnaKlik 3D urejevalnik v brskalniku: posoda Gridfinity, zobnik, vijak M12 in matica na delovni ravnini, ob strani nastavitve navoja",
     stepsTitle: "Od ideje do natisnjenega izdelka v treh korakih",

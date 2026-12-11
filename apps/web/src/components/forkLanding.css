@@ -157,6 +157,69 @@
   font-size: 0.875rem;
 }
 
+/* With designs stored here: "Continue" names the last one, "My designs" counts them. The two share a row: a long
+   name gives way (an ellipsis) before "My designs" would drop to a line of its own. */
+.fl-hero-actions:has(.fl-continue) {
+  flex-wrap: nowrap;
+}
+
+.fl-continue {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.fl-continue > :not(.fl-design-name) {
+  flex: none;
+}
+
+.fl-design-name {
+  min-width: 0;
+  max-width: 15em;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fl-hero-actions .fl-button-secondary {
+  flex: none;
+}
+
+.fl-count {
+  min-width: 1.75em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--fl-strong);
+  background: #2b2b4d;
+  font-family: var(--fl-body);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.fl-text-button {
+  padding: 0;
+  border: 0;
+  color: var(--fl-text);
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(0, 212, 255, 0.55);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.fl-text-button:hover {
+  color: var(--fl-strong);
+  text-decoration-color: var(--fl-cyan);
+}
+
+.fl-text-button:focus-visible {
+  outline: 2px solid var(--fl-violet-light);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 .fl-trust,
 .fl-print-points {
   display: flex;
@@ -488,15 +551,12 @@
 /* ---------- the start page around it ---------- */
 
 /*
- * A first visit (the hero shows only while there are no designs): the hero's two buttons are the start page's tiles,
- * and the list of designs, its tools and the install card have nothing to work on yet. They come back with the first
- * design. The search keeps its place in the bar, so the bar does not shift when it appears.
+ * The start page on the landing (lib/forkStartView.ts): the hero stands, and upstream's start page under it (the
+ * tiles, the update and install cards, the hints, the designs with their backup notes) waits for "My designs". A
+ * notice about an opened file stays in sight. The search keeps its place in the bar, so the bar does not shift when
+ * the designs come.
  */
-.dashboard-shell:has(.fl-hero) .dashboard-actions-band,
-.dashboard-shell:has(.fl-hero) .design-tabs-heading,
-.dashboard-shell:has(.fl-hero) .design-tabs-header,
-.dashboard-shell:has(.fl-hero) .project-empty,
-.dashboard-shell:has(.fl-hero) .install-app-hint:not(.tablet-hint) {
+.dashboard-main:has(> .fl-hero) > :not(.fl-hero, .fl-sections, .dashboard-import-notice, .dashboard-legal) {
   display: none;
 }
 
@@ -504,10 +564,28 @@
   visibility: hidden;
 }
 
-/* The tablet chapter's card is laid out for a tablet; on a phone's first visit it squeezes to a word a line. */
+/* On a phone the search has a row of its own in the bar: there an empty row, so it goes. */
 @media (max-width: 720px) {
-  .dashboard-shell:has(.fl-hero) .tablet-hint {
+  .dashboard-shell:has(.fl-hero) .dashboard-search {
     display: none;
+  }
+}
+
+/* Upstream's note that the editor is open in another tab (TabPresenceNotice) squeezes its text to a word a line on a
+   phone, beside its two buttons: there the buttons go under the text. */
+@media (max-width: 560px) {
+  .tab-presence-notice {
+    flex-wrap: wrap;
+  }
+
+  .tab-presence-notice > span:not(.tab-presence-actions) {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+
+  .tab-presence-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
   }
 }
 
@@ -542,7 +620,7 @@ html[data-start="app"] .fl-opening {
 
 html[data-start="app"] .fl-static,
 html[data-start="redirect"] .fl-static,
-html[data-start="returning"] .fl-static-main {
+html[data-start="designs"] .fl-static-main {
   display: none;
 }
 
@@ -587,8 +665,13 @@ html:not([lang="sl"]) .fl-static [data-page-lang="sl"] {
 }
 
 @media (max-width: 520px) {
-  .fl-hero-actions .fl-button {
+  .fl-hero-actions .fl-button,
+  .fl-hero-actions .fl-button-secondary {
     flex: 1 1 100%;
+  }
+
+  .fl-hero-actions:has(.fl-continue) {
+    flex-wrap: wrap;
   }
 
   .fl-learn {

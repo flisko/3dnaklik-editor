@@ -5032,7 +5032,7 @@ function Dashboard({
               <UpdatePreview update={update} currentVersion={LYL_CREATED_WITH_VERSION} />
             </aside>
           ) : null}
-          {!simpleMode && !hasProjects && !sharedTotal ? <ForkLandingHero onCreate={onCreate} onOpenFile={onImportFile} /> : null}
+          {simpleMode ? null : <ForkLandingHero onCreate={onCreate} onOpenFile={onImportFile} designs={localDesigns} onContinue={onWorkspace} />}
           {/* Order follows what someone actually does: start something new,
               pick up where they left off, open something that exists. The
               same three on both tabs: they do not depend on where designs live. */}

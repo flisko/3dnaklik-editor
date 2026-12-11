@@ -26,7 +26,8 @@ const contentRoot = join(root, "content", "tutorials");
 const publicRoot = join(root, "apps", "web", "public");
 const SITE = GUIDE_ORIGIN;
 const LANGUAGES = ["en", "sl"];
-const ORGANIZATION_ID = "https://3dnaklik.si/#organization";
+// The main site's own LocalBusiness: one entity on both sites (forkLanding.ts ORGANIZATION_ID).
+const ORGANIZATION_ID = "https://3dnaklik.si/#business";
 const SOCIAL_CARD = `${SITE}/assets/layerling/layerling-social.png`;
 
 /** The words around a tutorial, per language. */
@@ -55,6 +56,7 @@ export const TUTORIAL_STRINGS = {
       "In the editor, open Export, choose STL or 3MF and press Send to 3DnaKlik: the quote opens with your model and shows the price in about 30 seconds. Already have a file? Upload it to the quote directly.",
     printCta: "Get a print quote",
     related: "More tutorials",
+    byline: "By",
     updated: "Updated",
     readingTime: "Time",
     level: { beginner: "Beginner", intermediate: "Intermediate" },
@@ -90,6 +92,7 @@ export const TUTORIAL_STRINGS = {
       "V urejevalniku odpri Izvozi, izberi STL ali 3MF in klikni Pošlji v 3DnaKlik: ponudba se odpre s tvojim modelom in v približno 30 sekundah pokaže ceno. Že imaš datoteko? Naloži jo naravnost v ponudbo.",
     printCta: "Izračunaj ceno tiska",
     related: "Več vodičev",
+    byline: "Pripravil",
     updated: "Posodobljeno",
     readingTime: "Čas",
     level: { beginner: "Za začetnike", intermediate: "Srednje zahtevno" },
@@ -104,7 +107,7 @@ export const TUTORIAL_STRINGS = {
 };
 
 /** The order in which tutorials are listed: first steps first. Ids not named here follow in alphabetical order. */
-const ORDER = ["first-model", "name-keychain", "box-with-lid", "threads", "edit-stl", "stl-3mf-step", "gridfinity", "tinkercad-alternative"];
+const ORDER = ["first-model", "name-keychain", "box-with-lid", "threads", "tolerances", "edit-stl", "svg-to-stl", "stl-3mf-step", "gridfinity", "cookie-cutter", "free-3d-software", "tinkercad-alternative"];
 
 /** A link to the quote that says, in the main site's analytics, which tutorial sent the visitor. */
 export function quoteLink(language, campaign) {
@@ -348,10 +351,12 @@ export function renderTutorialPage({ version, twin, related, messages }) {
       },
     ],
   };
+  // Each fact as HTML: the byline links the author, the date is a <time>.
   const facts = [
-    version.level ? strings.level[version.level] : null,
-    version.time ? `${strings.readingTime}: ${version.time}` : null,
-    `${strings.updated}: <time datetime="${version.updated}">${formatDate(language, version.updated)}</time>`,
+    `${escapeHtml(strings.byline)} <a href="https://3dnaklik.si/${language}/" rel="author">3DnaKlik</a>`,
+    version.level ? escapeHtml(strings.level[version.level]) : null,
+    version.time ? escapeHtml(`${strings.readingTime}: ${version.time}`) : null,
+    `${escapeHtml(strings.updated)}: <time datetime="${version.updated}">${formatDate(language, version.updated)}</time>`,
   ].filter(Boolean);
   return `<!doctype html>
 <html lang="${strings.htmlLang}">
@@ -366,7 +371,7 @@ export function renderTutorialPage({ version, twin, related, messages }) {
     </ol></nav>
     <article>
       <h1>${escapeHtml(version.title)}</h1>
-      <ul class="facts">${facts.map((fact) => `<li>${fact.includes("<time") ? fact : escapeHtml(fact)}</li>`).join("")}</ul>
+      <ul class="facts">${facts.map((fact) => `<li>${fact}</li>`).join("")}</ul>
       <div class="article">
 ${withTryBox(rendered.html, language)}
       </div>
@@ -452,18 +457,21 @@ export function tutorialSitemapEntries(tutorials) {
   const lists = LANGUAGES.filter((language) => tutorials.some((tutorial) => tutorial.versions[language]));
   const listAlternates = Object.fromEntries(lists.map((language) => [TUTORIAL_STRINGS[language].htmlLang, listPath(language)]));
   if (listAlternates.en) listAlternates["x-default"] = listAlternates.en;
-  for (const language of lists) entries.push({ path: listPath(language), alternates: listAlternates });
+  for (const language of lists) {
+    const newest = tutorials.map((tutorial) => tutorial.versions[language]?.updated).filter(Boolean).sort().at(-1);
+    entries.push({ path: listPath(language), alternates: listAlternates, lastmod: newest });
+  }
   for (const tutorial of tutorials) {
     const alternates = Object.fromEntries(Object.values(tutorial.versions).map((version) => [TUTORIAL_STRINGS[version.language].htmlLang, pagePath(version.language, version.slug)]));
     if (alternates.en) alternates["x-default"] = alternates.en;
-    for (const version of Object.values(tutorial.versions)) entries.push({ path: pagePath(version.language, version.slug), alternates });
+    for (const version of Object.values(tutorial.versions)) entries.push({ path: pagePath(version.language, version.slug), alternates, lastmod: version.updated });
   }
   return entries;
 }
 
-function sitemapEntry({ path, alternates }) {
+function sitemapEntry({ path, alternates, lastmod }) {
   const links = Object.entries(alternates).map(([code, href]) => `\n    <xhtml:link rel="alternate" hreflang="${code}" href="${SITE}${href}"/>`).join("");
-  return `  <url>\n    <loc>${SITE}${path}</loc>${links}\n  </url>`;
+  return `  <url>\n    <loc>${SITE}${path}</loc>${lastmod ? `\n    <lastmod>${lastmod}</lastmod>` : ""}${links}\n  </url>`;
 }
 
 /**
