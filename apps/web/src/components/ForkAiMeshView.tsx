@@ -295,15 +295,27 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
 }) {
   const text = aiText(lang);
   const canRefine = refinePrice !== null && affordable(session.balances, refinePrice, true);
-  const progressText = state.phase === "making" && !state.queued && state.progress !== null ? text.making(state.progress) : text.queued;
+  const percent = state.phase === "making" && !state.queued ? state.progress : null;
   // Items of the dock's conversation, which is the one live region (ForkAiDock.tsx): none is a live region itself.
+  // The percent changes on every poll: it is hidden from the conversation, and the progress bar carries it.
   return (
     <div className="fork-ai-mesh">
       {state.prompt ? <p className="fork-ai-quote">“{state.prompt}”</p> : null}
-      {state.phase === "starting" || state.phase === "making" ? <AiBusy>{progressText}</AiBusy> : null}
+      {state.phase === "starting" || state.phase === "making" ? (
+        <AiBusy>
+          {percent !== null ? (
+            <>
+              {text.making}
+              <span aria-hidden="true"> {percent} %</span>
+            </>
+          ) : (
+            text.queued
+          )}
+        </AiBusy>
+      ) : null}
       {state.phase === "importing" ? <AiBusy>{text.importing}</AiBusy> : null}
       {state.phase === "making" ? (
-        <div className="fork-ai-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.progress ?? 0} aria-label={progressText}>
+        <div className="fork-ai-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.progress ?? 0} aria-label={percent !== null ? text.makingBar : text.queued}>
           <span style={{ width: `${state.progress ?? 0}%` }} />
         </div>
       ) : null}

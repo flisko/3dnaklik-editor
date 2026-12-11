@@ -58,8 +58,8 @@ export function ForkAiEarlierRun({ lang, run }: { lang: AiLang; run: EarlierRun 
   const id = useId();
   const [open, setOpen] = useState(false);
   const steps = run.state.entries.filter((entry) => entry.kind === "step").length;
-  // What the server charged: the build's price when it says so, else none (a build only starts with its price known).
-  const used = credits(run.state.charged && run.price !== null ? run.price : 0, lang);
+  // What the server charged: the build's price, or (price unknown) that credits were used, as the card says; else none.
+  const used = !run.state.charged ? credits(0, lang) : run.price !== null ? credits(run.price, lang) : text.charged.replace(/\.$/, "");
   return (
     <div className={`fork-ai-run ${open ? "open" : ""}`}>
       <button type="button" className="fork-ai-run-line" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen((value) => !value)}>

@@ -3,7 +3,7 @@
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import { AiBusy } from "@/components/ForkAiCommon";
 import type { BuildState } from "@/components/ForkAiBuildView";
-import { printBadge, type PrintBadge } from "@/lib/forkAiStream";
+import { lastPicture, printBadge, type PrintBadge } from "@/lib/forkAiStream";
 import { aiText, credits, printCheckLines, type AiLang } from "@/lib/forkAiStrings";
 
 /**
@@ -62,9 +62,11 @@ export function ForkAiResultCard({ lang, state, price, left, actions }: {
   const text = aiText(lang);
   const badge = printBadge(state.entries.flatMap((entry) => (entry.kind === "step" ? [entry] : [])), lang);
   const summary = state.summary || (state.status === "failed" ? text.failedBuild : "");
+  // From the steps themselves (each picture's URL is made once): no second copy of it in the build's state.
+  const picture = lastPicture(state.entries);
   return (
     <div className="fork-ai-card">
-      {state.picture ? <img className="fork-ai-card-picture" src={state.picture} alt={text.picture} /> : null}
+      {picture ? <img className="fork-ai-card-picture" src={picture} alt={text.picture} /> : null}
       {summary ? <p className="fork-ai-summary">{summary}</p> : null}
       {badge ? <Badge lang={lang} badge={badge} /> : null}
       {actions ? (

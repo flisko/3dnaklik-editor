@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, Camera, CircleDashed, ClipboardCheck, Combine, Copy, LoaderCircle, Spline, SquareDashed, Wrench, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BuildState } from "@/components/ForkAiBuildView";
 import { foldStream, streamLines, type StepKind, type StepLine } from "@/lib/forkAiStream";
 import { aiText, type AiLang } from "@/lib/forkAiStrings";
@@ -11,7 +11,7 @@ import { aiText, type AiLang } from "@/lib/forkAiStrings";
  * paragraphs, each step with an icon for its kind, each picture Claude took as a thumbnail with its step as the
  * caption, the earlier steps folded into "+ N earlier steps", and "Thinking · N s" while Claude works out the next
  * step. The conversation is the dock's one live region; the ticking timer is hidden from it, so it is not read out
- * every second.
+ * every second, and it ticks in a component of its own, so the stream is not built again every second.
  */
 
 const ICONS: Record<StepKind, LucideIcon> = {
@@ -26,16 +26,20 @@ const ICONS: Record<StepKind, LucideIcon> = {
   other: Wrench,
 };
 
-/** Whole seconds since `since`, counted every second while `active`. */
-function useSecondsSince(since: number, active: boolean): number {
+/** "Thinking · N s", counted every second from `since` (the build's last event). Hidden from the live region. */
+function Thinking({ lang, since }: { lang: AiLang; since: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!active) return;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [active, since]);
-  return Math.max(0, Math.floor((now - since) / 1000));
+  }, [since]);
+  return (
+    <p className="fork-ai-thinking" aria-hidden="true">
+      <LoaderCircle className="fork-ai-spinner" size={14} />
+      <span>{aiText(lang).thinking(Math.max(0, Math.floor((now - since) / 1000)))}</span>
+    </p>
+  );
 }
 
 function Step({ line }: { line: StepLine }) {
@@ -67,11 +71,10 @@ export function ForkAiBuildStream({ lang, state }: { lang: AiLang; state: BuildS
     [...items].find((item) => item.dataset.key === key)?.focus();
   });
 
-  const lines = streamLines(state.entries, lang);
-  const items = foldStream(lines, expanded);
+  const lines = useMemo(() => streamLines(state.entries, lang), [state.entries, lang]);
+  const items = useMemo(() => foldStream(lines, expanded), [lines, expanded]);
   const last = lines[lines.length - 1];
   const thinking = state.phase === "running" && !(last?.kind === "step" && last.status === "running");
-  const seconds = useSecondsSince(state.lastEventAt, thinking);
   return (
     <>
       {items.length ? (
@@ -117,12 +120,7 @@ export function ForkAiBuildStream({ lang, state }: { lang: AiLang; state: BuildS
           })}
         </ol>
       ) : null}
-      {thinking ? (
-        <p className="fork-ai-thinking" aria-hidden="true">
-          <LoaderCircle className="fork-ai-spinner" size={14} />
-          <span>{text.thinking(seconds)}</span>
-        </p>
-      ) : null}
+      {thinking ? <Thinking lang={lang} since={state.lastEventAt} /> : null}
     </>
   );
 }

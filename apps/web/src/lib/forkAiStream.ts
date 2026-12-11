@@ -51,28 +51,65 @@ export function foldSteps<T>(lines: T[], visible = VISIBLE_STEPS, expanded = fal
 
 export type PrintBadge = { ok: true } | { ok: false; count: number; names: string[] };
 
-/**
- * The result card's print-check line, from the build's last successful check_print: ready, or what to look at (one
- * name per kind of problem). Null when the build ran no check, or the last one checked only the selected objects
- * (that says nothing of the whole design): the card then offers the check itself.
- */
-export function printBadge(results: { call: Pick<ToolCall, "name">; result?: Pick<ToolOutcome, "ok" | "content"> }[], lang: AiLang = "en"): PrintBadge | null {
-  const last = [...results].reverse().find((step) => step.call.name === "check_print" && step.result?.ok);
-  if (!last?.result) return null;
+/** The fields of the editor's check_print answer that carry its findings. */
+const FINDINGS = ["thinWalls", "floating", "smallContact", "overhangs", "openMeshes"];
+
+/** A check_print answer of the whole design (scope "design"; with ids it is "ids", with a selection "selection"). */
+function designCheck(content: string): object | null {
   let answer: unknown;
   try {
-    answer = JSON.parse(last.result.content);
+    answer = JSON.parse(content);
   } catch {
     return null;
   }
-  if (!answer || typeof answer !== "object" || (answer as { scope?: unknown }).scope === "selection") return null;
-  const names = printCheckFindings(answer, lang);
-  return names.length ? { ok: false, count: names.length, names } : { ok: true };
+  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return null;
+  const record = answer as Record<string, unknown>;
+  return record.scope === "design" && FINDINGS.some((field) => record[field] !== undefined) ? record : null;
 }
+
+/**
+ * The result card's print-check line, from the build's last successful check_print of the whole design: ready, or
+ * what to look at (one name per kind of problem). Null, and the card offers the check itself, when the build ran no
+ * such check, when a step changed the design after it (its answer is stale), or when the answer cannot be read: a
+ * check of some objects only, or an answer without findings, never claims the design is ready to print.
+ */
+export function printBadge(results: { call: Pick<ToolCall, "name">; result?: Pick<ToolOutcome, "ok" | "content" | "mutated"> }[], lang: AiLang = "en"): PrintBadge | null {
+  for (let index = results.length - 1; index >= 0; index -= 1) {
+    const { call, result } = results[index];
+    if (!result?.ok) continue;
+    if (call.name !== "check_print") {
+      if (result.mutated) return null;
+      continue;
+    }
+    const answer = designCheck(result.content);
+    if (!answer) continue;
+    const names = printCheckFindings(answer, lang);
+    return names.length ? { ok: false, count: names.length, names } : { ok: true };
+  }
+  return null;
+}
+
+/** Each picture's data URL, made once: the stream and the result card read it again on every render. */
+const URLS = new WeakMap<object, string>();
 
 /** A picture of a tool result as a data URL, for an <img>. */
 export function pictureUrl(image: ToolResult["image"]): string | null {
-  return image ? `data:${image.mediaType};base64,${image.data}` : null;
+  if (!image) return null;
+  let url = URLS.get(image);
+  if (url === undefined) {
+    url = `data:${image.mediaType};base64,${image.data}`;
+    URLS.set(image, url);
+  }
+  return url;
+}
+
+/** The last picture Claude took in a build, for the result card. */
+export function lastPicture(entries: BuildEntry[]): string | null {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (entry.kind === "step" && entry.result?.ok && entry.result.image) return pictureUrl(entry.result.image);
+  }
+  return null;
 }
 
 export type StepLine = {

@@ -31,8 +31,15 @@ vi.mock("@/lib/forkAiClient", async (original) => ({
   downloadGenerationFile: vi.fn(),
 }));
 vi.mock("@/lib/forkAiAgent", () => ({ runBuild: vi.fn() }));
+// The real stream lines, counted: the ticking timer must not rebuild them (and every picture's URL) each second.
+vi.mock("@/lib/forkAiStream", async (original) => {
+  const actual = await original<typeof import("@/lib/forkAiStream")>();
+  return { ...actual, streamLines: vi.fn(actual.streamLines) };
+});
 vi.mock("@/lib/forkEditorCommands", () => ({ runEditorCommand: vi.fn(), registerCommandRunner: vi.fn() }));
 
+import type { BuildState } from "@/components/ForkAiBuildView";
+import { ForkAiEarlierRun } from "@/components/ForkAiConversation";
 import { ForkAiPanel } from "@/components/ForkAiPanel";
 import { ForkAiMeshView, useAiMesh, type MeshState } from "@/components/ForkAiMeshView";
 import { fetchSession, watchSession } from "@/lib/forkAccount";
@@ -43,6 +50,7 @@ import { runEditorCommand } from "@/lib/forkEditorCommands";
 import { OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
 import { aiDockStore, openAiPanel, PENDING_KEY } from "@/lib/forkAiHandoff";
 import { resetAiResumeForTests } from "@/lib/forkAiResume";
+import { streamLines } from "@/lib/forkAiStream";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -971,12 +979,110 @@ describe("the AI panel", () => {
       const thinking = () => panel().querySelector<HTMLElement>(".fork-ai-thinking")!;
       expect(thinking().textContent).toBe("Thinking · 0 s");
       expect(thinking().getAttribute("aria-hidden")).toBe("true");
+      const built = vi.mocked(streamLines).mock.calls.length;
       act(() => {
         vi.advanceTimersByTime(3000);
       });
       expect(thinking().textContent).toBe("Thinking · 3 s");
+      // Only the timer ticked: the stream's lines (and their pictures) were not built again.
+      expect(vi.mocked(streamLines).mock.calls.length).toBe(built);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("folds the steps of each build afresh: opening one build's earlier steps does not open the next one's", async () => {
+    const nine = (prefix: string) => ({ onEvent }: { onEvent: (event: never) => void }) => {
+      for (let index = 1; index <= 9; index += 1) {
+        const call = { id: `${prefix}${index}`, name: "create_shape", input: { kind: "box", width: index * 10, depth: 10, height: 2 } };
+        onEvent({ type: "step", phase: "start", call } as never);
+        onEvent({ type: "step", phase: "end", call, result: { toolUseId: call.id, ok: true, content: "{}", mutated: true } } as never);
+      }
+    };
+    vi.mocked(runBuild)
+      .mockImplementationOnce(async (options) => {
+        nine("a")(options);
+        options.onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "Shelf one." });
+      })
+      .mockImplementationOnce((options) => {
+        nine("b")(options);
+        return new Promise(() => undefined);
+      });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A shelf");
+    await click(send());
+    await click(button("+ 3 earlier steps"));
+    expect(button(/earlier step/)).toBeUndefined();
+    // The follow-up's priced Send keeps the build view where it is: the new build still starts folded.
+    type("A second shelf");
+    await click(send());
+    expect(runBuild).toHaveBeenCalledTimes(2);
+    expect(button("+ 3 earlier steps")).toBeTruthy();
+    expect(panel().querySelectorAll(".fork-ai-build .fork-ai-stream .fork-ai-step")).toHaveLength(6);
+  });
+
+  it("drops a print-check answer that comes back after the next build has started", async () => {
+    vi.mocked(runBuild)
+      .mockImplementationOnce(async ({ onEvent }) => onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "The first one." }))
+      .mockImplementationOnce(async ({ onEvent }) => onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 9, paid: 0 }, text: "The second one." }));
+    let answer: (value: unknown) => void = () => undefined;
+    vi.mocked(runEditorCommand).mockImplementation(async (action) => (action === "list_objects" ? { objects: [{ id: "a" }] } : new Promise((resolve) => (answer = resolve))));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    await click(button("Check for printing"));
+    await flush();
+    expect(panel().textContent).toContain("Checking…");
+    type("Make it longer");
+    await click(send());
+    expect(panel().textContent).toContain("The second one.");
+    act(() => answer({ scope: "design", floating: [{}] }));
+    await flush();
+    const card = panel().querySelector<HTMLElement>(".fork-ai-card")!;
+    expect(card.textContent).not.toContain("part floats");
+    expect(card.textContent).not.toContain("Checking…");
+    expect(button("Check for printing")!.disabled).toBe(false);
+  });
+
+  it("names a charged earlier build's cost the way the card does when its price is unknown", () => {
+    const state: BuildState = {
+      phase: "done", entries: [], summary: "Done.", status: "done", charged: true, costKnown: false, stopped: false, errorCode: null,
+      prompt: "A hook", active: null, check: { running: false, answer: null, error: null }, lastEventAt: 0, run: 1,
+    } as BuildState;
+    const render = (price: number | null, charged: boolean) => {
+      act(() => root!.render(createElement(ForkAiEarlierRun, { lang: "en", run: { key: 1, prompt: "A hook", photo: null, state: { ...state, charged }, price, left: 4 } })));
+      return host.querySelector(".fork-ai-run-line")!.textContent;
+    };
+    expect(render(null, true)).toBe("A hook · 0 steps · Credits were used");
+    expect(render(3, true)).toBe("A hook · 0 steps · 3 credits");
+    expect(render(null, false)).toBe("A hook · 0 steps · 0 credits");
+  });
+
+  it("lets the progress bar carry Meshy's percent, so the conversation does not read it out on every poll", () => {
+    const making: MeshState = {
+      phase: "making", step: "preview", source: "Dragon", prompt: "A dragon", progress: 42, queued: false, previewId: null,
+      previewBodies: [], resultId: null, pending: null, runningId: "g1", failure: null, order: { busy: false, url: null, code: null },
+    };
+    const props = {
+      lang: "en" as const, session: { ...SESSION, balances: { free_gpu: 0, paid: 30 } }, refinePrice: 15, onRefine: vi.fn(), onKeep: vi.fn(),
+      onRetryImport: vi.fn(), onResume: vi.fn(), onOrderPrint: vi.fn(), onNewRequest: vi.fn(), onBack: vi.fn(),
+    };
+    act(() => root!.render(createElement(ForkAiMeshView, { ...props, state: making })));
+    const busy = host.querySelector<HTMLElement>(".fork-ai-busy")!;
+    expect(busy.textContent).toBe("Meshy is making the model… 42 %");
+    // The words are read once; the number that changes on every poll is not.
+    expect(busy.querySelector('span[aria-hidden="true"]')!.textContent).toBe(" 42 %");
+    const bar = host.querySelector<HTMLElement>('[role="progressbar"]')!;
+    expect(bar.getAttribute("aria-valuenow")).toBe("42");
+    // Its name stays the same as the value moves.
+    expect(bar.getAttribute("aria-label")).toBe("Meshy is making the model");
+    act(() => root!.render(createElement(ForkAiMeshView, { ...props, state: { ...making, progress: 60 } })));
+    expect(host.querySelector('[role="progressbar"]')!.getAttribute("aria-label")).toBe("Meshy is making the model");
+    // Waiting has no number: it is read.
+    act(() => root!.render(createElement(ForkAiMeshView, { ...props, state: { ...making, phase: "starting", progress: null, queued: true } })));
+    expect(host.querySelector(".fork-ai-busy")!.textContent).toBe("Waiting for Meshy…");
+    expect(host.querySelector('.fork-ai-busy span[aria-hidden="true"]')).toBeNull();
   });
 });

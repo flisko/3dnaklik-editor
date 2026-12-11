@@ -7,7 +7,7 @@ import { costLine, ForkAiResultCard } from "@/components/ForkAiResultCard";
 import { runBuild } from "@/lib/forkAiAgent";
 import { finishBuild, type BuildBalances } from "@/lib/forkAiClient";
 import { loadRuntime } from "@/lib/forkAiRuntime";
-import { pictureUrl, type BuildEntry } from "@/lib/forkAiStream";
+import type { BuildEntry } from "@/lib/forkAiStream";
 import { aiText, credits, errorInfo, type AiLang } from "@/lib/forkAiStrings";
 import { runEditorCommand } from "@/lib/forkEditorCommands";
 import { localizedError } from "@/lib/userErrors";
@@ -24,8 +24,6 @@ export type BuildState = {
   phase: "idle" | "running" | "done" | "error";
   entries: BuildEntry[];
   summary: string;
-  /** The last capture_image of the build, as a data URL. */
-  picture: string | null;
   status: "done" | "cancelled" | "failed" | null;
   charged: boolean;
   /** A failed build's charge is known: the server answered its finish (the charging rule applies to failures too). */
@@ -42,13 +40,14 @@ export type BuildState = {
   check: { running: boolean; answer: unknown; error: string | null };
   /** When the build last said something (its start, a turn, a step): "Thinking · N s" counts from there. */
   lastEventAt: number;
+  /** Which build this is (0 before the first): the stream folds afresh for each, and a late check answer is dropped. */
+  run: number;
 };
 
 const INITIAL: BuildState = {
   phase: "idle",
   entries: [],
   summary: "",
-  picture: null,
   status: null,
   charged: false,
   costKnown: false,
@@ -58,6 +57,7 @@ const INITIAL: BuildState = {
   active: null,
   check: { running: false, answer: null, error: null },
   lastEventAt: 0,
+  run: 0,
 };
 
 const CHECK_TIMEOUT_MS = 180_000;
@@ -73,6 +73,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
   const stateRef = useRef(state);
   stateRef.current = state;
   const controllerRef = useRef<AbortController | null>(null);
+  const runs = useRef(0);
   // The callbacks of the latest render, for events that arrive later.
   const latest = useRef({ onBalances, onRefresh, onSignedOut });
   latest.current = { onBalances, onRefresh, onSignedOut };
@@ -83,7 +84,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     if (controllerRef.current) return;
     const controller = new AbortController();
     controllerRef.current = controller;
-    setState({ ...INITIAL, phase: "running", prompt, lastEventAt: Date.now() });
+    setState({ ...INITIAL, phase: "running", prompt, lastEventAt: Date.now(), run: (runs.current += 1) });
     let texts = 0;
     void runBuild({
       prompt,
@@ -96,12 +97,10 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
         } else if (event.type === "step" && event.phase === "start") {
           setState((current) => ({ ...current, lastEventAt: Date.now(), entries: [...current.entries, { key: event.call.id, kind: "step", call: event.call }] }));
         } else if (event.type === "step") {
-          const picture = event.result.ok ? pictureUrl(event.result.image) : null;
           setState((current) => ({
             ...current,
             lastEventAt: Date.now(),
             entries: current.entries.map((entry) => (entry.kind === "step" && entry.key === event.call.id ? { ...entry, result: event.result } : entry)),
-            picture: picture ?? current.picture,
           }));
         } else if (event.type === "done") {
           setState((current) => {
@@ -162,18 +161,21 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
   /**
    * The editor's print check of the whole design, once the build is over (commands run one after the other). The ids
    * are every object's: without them the check takes the selection, and a build leaves its last shape selected (often
-   * a hole, which is "nothing to check").
+   * a hole, which is "nothing to check"). The answer belongs to the build it was asked for: once another build has
+   * started (or the conversation was cleared), it is dropped.
    */
   const checkPrint = useCallback(async () => {
-    setState((current) => ({ ...current, check: { running: true, answer: null, error: null } }));
+    const { run } = stateRef.current;
+    const check = (next: BuildState["check"]) => setState((current) => (current.run === run ? { ...current, check: next } : current));
+    check({ running: true, answer: null, error: null });
     try {
       const runtime = await loadRuntime().catch(() => null);
       const listed = (await runEditorCommand("list_objects", {}, { timeoutMs: runtime?.timeouts.list_objects ?? LIST_TIMEOUT_MS })) as { objects?: { id?: unknown }[] } | null;
       const ids = (listed?.objects ?? []).map((object) => object.id).filter((id): id is string => typeof id === "string");
       const answer = await runEditorCommand("check_print", ids.length ? { ids } : {}, { timeoutMs: runtime?.timeouts.check_print ?? CHECK_TIMEOUT_MS });
-      setState((current) => ({ ...current, check: { running: false, answer, error: null } }));
+      check({ running: false, answer, error: null });
     } catch (error) {
-      setState((current) => ({ ...current, check: { running: false, answer: null, error: error instanceof Error ? localizedError(error.message) : String(error) } }));
+      check({ running: false, answer: null, error: error instanceof Error ? localizedError(error.message) : String(error) });
     }
   }, []);
 
@@ -201,7 +203,8 @@ export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRest
   const spent = price !== null ? credits(price, lang) : "";
   return (
     <div className="fork-ai-build">
-      <ForkAiBuildStream lang={lang} state={state} />
+      {/* Keyed by the build: each one starts with its earlier steps folded. */}
+      <ForkAiBuildStream key={state.run} lang={lang} state={state} />
       {state.phase === "done" ? (
         <ForkAiResultCard lang={lang} state={state} price={price} left={left} actions={{ onOrderPrint, onDownload, onCheckPrint }} />
       ) : null}

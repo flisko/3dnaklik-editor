@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldSteps, foldStream, printBadge, stepKind, streamLines, VISIBLE_STEPS, type BuildEntry, type StepKind } from "@/lib/forkAiStream";
+import { foldSteps, foldStream, lastPicture, pictureUrl, printBadge, stepKind, streamLines, VISIBLE_STEPS, type BuildEntry, type StepKind } from "@/lib/forkAiStream";
 import type { ToolCall, ToolOutcome } from "@/lib/forkAiTools";
 
 const call = (name: string, input: Record<string, unknown> = {}, id = name): ToolCall => ({ id, name, input });
@@ -67,6 +67,59 @@ describe("the build stream", () => {
     expect(printBadge([])).toBeNull();
     // A check of the selected objects only says nothing about the whole design.
     expect(printBadge([{ call: call("check_print"), result: ok({ scope: "selection" }) }])).toBeNull();
+  });
+
+  it("gives a badge only for a check of the whole design, with nothing changed after it", () => {
+    const clean = { scope: "design", floating: [], overhangs: { areaMm2: 0 } };
+    const changed = (id: string): ToolOutcome => ({ ...ok({}, id), mutated: true });
+    // Claude passed ids (LayerlingEditor answers scope "ids"): a subset, whatever it found.
+    expect(printBadge([{ call: call("check_print"), result: ok({ scope: "ids", floating: [] }) }])).toBeNull();
+    expect(printBadge([{ call: call("check_print"), result: ok({ scope: "ids", floating: [{}] }) }])).toBeNull();
+    // A subset check after a whole one leaves the whole one standing.
+    expect(printBadge([
+      { call: call("check_print", {}, "c1"), result: ok(clean) },
+      { call: call("check_print", { ids: ["a"] }, "c2"), result: ok({ scope: "ids", floating: [{}] }) },
+    ])).toEqual({ ok: true });
+    // The design changed after the check: its answer is stale.
+    expect(printBadge([
+      { call: call("check_print", {}, "c1"), result: ok(clean) },
+      { call: call("hollow_object", { thickness: 2 }, "c2"), result: changed("c2") },
+    ])).toBeNull();
+    // Looking, or a step that failed (and changed nothing), does not make it stale.
+    expect(printBadge([
+      { call: call("check_print", {}, "c1"), result: ok(clean) },
+      { call: call("capture_image", {}, "c2"), result: ok({}, "c2") },
+      { call: call("boolean_cut", {}, "c3"), result: { toolUseId: "c3", ok: false, content: "No holes", mutated: false } },
+    ])).toEqual({ ok: true });
+    // A change, then a new whole check: that check is the answer.
+    expect(printBadge([
+      { call: call("check_print", {}, "c1"), result: ok({ scope: "design", floating: [{}] }) },
+      { call: call("create_shape", { kind: "box" }, "c2"), result: changed("c2") },
+      { call: call("check_print", {}, "c3"), result: ok(clean) },
+    ])).toEqual({ ok: true });
+  });
+
+  it("gives no badge for an answer it cannot read", () => {
+    const answer = (content: string) => printBadge([{ call: call("check_print"), result: { toolUseId: "x", ok: true, content, mutated: false } }]);
+    for (const content of ["[]", "{}", "null", "3", "\"ok\"", "not json", JSON.stringify({ scope: "design" }), JSON.stringify({ scope: "design", warnings: 0 }), JSON.stringify([{ scope: "design", floating: [] }])]) {
+      expect([content, answer(content)]).toEqual([content, null]);
+    }
+  });
+
+  it("finds the last picture of the build, and makes each picture's URL once", () => {
+    const image = (data: string) => ({ mediaType: "image/jpeg" as const, data });
+    const entries: BuildEntry[] = [
+      { key: "a", kind: "step", call: call("capture_image", {}, "a"), result: { ...ok({}, "a"), image: image("AAAA") } },
+      { key: "b", kind: "step", call: call("capture_image", {}, "b"), result: { ...ok({}, "b"), image: image("BBBB") } },
+      { key: "c", kind: "step", call: call("capture_image", {}, "c"), result: { toolUseId: "c", ok: false, content: "No picture", mutated: false } },
+      { key: "d", kind: "step", call: call("capture_image", {}, "d") },
+    ];
+    expect(lastPicture(entries)).toBe("data:image/jpeg;base64,BBBB");
+    expect(lastPicture(entries.slice(2))).toBeNull();
+    expect(lastPicture([])).toBeNull();
+    const picture = image("CCCC");
+    expect(pictureUrl(picture)).toBe(pictureUrl(picture));
+    expect(pictureUrl(undefined)).toBeNull();
   });
 
   it("makes the conversation's lines: text, steps with their kind, every picture, repeats counted", () => {
