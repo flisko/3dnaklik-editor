@@ -100,6 +100,8 @@ export type LandingCopy = {
   promptLabel: string;
   promptPlaceholder: string;
   promptBuild: string;
+  /** Shown when the prompt is there but too short to build from. */
+  promptShort: string;
   openFile: string;
   openFileHint: string;
   /** For a visitor with designs stored here: the last one by name, all of them, and the two ways to start. */
@@ -137,6 +139,7 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     promptLabel: "Describe a part and AI builds it in the editor.",
     promptPlaceholder: "e.g. a wall hook for a 2 kg bag",
     promptBuild: "Build",
+    promptShort: "Describe it in a few more words.",
     openFile: "Open a file",
     openFileHint: "STL, 3MF, OBJ, STEP, SVG or DXF, or a design you saved before",
     continueDesign: "Continue",
@@ -268,6 +271,7 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     promptLabel: "Opiši del in AI ga zgradi v urejevalniku.",
     promptPlaceholder: "npr. stenski kavelj za torbo do 2 kg",
     promptBuild: "Zgradi",
+    promptShort: "Opiši ga z nekaj več besedami.",
     openFile: "Odpri datoteko",
     openFileHint: "STL, 3MF, OBJ, STEP, SVG ali DXF ali že shranjen model",
     continueDesign: "Nadaljuj",

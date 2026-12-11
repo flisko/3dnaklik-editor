@@ -57,14 +57,65 @@ describe("the landing's prompt (3DnaKlik fork)", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
-  it("does not submit a prompt that is too short or too long", () => {
+  const submitEvent = () => {
+    const event = new Event("submit", { bubbles: true, cancelable: true });
+    act(() => void form()!.dispatchEvent(event));
+    return event;
+  };
+  const stored = () => window.sessionStorage.getItem(PENDING_KEY);
+
+  it("on the static pages stores a valid prompt and lets the browser go on to /?editor=1", () => {
+    act(() => root!.render(createElement(ForkLandingHero, { language: "en" })));
+    type("a wall hook for a 2 kg bag");
+    const event = submitEvent();
+    expect(event.defaultPrevented).toBe(false);
+    expect(JSON.parse(stored()!).prompt).toBe("a wall hook for a 2 kg bag");
+  });
+
+  it("in the app stops the browser and calls onCreate once", () => {
     const onCreate = vi.fn();
     act(() => root!.render(createElement(ForkLandingHero, { onCreate })));
+    type("a wall hook for a 2 kg bag");
+    expect(submitEvent().defaultPrevented).toBe(true);
+    expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens an empty design for a blank prompt, storing nothing", () => {
+    const onCreate = vi.fn();
+    act(() => root!.render(createElement(ForkLandingHero, { onCreate })));
+    type("   ");
+    expect(submitEvent().defaultPrevented).toBe(true);
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    expect(stored()).toBeNull();
+    act(() => root!.render(createElement(ForkLandingHero, { language: "en" })));
+    expect(submitEvent().defaultPrevented).toBe(false);
+    expect(stored()).toBeNull();
+  });
+
+  it("refuses a too short prompt with a hint linked to the field, until the text changes", () => {
+    const onCreate = vi.fn();
+    act(() => root!.render(createElement(ForkLandingHero, { onCreate })));
+    input().focus();
     type("hi");
-    submit();
-    type("x".repeat(PROMPT_MAX + 1).slice(0, PROMPT_MAX));
+    expect(submitEvent().defaultPrevented).toBe(true);
+    expect(stored()).toBeNull();
+    expect(onCreate).not.toHaveBeenCalled();
+    const hint = host.querySelector<HTMLElement>("[role=status]")!;
+    expect(hint.textContent).toBe("Describe it in a few more words.");
+    expect(input().getAttribute("aria-describedby")).toBe(hint.id);
+    expect(document.activeElement).toBe(input());
+    type("hi t");
+    expect(host.querySelector("[role=status]")).toBeNull();
+    expect(input().getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("refuses an over-long value set directly on the field, and caps the field at PROMPT_MAX", () => {
+    const onCreate = vi.fn();
+    act(() => root!.render(createElement(ForkLandingHero, { onCreate })));
     expect(input().maxLength).toBe(PROMPT_MAX);
-    expect(window.sessionStorage.getItem(PENDING_KEY)).toBeNull();
+    type("x".repeat(PROMPT_MAX + 1));
+    expect(submitEvent().defaultPrevented).toBe(true);
+    expect(stored()).toBeNull();
     expect(onCreate).not.toHaveBeenCalled();
   });
 
@@ -85,6 +136,7 @@ describe("the landing's prompt (3DnaKlik fork)", () => {
       expect(html).toContain(copy.promptLabel);
       expect(html).toContain(copy.promptPlaceholder);
       expect(html).toContain(copy.promptBuild);
+      expect(copy.promptShort.length).toBeGreaterThan(0);
       expect(html).toMatch(/<label[^>]*for="([^"]+)"[^>]*>/);
     }
     expect(LANDING_COPY.en.promptLabel).toBe("Describe a part and AI builds it in the editor.");

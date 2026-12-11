@@ -84,14 +84,24 @@ function browserStorage(kind: "localStorage" | "sessionStorage"): Storage | null
  * the address, and nothing of the AI panel is imported. A form to "/" with the hidden editor=1 is the same address as
  * the "new design" link, so it also works before the page is hydrated; the submit handler stores the request first.
  */
-function LandingPrompt({ copy, onCreate }: { copy: { promptLabel: string; promptPlaceholder: string; promptBuild: string }; onCreate?: () => void }) {
+function LandingPrompt({ copy, onCreate }: { copy: { promptLabel: string; promptPlaceholder: string; promptBuild: string; promptShort: string }; onCreate?: () => void }) {
   const id = useId();
   const [prompt, setPrompt] = useState("");
+  const [short, setShort] = useState(false);
   if (!aiPanelEnabled()) return null;
   const submit = (event: FormEvent<HTMLFormElement>) => {
     const length = prompt.trim().length;
+    // Blank: a new empty design, as the "new design" link does (the native GET goes on statically).
+    if (length === 0) {
+      if (onCreate) {
+        event.preventDefault();
+        onCreate();
+      }
+      return;
+    }
     if (length < PROMPT_MIN || prompt.length > PROMPT_MAX) {
       event.preventDefault();
+      setShort(true);
       return;
     }
     storePendingRequest(browserStorage("sessionStorage"), { prompt, engine: readEngine(browserStorage("localStorage")) });
@@ -115,7 +125,11 @@ function LandingPrompt({ copy, onCreate }: { copy: { promptLabel: string; prompt
           value={prompt}
           maxLength={PROMPT_MAX}
           placeholder={copy.promptPlaceholder}
-          onChange={(event) => setPrompt(event.currentTarget.value)}
+          aria-describedby={short ? `${id}-short` : undefined}
+          onChange={(event) => {
+            setPrompt(event.currentTarget.value);
+            setShort(false);
+          }}
           onKeyDown={(event) => {
             // Enter builds, Shift+Enter is a new line; a word still being composed (Japanese, Chinese, Korean) is not sent.
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -128,6 +142,11 @@ function LandingPrompt({ copy, onCreate }: { copy: { promptLabel: string; prompt
           <span>{copy.promptBuild}</span>
         </button>
       </div>
+      {short ? (
+        <p className="fl-prompt-short" id={`${id}-short`} role="status">
+          {copy.promptShort}
+        </p>
+      ) : null}
     </form>
   );
 }
