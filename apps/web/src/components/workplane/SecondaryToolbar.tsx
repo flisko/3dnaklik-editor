@@ -14,6 +14,9 @@ import { ShapeMenuPanel } from "@/components/workplane/ShapeMenuPanel";
 import { ShapeLibraryList } from "@/components/workplane/ShapeLibraryList";
 import { AlertTriangle, PanelLeft, ArchiveRestore, ArrowDownToLine, ArrowLeftRight, BookmarkPlus, ArrowUpFromLine, BookOpen, Check, CircleHelp, Percent, Circle as CircleIcon, Eye, EyeOff, Hexagon as HexagonIcon, ListTree, Maximize2, Minimize2, Palette, Pentagon as PentagonIcon, Pin, PinOff, Rotate3d, Route as RouteIcon, ScanEye, Search, Sparkles, Square as SquareIcon, Star as StarIcon, Triangle as TriangleIcon, X } from "lucide-react";
 import { OPEN_FILE_BACKUPS_EVENT } from "@/lib/fileBackups";
+import { WandSparkles } from "lucide-react"; // 3DnaKlik fork: the AI panel
+import { aiPanelEnabled, aiPanelName, OPEN_AI_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel
+import { ForkAiToolbarButton } from "@/components/ForkAiToolbarButton"; // 3DnaKlik fork: the AI panel
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useWheelField } from "@/lib/useWheelField";
@@ -1410,6 +1413,8 @@ export function SecondaryToolbar({
       plain("note", t("editor.tool.note"), visibilityGroup, true, onNoteTool, { icon: ToolbarNoteIcon, active: noteMode }),
       plain("import", t("editor.import"), fileGroup, true, () => onTopPanel("import"), { icon: ToolbarImportIcon }),
       plain("export", t("editor.export"), fileGroup, true, () => onTopPanel("export"), { icon: ToolbarVectorExportIcon }),
+      // 3DnaKlik fork: "Build with AI" opens the AI panel (ForkAiPanel.tsx), only where the build switches it on.
+      ...(aiPanelEnabled() ? [plain("fork-ai", aiPanelName(getLanguage()), shapesGroup, true, () => window.dispatchEvent(new Event(OPEN_AI_EVENT)), { icon: WandSparkles, keywords: ["ai", "claude", "generate", "text to stl", "photo to 3d", "umetna inteligenca", "generiraj", "build with ai", "gradnja z ai"] })] : []),
       plain("file-backups", t("backups.title"), fileGroup, true, () => window.dispatchEvent(new Event(OPEN_FILE_BACKUPS_EVENT)), { icon: ArchiveRestore, keywords: ["backup", "backups", "version", "versions", "restore", "sicherung", "fassung", "wiederherstellen"] }),
       plain("attachments", t("editor.attachments"), fileGroup, true, () => onTopPanel("attachments"), { icon: ToolbarAttachmentsIcon, keywords: ["attachment", "file", "notes", "instructions", "readme", "anhang", "datei"] }),
       settingsCommand,
@@ -2179,6 +2184,8 @@ export function SecondaryToolbar({
             </div>
           )}
           <LanguageSwitch />
+          {/* 3DnaKlik fork: "Build with AI" opens the AI panel (ForkAiPanel.tsx), only where the build switches it on. */}
+          <ForkAiToolbarButton />
           {/* The settings sit with the theme and the language, which are settings too, in the corner every mode shares (Stefan, 31.10.2026). */}
           <button className="action-icon-button toolbar-title-settings" type="button" aria-label={t("editor.workspaceSettings")} title={t("editor.workspaceSettings")} onClick={() => window.dispatchEvent(new Event("layerling:open-workspace-settings"))}>
             <ToolbarSettingsIcon />
@@ -2197,6 +2204,7 @@ export function SecondaryToolbar({
           onLeave={() => onFocusModeChange(false)}
           showSearch={!simpleMode}
           nameField={<ProjectNameField className="focus-mode-bar-name" projectName={projectName} onProjectNameChange={onProjectNameChange} />}
+          forkAiButton={<ForkAiToolbarButton />} // 3DnaKlik fork: the AI panel's button, here too in focus mode
         />
       ) : null}
     </div>

@@ -44,6 +44,7 @@ import { loadStoredCustomFonts } from "@/lib/customFontStore";
 import { fetchServerDefaults, type NewDesignsOnServerSetting } from "@/lib/serverDefaults";
 import { setServerSimpleMode } from "@/lib/simpleMode";
 import { withResumedProject } from "@/lib/resumeParam";
+import { noteAiResume } from "@/lib/forkAiResume"; // 3DnaKlik fork: the AI panel
 import { useSimpleMode } from "@/lib/useSimpleMode";
 import { applyAppTheme, getAppThemePreference, hasStoredAppTheme, readStoredAppTheme, resolveAppTheme, setAppTheme, storeAppTheme, subscribeToAppTheme, type AppThemePreference, type ResolvedAppTheme } from "@/lib/appTheme";
 import { hydrateEditorHistoryState, notesForHistoryIndex, projectSceneFingerprint, type EditorHistoryEntry } from "@/lib/editorHistory";
@@ -1542,6 +1543,7 @@ export default function Home() {
     }
 
     // 3DnaKlik: the main site links here with resume=1, which reopens the design worked on last (resumeParam.ts).
+    noteAiResume(window.location.search); // 3DnaKlik fork: and after a sign-in from the AI panel, the panel (forkAiResume.ts)
     const params = withResumedProject(new URLSearchParams(window.location.search), storedProjects, window.history);
     const requestedProjectId = params.get("project");
     const requestedProject = requestedProjectId ? storedProjects.find((project) => project.id === requestedProjectId) : undefined;

@@ -29,3 +29,16 @@ export function aiPanelEnabled(settings: { panel?: string; api?: string; develop
   if (url.protocol === "https:") return url.hostname !== "";
   return development && url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
 }
+
+/** The window event that opens the AI panel (the toolbar button, the command search). */
+export const OPEN_AI_EVENT = "fork:open-ai";
+/** The window event that opens the export window, where "Send to 3DnaKlik" is (the panel's "Order a print"). */
+export const OPEN_EXPORT_EVENT = "fork:open-export";
+
+/**
+ * The panel's name for the toolbar button and the command search, in Slovenian or English as the panel itself
+ * (lib/forkAiStrings.ts takes it from here). Kept apart so the editor's main code does not carry the panel's words.
+ */
+export function aiPanelName(language: string): string {
+  return language === "sl" ? "Gradnja z AI" : "Build with AI";
+}

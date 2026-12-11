@@ -1,0 +1,519 @@
+import { aiPanelName } from "@/lib/forkAiConfig";
+
+/**
+ * 3DnaKlik fork: the words of the AI panel (components/ForkAi*.tsx), in English and Slovenian like forkFooter.ts; every
+ * other interface language reads English. Pure: credit counts with the Slovenian plural forms, one plain sentence per
+ * tool step of a build, a sentence and a next action per error code, and the print check's findings.
+ */
+
+export type AiLang = "en" | "sl";
+
+/** The panel's language: Slovenian for Slovenian, English for every other interface language (as the footer does). */
+export function aiLang(language: string): AiLang {
+  return language === "sl" ? "sl" : "en";
+}
+
+/** "1 credit", "3 credits"; "1 kredit", "2 kredita", "3 krediti", "5 kreditov" (and 101 kredit, 102 kredita, ...). */
+export function credits(n: number, lang: AiLang): string {
+  if (lang === "en") return `${n} ${n === 1 ? "credit" : "credits"}`;
+  const rest = Math.abs(Math.trunc(n)) % 100;
+  const word = rest === 1 ? "kredit" : rest === 2 ? "kredita" : rest === 3 || rest === 4 ? "krediti" : "kreditov";
+  return `${n} ${word}`;
+}
+
+/** The privacy policy in the panel's language: the configured page, its /sl/ swapped for /en/ in English. */
+export function privacyUrl(lang: AiLang, configured: string | undefined = process.env.NEXT_PUBLIC_PRIVACY_URL): string {
+  const url = configured?.trim() ?? "";
+  return lang === "en" ? url.replace("/sl/", "/en/") : url;
+}
+
+const TEXT = {
+  en: {
+    title: aiPanelName("en"),
+    close: "Close Build with AI",
+    connecting: "Connecting to 3DnaKlik…",
+    pitch: [
+      "Describe a part and watch it being built, as editable CAD you can change.",
+      "Turn a photo into a 3D model.",
+      "Order a print of the result.",
+    ],
+    signUpBonus: "Sign up and get 15 free credits.",
+    signIn: "Sign in or sign up",
+    signInHint: "The sign-in page opens in a new tab. Come back here when you are signed in.",
+    privacyBefore: "AI requests are processed by Anthropic (Claude) and Meshy (3D models). ",
+    privacyLink: "Privacy policy",
+    signedInAs: "Signed in as",
+    balance: "Balance",
+    balanceDetail: (free: string, paid: string) => `${free} free (for editable parts), ${paid} bought`,
+    buyCredits: "Buy credits",
+    engine: "Engine",
+    engines: {
+      auto: ["Auto", "Picks the way that fits your description"],
+      cad: ["Editable part", "Claude (Anthropic) builds it with the editor's shapes"],
+      mesh: ["Sculpted shape", "Meshy makes a 3D mesh"],
+    },
+    prompt: "Describe what to make",
+    placeholder: "A wall bracket 60 mm wide with two countersunk screw holes",
+    count: (used: number, max: number) => `${used} / ${max}`,
+    photo: "Or a photo",
+    photoDrop: "Drop a photo here or click to choose one",
+    photoHint: "JPG, PNG or WebP. Meshy makes a 3D model of it.",
+    photoOnlyImages: "Choose a picture file (JPG, PNG or WebP).",
+    removePhoto: "Remove the photo",
+    continue: "Continue",
+    routing: "Reading your description…",
+    back: "Back",
+    chooseRoute: "How should it be made?",
+    confirmTitle: "Ready to start",
+    suggested: "Suggested",
+    cadTitle: "Build an editable part",
+    cadProvider: "Claude (Anthropic) · editable CAD in your design",
+    meshTitle: "Generate a sculpted shape",
+    meshProvider: "Meshy · a preview first, then detail and colour if you want",
+    meshPrices: (preview: string, total: string) => `${preview} for the preview, ${total} with detail and colour`,
+    photoTitle: "Make a 3D model of the photo",
+    photoProvider: "Meshy",
+    unavailable: "Not available right now",
+    meshPromptTooLong: (max: number) => `For a sculpted shape the description must be at most ${max} characters.`,
+    meshPaidOnly: "Meshy is paid from bought credits only.",
+    notEnough: "Not enough credits",
+    confirm: {
+      cad: "Build",
+      mesh: "Make a preview",
+      photo: "Make it 3D",
+    },
+    building: "Building in your design",
+    stop: "Stop",
+    stopping: "Stopping after this step…",
+    undoNote: "Every step can be undone with Ctrl+Z.",
+    steps: "Steps",
+    waiting: "Claude is thinking…",
+    picture: "The last picture Claude took of the design",
+    used: (price: string) => `Used ${price}.`,
+    noneUsed: "No credits used.",
+    stoppedUsed: (price: string) => `Stopped. ${price} used.`,
+    stoppedNone: "Stopped. No credits used.",
+    failedBuild: "The build ended before it was finished.",
+    checkPrint: "Check for printing",
+    checking: "Checking…",
+    orderPrint: "Order a print",
+    newRequest: "New request",
+    tryAgain: "Try again",
+    reload: "Reload the page",
+    queued: "Waiting for Meshy…",
+    making: (percent: number) => `Meshy is making the model… ${percent} %`,
+    importing: "Adding it to your design…",
+    previewReady: "The preview is in your design. Keep it, or let Meshy add detail and colour.",
+    refine: "Add detail and colour",
+    useThis: "Use this one",
+    meshDone: "The model is in your design.",
+    meshFailed: (reason: string) => `Meshy could not make the model (${reason}).`,
+    refunded: "The credits were returned.",
+    importFailed: (reason: string) => `The model is ready, but it could not be added to your design: ${reason}`,
+    openQuote: "Open the quote",
+    tabBlocked: "The browser did not open a new tab.",
+    photoAlt: "The chosen photo",
+  },
+  sl: {
+    title: aiPanelName("sl"),
+    close: "Zapri gradnjo z AI",
+    connecting: "Povezovanje s 3DnaKlik …",
+    pitch: [
+      "Opišite del in glejte, kako nastaja kot urejljiv CAD, ki ga lahko spreminjate.",
+      "Iz fotografije naredite 3D model.",
+      "Naročite tisk rezultata.",
+    ],
+    signUpBonus: "Ob registraciji dobite 15 brezplačnih kreditov.",
+    signIn: "Prijava ali registracija",
+    signInHint: "Prijava se odpre v novem zavihku. Ko boste prijavljeni, se vrnite sem.",
+    privacyBefore: "Zahteve AI obdelujeta Anthropic (Claude) in Meshy (3D modeli). ",
+    privacyLink: "Politika zasebnosti",
+    signedInAs: "Prijavljeni kot",
+    balance: "Stanje",
+    balanceDetail: (free: string, paid: string) => `brezplačni: ${free} (za urejljive dele), kupljeni: ${paid}`,
+    buyCredits: "Kupi kredite",
+    engine: "Način",
+    engines: {
+      auto: ["Samodejno", "Izbere pot, ki ustreza vašemu opisu"],
+      cad: ["Urejljiv del", "Claude (Anthropic) ga zgradi iz oblik urejevalnika"],
+      mesh: ["Oblikovan model", "Meshy naredi 3D mrežo"],
+    },
+    prompt: "Opišite, kaj naj nastane",
+    placeholder: "Stenski nosilec, širok 60 mm, z dvema ugreznima luknjama za vijake",
+    count: (used: number, max: number) => `${used} / ${max}`,
+    photo: "Ali fotografija",
+    photoDrop: "Spustite fotografijo sem ali kliknite za izbiro",
+    photoHint: "JPG, PNG ali WebP. Meshy iz nje naredi 3D model.",
+    photoOnlyImages: "Izberite slikovno datoteko (JPG, PNG ali WebP).",
+    removePhoto: "Odstrani fotografijo",
+    continue: "Naprej",
+    routing: "Berem vaš opis …",
+    back: "Nazaj",
+    chooseRoute: "Kako naj nastane?",
+    confirmTitle: "Pripravljeno za začetek",
+    suggested: "Predlagano",
+    cadTitle: "Zgradi urejljiv del",
+    cadProvider: "Claude (Anthropic) · urejljiv CAD v vaši zasnovi",
+    meshTitle: "Ustvari oblikovan model",
+    meshProvider: "Meshy · najprej predogled, nato po želji podrobnosti in barve",
+    meshPrices: (preview: string, total: string) => `predogled: ${preview}, s podrobnostmi in barvami: ${total}`,
+    photoTitle: "Naredi 3D model fotografije",
+    photoProvider: "Meshy",
+    unavailable: "Trenutno ni na voljo",
+    meshPromptTooLong: (max: number) => `Za oblikovan model je opis lahko dolg največ ${max} znakov.`,
+    meshPaidOnly: "Meshy se plača samo s kupljenimi krediti.",
+    notEnough: "Premalo kreditov",
+    confirm: {
+      cad: "Zgradi",
+      mesh: "Naredi predogled",
+      photo: "Naredi 3D",
+    },
+    building: "Gradnja v vaši zasnovi",
+    stop: "Ustavi",
+    stopping: "Ustavljam po tem koraku …",
+    undoNote: "Vsak korak lahko razveljavite s Ctrl+Z.",
+    steps: "Koraki",
+    waiting: "Claude razmišlja …",
+    picture: "Zadnja slika zasnove, ki jo je posnel Claude",
+    used: (price: string) => `Porabljeno: ${price}.`,
+    noneUsed: "Krediti niso bili porabljeni.",
+    stoppedUsed: (price: string) => `Ustavljeno. Porabljeno: ${price}.`,
+    stoppedNone: "Ustavljeno. Krediti niso bili porabljeni.",
+    failedBuild: "Gradnja se je končala, preden je bila dokončana.",
+    checkPrint: "Preveri za tisk",
+    checking: "Preverjam …",
+    orderPrint: "Naroči tisk",
+    newRequest: "Nova zahteva",
+    tryAgain: "Poskusi znova",
+    reload: "Znova naloži stran",
+    queued: "Čakam na Meshy …",
+    making: (percent: number) => `Meshy dela model … ${percent} %`,
+    importing: "Dodajam ga v vašo zasnovo …",
+    previewReady: "Predogled je v vaši zasnovi. Obdržite ga ali naj Meshy doda podrobnosti in barve.",
+    refine: "Dodaj podrobnosti in barve",
+    useThis: "Uporabi tega",
+    meshDone: "Model je v vaši zasnovi.",
+    meshFailed: (reason: string) => `Meshy modela ni mogel narediti (${reason}).`,
+    refunded: "Krediti so bili vrnjeni.",
+    importFailed: (reason: string) => `Model je pripravljen, a ga ni bilo mogoče dodati v zasnovo: ${reason}`,
+    openQuote: "Odpri ponudbo",
+    tabBlocked: "Brskalnik ni odprl novega zavihka.",
+    photoAlt: "Izbrana fotografija",
+  },
+} as const;
+
+export type AiText = (typeof TEXT)["en"] | (typeof TEXT)["sl"];
+
+export function aiText(lang: AiLang): AiText {
+  return TEXT[lang];
+}
+
+/* ---------- errors ---------- */
+
+/** What the panel offers after an error: buy credits, try again, reload the page, sign in again, or nothing. */
+export type ErrorAction = "buy" | "retry" | "reload" | "signIn" | "none";
+
+const ERRORS: Record<AiLang, Record<string, [string, ErrorAction]>> = {
+  en: {
+    insufficient_credits: ["You don't have enough credits for this.", "buy"],
+    build_active: ["A build is already running. Wait until it has finished, then try again.", "retry"],
+    rate_limited: ["Too many requests at once. Try again later.", "none"],
+    daily_limit: ["Today's limit for AI builds is reached. Try again later.", "none"],
+    editor_ai_off: ["AI building is paused right now.", "none"],
+    toolset_unavailable: ["The editor is out of date for AI building. Reload the page to update the editor.", "reload"],
+    network: ["3DnaKlik could not be reached. Check your connection.", "retry"],
+    unauthorized: ["You are signed out. Sign in again.", "signIn"],
+    too_many_active: ["Two models are already being made. Try again when one has finished.", "none"],
+    meshy_error: ["Meshy is not answering right now. Try again later.", "none"],
+    meshy_paused: ["Meshy is paused right now. Editable parts still work.", "none"],
+    bad_input: ["The description was not accepted. Make it 3 to 400 characters long.", "none"],
+    invalid_request: ["The request was not accepted. Check the description and try again.", "none"],
+    image_too_large: ["The photo is too large. Choose a smaller one.", "none"],
+    not_a_photo: ["The photo does not show an object that can be made 3D. Try another photo.", "none"],
+    stale_seq: ["The build lost its place and was ended. Start a new request.", "none"],
+    build_finished: ["The build had already ended. Start a new request.", "none"],
+    turn_in_progress: ["The server is still working on the last step. Start a new request in a few minutes.", "none"],
+    not_found: ["The request could not be found any more. Start a new request.", "none"],
+    download_url_missing: ["The model could not be downloaded.", "retry"],
+  },
+  sl: {
+    insufficient_credits: ["Za to nimate dovolj kreditov.", "buy"],
+    build_active: ["Gradnja že poteka. Počakajte, da se konča, nato poskusite znova.", "retry"],
+    rate_limited: ["Preveč zahtev naenkrat. Poskusite znova pozneje.", "none"],
+    daily_limit: ["Današnja omejitev gradenj z AI je dosežena. Poskusite znova pozneje.", "none"],
+    editor_ai_off: ["Gradnja z AI je trenutno ustavljena.", "none"],
+    toolset_unavailable: ["Urejevalnik za gradnjo z AI ni posodobljen. Znova naložite stran, da ga posodobite.", "reload"],
+    network: ["3DnaKlik ni dosegljiv. Preverite povezavo.", "retry"],
+    unauthorized: ["Niste več prijavljeni. Prijavite se znova.", "signIn"],
+    too_many_active: ["Dva modela že nastajata. Poskusite znova, ko bo eden končan.", "none"],
+    meshy_error: ["Meshy se trenutno ne odziva. Poskusite znova pozneje.", "none"],
+    meshy_paused: ["Meshy je trenutno ustavljen. Urejljivi deli še delujejo.", "none"],
+    bad_input: ["Opis ni bil sprejet. Naj bo dolg od 3 do 400 znakov.", "none"],
+    invalid_request: ["Zahteva ni bila sprejeta. Preverite opis in poskusite znova.", "none"],
+    image_too_large: ["Fotografija je prevelika. Izberite manjšo.", "none"],
+    not_a_photo: ["Na fotografiji ni predmeta, ki bi ga lahko naredili v 3D. Poskusite z drugo.", "none"],
+    stale_seq: ["Gradnja je izgubila svoje mesto in je bila končana. Začnite novo zahtevo.", "none"],
+    build_finished: ["Gradnja se je že končala. Začnite novo zahtevo.", "none"],
+    turn_in_progress: ["Strežnik še dela na zadnjem koraku. Novo zahtevo začnite čez nekaj minut.", "none"],
+    not_found: ["Zahteve ni več mogoče najti. Začnite novo zahtevo.", "none"],
+    download_url_missing: ["Modela ni bilo mogoče prenesti.", "retry"],
+  },
+};
+
+/** A clear sentence for an error code and what to do next. An unknown code is named, with Try again. */
+export function errorInfo(code: string, lang: AiLang): { text: string; action: ErrorAction; known: boolean } {
+  const known = ERRORS[lang][code];
+  if (known) return { text: known[0], action: known[1], known: true };
+  return {
+    text: lang === "sl" ? `To ni uspelo (${code}). Poskusite znova.` : `That did not work (${code}). Try again.`,
+    action: "retry",
+    known: false,
+  };
+}
+
+/* ---------- the steps of a build ---------- */
+
+type StepCall = { name: string; input?: Record<string, unknown> };
+type StepResult = { ok: boolean; content: string };
+
+const KIND_NAMES: Record<AiLang, Record<string, string>> = {
+  en: {
+    archPart: "arch",
+    gridfinity: "Gridfinity part",
+    hirth: "Hirth joint",
+    knurl: "knurled grip",
+    patties: "pattern plate",
+    port: "port opening",
+    skadis: "Skådis hook",
+  },
+  sl: {
+    box: "kvader", roundedBox: "zaobljen kvader", cube: "kocka", cylinder: "valj", slot: "utor", ellipse: "elipsa",
+    polygon: "mnogokotnik", roof: "streha", sphere: "krogla", cone: "stožec", pyramid: "piramida", wedge: "klin",
+    cove: "žleb", archPart: "lok", roundRoof: "zaobljena streha", halfSphere: "polkrogla", paraboloid: "paraboloid",
+    curvedCone: "ukrivljen stožec", torus: "torus", loft: "prehod", vase: "vaza", tube: "cev", bentTube: "ukrivljena cev",
+    star: "zvezda", heart: "srce", crescent: "polmesec", sector: "izsek", text: "besedilo", thread: "navoj",
+    spring: "vzmet", gridfinity: "Gridfinity del", gear: "zobnik", hirth: "Hirthovo ozobje", pulley: "jermenica",
+    patties: "vzorčna plošča", pictureFrame: "okvir za sliko", hinge: "tečaj", knurl: "narebričen ročaj",
+    dovetail: "lastovičji rep", skadis: "Skådis kavelj", screwBoss: "nastavek za vijak", snapFit: "zaskočni spoj",
+    latch: "zapah", rib: "rebro", counterbore: "stopničasta izvrtina", countersink: "ugrezna izvrtina",
+    doubleCountersink: "dvojna ugrezna izvrtina", finishingWasher: "okrasna podložka", teardrop: "kapljica",
+    port: "odprtina za priključek", ruler: "ravnilo", sketch: "skica",
+  },
+};
+
+/** "roundedBox" -> "rounded box", "make_lid" -> "make lid". */
+function words(name: string): string {
+  return name.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().trim();
+}
+
+function kindName(kind: unknown, lang: AiLang): string {
+  const raw = typeof kind === "string" && kind ? kind : "box";
+  return KIND_NAMES[lang][raw] ?? words(raw);
+}
+
+const number = (value: number, lang: AiLang) => {
+  const rounded = Math.round(value * 100) / 100;
+  return lang === "sl" ? String(rounded).replace(".", ",") : String(rounded);
+};
+
+function parse(content: string | undefined): Record<string, unknown> | null {
+  if (!content) return null;
+  try {
+    const value: unknown = JSON.parse(content);
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+const isNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+
+/** "20 × 20 × 5 mm" from the call's size, filled in from the answer's object; "" when neither says. */
+function sizeOf(input: Record<string, unknown>, answer: Record<string, unknown> | null, lang: AiLang): string {
+  const object = (answer?.object ?? null) as { dimensions?: Record<string, unknown> } | null;
+  const measured = object?.dimensions ?? {};
+  const cube = isNumber(input.size) ? input.size : undefined;
+  const pick = (key: "width" | "depth" | "height") => (isNumber(input[key]) ? input[key] : cube ?? (isNumber(measured[key]) ? measured[key] : undefined));
+  const values = [pick("width"), pick("depth"), pick("height")];
+  if (values.some((value) => value === undefined)) return "";
+  return `${values.map((value) => number(value as number, lang)).join(" × ")} mm`;
+}
+
+const article = (noun: string) => (/^[aeiou]/i.test(noun) ? `an ${noun}` : `a ${noun}`);
+
+/** The first sentence of a failure, at most 120 characters. */
+function shortReason(content: string): string {
+  const line = content.split("\n")[0].trim();
+  const sentence = line.split(/(?<=\.)\s/)[0].replace(/\.$/, "");
+  return sentence.length > 120 ? `${sentence.slice(0, 119)}…` : sentence || "unknown error";
+}
+
+/** Tools that only read the design. */
+const READING = new Set([
+  "read_scene", "list_objects", "shape_settings", "list_edges", "list_faces", "measurements", "measure_section",
+  "measure_angle", "inspect_errors", "list_reference_points", "estimate_print",
+]);
+
+/** For a tool without a sentence of its own: [done, en verb / sl noun]. */
+const SIMPLE: Record<AiLang, Record<string, [string, string]>> = {
+  en: {
+    boolean_cut: ["Cut the holes", "cut the holes"],
+    group_objects: ["Joined the parts", "join the parts"],
+    check_print: ["Checked it for printing", "check it for printing"],
+    capture_image: ["Took a picture", "take a picture"],
+    delete_objects: ["Removed parts", "remove parts"],
+    align_objects: ["Aligned the parts", "align the parts"],
+    scale_objects: ["Resized the parts", "resize the parts"],
+    ungroup_objects: ["Took the group apart", "take the group apart"],
+    intersect_objects: ["Kept where the parts overlap", "intersect the parts"],
+    hull_objects: ["Wrapped the parts in one hull", "wrap the parts in a hull"],
+    lay_flat: ["Laid it flat", "lay it flat"],
+    place_on_face: ["Placed it on a face", "place it on a face"],
+    mate_faces: ["Put two faces together", "put the faces together"],
+    paint: ["Painted it", "paint it"],
+    text_block: ["Added text", "add text"],
+    select_objects: ["Selected parts", "select parts"],
+    split_objects: ["Split it", "split it"],
+    check_layers: ["Checked the layers", "check the layers"],
+    check_clearance: ["Checked the clearance", "check the clearance"],
+    show_overhangs: ["Looked at the overhangs", "show the overhangs"],
+    set_workplane: ["Set the workplane", "set the workplane"],
+  },
+  sl: {
+    boolean_cut: ["Izrezane luknje", "izrez lukenj"],
+    group_objects: ["Deli združeni", "združevanje delov"],
+    check_print: ["Preverjeno za tisk", "preverjanje za tisk"],
+    capture_image: ["Posneta slika", "slikanje"],
+    delete_objects: ["Odstranjeni deli", "odstranjevanje delov"],
+    align_objects: ["Deli poravnani", "poravnava delov"],
+    scale_objects: ["Spremenjena velikost delov", "sprememba velikosti"],
+    ungroup_objects: ["Skupina razdružena", "razdruževanje skupine"],
+    intersect_objects: ["Ohranjeno prekrivanje delov", "presek delov"],
+    hull_objects: ["Deli oviti v en ovoj", "ovoj delov"],
+    lay_flat: ["Položeno na ploskev", "polaganje na ploskev"],
+    place_on_face: ["Postavljeno na ploskev", "postavljanje na ploskev"],
+    mate_faces: ["Ploskvi stakneni", "stikanje ploskev"],
+    paint: ["Pobarvano", "barvanje"],
+    text_block: ["Dodano besedilo", "dodajanje besedila"],
+    select_objects: ["Izbrani deli", "izbira delov"],
+    split_objects: ["Razrezano", "rezanje"],
+    check_layers: ["Preverjene plasti", "preverjanje plasti"],
+    check_clearance: ["Preverjena zračnost", "preverjanje zračnosti"],
+    show_overhangs: ["Pregledani previsi", "pregled previsov"],
+    set_workplane: ["Nastavljena delovna ravnina", "nastavljanje delovne ravnine"],
+  },
+};
+
+/** [the sentence when it worked, the en verb / sl noun phrase for "Couldn't ..."]. */
+function phrase(call: StepCall, answer: Record<string, unknown> | null, lang: AiLang): [string, string] {
+  const input = call.input ?? {};
+  const sl = lang === "sl";
+  switch (call.name) {
+    case "create_shape": {
+      const kind = kindName(input.kind, lang);
+      const size = sizeOf(input, answer, lang);
+      const object = answer?.object as { hole?: unknown } | undefined;
+      const hole = input.hole === true || (input.hole === undefined && object?.hole === true);
+      const tail = size ? ` ${size}` : "";
+      if (sl) return [hole ? `Dodana luknja: ${kind}${tail}` : `Dodano: ${kind}${tail}`, `dodajanje (${kind})`];
+      return [hole ? `Added ${article(`${kind} hole`)}${tail}` : `Added ${article(kind)}${tail}`, `add ${article(kind)}`];
+    }
+    case "update_object":
+    case "move_object": {
+      const object = answer?.object as { name?: unknown; kind?: unknown } | undefined;
+      const named = typeof object?.name === "string" && object.name ? object.name : typeof input.name === "string" && input.name ? input.name : "";
+      const label = named || (object?.kind ? kindName(object.kind, lang) : sl ? "predmet" : "an object");
+      if (call.name === "move_object") return sl ? [`Premaknjeno: ${label}`, `premik (${label})`] : [`Moved ${label}`, `move ${label}`];
+      return sl ? [`Spremenjeno: ${label}`, `sprememba (${label})`] : [`Changed ${label}`, `change ${label}`];
+    }
+    case "apply_edge_treatment": {
+      const fillet = input.kind === "fillet";
+      const all = input.allEdges === true;
+      const count = Array.isArray(input.edgeIds) ? input.edgeIds.length : 0;
+      if (sl) {
+        const what = all ? "vsi robovi" : `robovi: ${count}`;
+        return fillet ? [`Zaobljeni ${what}`, "zaobljanje robov"] : [`Posneti ${what}`, "posnemanje robov"];
+      }
+      const edges = all ? "all edges" : `${count} ${count === 1 ? "edge" : "edges"}`;
+      return fillet ? [`Rounded ${edges}`, "round the edges"] : [`Chamfered ${edges}`, "chamfer the edges"];
+    }
+    case "hollow_object": {
+      const wall = isNumber(input.thickness) ? number(input.thickness, lang) : "";
+      if (sl) return [wall ? `Izvotljeno, stena ${wall} mm` : "Izvotljeno", "votljenje"];
+      return [wall ? `Hollowed it to a ${wall} mm wall` : "Hollowed it", "hollow it"];
+    }
+    case "array_objects": {
+      const columns = isNumber(input.count) ? Math.round(input.count) : 0;
+      const rows = input.mode === "grid" && isNumber(input.rows) ? Math.round(input.rows) : 1;
+      const times = columns * rows;
+      if (sl) return [times ? `Ponovljeno ${times}-krat` : "Ponovljeno", "ponavljanje"];
+      return [times ? `Repeated it ${times} times` : "Repeated it", "repeat it"];
+    }
+    default: {
+      if (READING.has(call.name)) return sl ? ["Pregledana zasnova", "pregled zasnove"] : ["Looked at the design", "look at the design"];
+      const simple = SIMPLE[lang][call.name];
+      if (simple) return simple;
+      const readable = words(call.name);
+      return sl ? [`Korak: ${readable}`, readable] : [readable.charAt(0).toUpperCase() + readable.slice(1), readable];
+    }
+  }
+}
+
+/**
+ * One plain sentence for a tool step: what it did ("Added a cylinder 20 × 20 × 5 mm", "Rounded 4 edges"), or for a
+ * failed one "Couldn't <verb>: <short reason>". Without a result (the step still runs) it reads as if done.
+ */
+export function describeStep(call: StepCall, result: StepResult | undefined, lang: AiLang): string {
+  const answer = result?.ok ? parse(result.content) : null;
+  const [done, verb] = phrase(call, answer, lang);
+  if (result && !result.ok) {
+    const reason = shortReason(result.content);
+    return lang === "sl" ? `Ni uspelo – ${verb}: ${reason}` : `Couldn't ${verb}: ${reason}`;
+  }
+  return done;
+}
+
+/* ---------- the print check ---------- */
+
+type PrintCheckAnswer = {
+  scope?: string;
+  warnings?: number;
+  minimumWallMm?: number;
+  thinWalls?: { places?: { thinnestMm?: number }[]; thinnestMm?: number | null };
+  floating?: unknown[];
+  smallContact?: unknown[];
+  overhangs?: { angle?: number; areaMm2?: number };
+  openMeshes?: unknown[];
+};
+
+/** The editor's check_print answer in plain lines: what to look at, or that nothing was found. */
+export function printCheckLines(answer: unknown, lang: AiLang): string[] {
+  const check = (answer && typeof answer === "object" ? answer : {}) as PrintCheckAnswer;
+  const sl = lang === "sl";
+  const lines: string[] = [];
+  if (check.scope === "selection") lines.push(sl ? "Preverjeni so samo izbrani predmeti." : "Only the selected objects were checked.");
+  const thin = check.thinWalls?.thinnestMm ?? check.thinWalls?.places?.[0]?.thinnestMm;
+  if (check.thinWalls?.places?.length) {
+    const min = isNumber(check.minimumWallMm) ? number(check.minimumWallMm, lang) : "";
+    const at = isNumber(thin) ? number(thin, lang) : "";
+    lines.push(sl
+      ? `Tanke stene${at ? `: najtanjša ima ${at} mm` : ""}${min ? ` (zanesljivo se natisne od ${min} mm)` : ""}.`
+      : `Thin walls${at ? `: the thinnest is ${at} mm` : ""}${min ? ` (${min} mm prints reliably)` : ""}.`);
+  }
+  const floating = check.floating?.length ?? 0;
+  if (floating) lines.push(sl ? `Deli, ki lebdijo nad ploščo: ${floating}.` : `${floating} ${floating === 1 ? "part floats" : "parts float"} above the plate.`);
+  const small = check.smallContact?.length ?? 0;
+  if (small) lines.push(sl ? `Deli z majhnim stikom s ploščo: ${small}.` : `${small} ${small === 1 ? "part has" : "parts have"} little contact with the plate.`);
+  const area = check.overhangs?.areaMm2 ?? 0;
+  if (area > 0) {
+    const angle = check.overhangs?.angle ?? 45;
+    lines.push(sl
+      ? `Previsi, strmejši od ${angle}°: ${number(area, lang)} mm² (morda bodo potrebne podpore).`
+      : `Overhangs steeper than ${angle}°: ${number(area, lang)} mm² (they may need supports).`);
+  }
+  const open = check.openMeshes?.length ?? 0;
+  if (open) lines.push(sl ? `Odprte mreže: ${open}.` : `${open} ${open === 1 ? "body has" : "bodies have"} an open mesh.`);
+  const found = lines.length - (check.scope === "selection" ? 1 : 0);
+  if (found === 0) lines.push(sl ? "Ni najdenih težav za tisk." : "No printing problems found.");
+  return lines;
+}

@@ -1,0 +1,515 @@
+/*
+ * 3DnaKlik fork: the AI panel (components/ForkAiPanel.tsx and its ForkAi*.tsx views).
+ *
+ * The chrome, the buttons, the text field and the drop zone are the editor's own (top-action-panel,
+ * import-action-panel, icon-tag-ok, qr-code-text, import-drop-zone), so the brand theme colours them like every other
+ * window. What is new here is imported by the component, not by layout.tsx: the brand theme generator only reads the
+ * sheets layout.tsx imports, so these colours are the brand's own already (3dnaklik.si tokens, as forkLanding.css).
+ * The fork has one theme, the dark brand palette. Everything sits under .fork-ai-panel to outrank the panels' rules.
+ */
+
+.fork-ai-panel {
+  --fa-text: #e8e6f5;
+  --fa-strong: #f5f4fc;
+  --fa-soft: #c4c2dc;
+  --fa-muted: #9d9bba;
+  --fa-line: #3d3e56;
+  --fa-card: #1b1b30;
+  --fa-hover: #262744;
+  --fa-cyan: #00d4ff;
+  --fa-ink: #06060f;
+  --fa-red: #ff8a70;
+  --fa-green: #2fbf71;
+  --fa-focus: #a78bfa;
+}
+
+/* The body scrolls on a small screen, so the buttons at its foot stay within reach. */
+.fork-ai-panel .top-action-body {
+  max-height: calc(100vh - var(--editor-toolbar-height) - var(--editor-footer-height) - 96px);
+  overflow-y: auto;
+  color: var(--fa-text);
+}
+
+.fork-ai-panel .top-action-body p {
+  margin: 0;
+  color: var(--fa-soft);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fork-ai-panel :where(a, button, input, textarea):focus-visible {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: 2px;
+}
+
+.fork-ai-request,
+.fork-ai-choice,
+.fork-ai-build,
+.fork-ai-mesh,
+.fork-ai-signed-out,
+.fork-ai-result {
+  display: grid;
+  gap: 10px;
+}
+
+.fork-ai-panel .fork-ai-heading {
+  margin: 0;
+  padding: 0;
+  color: var(--fa-strong);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-muted {
+  color: var(--fa-muted);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-small {
+  font-size: 11px;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-note,
+.fork-ai-panel .top-action-body .fork-ai-privacy {
+  color: var(--fa-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fork-ai-panel .fork-ai-link {
+  color: var(--fa-cyan);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- busy lines, errors ---------- */
+
+.fork-ai-panel .top-action-body .fork-ai-busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fa-soft);
+}
+
+.fork-ai-spinner {
+  flex: none;
+  color: var(--fa-cyan);
+  animation: edge-modifier-spin 0.8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fork-ai-spinner {
+    animation: none;
+  }
+
+  .fork-ai-progress span {
+    transition: none;
+  }
+}
+
+.fork-ai-error {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(255, 138, 112, 0.08);
+  border: 1px solid rgba(255, 138, 112, 0.45);
+  border-radius: 8px;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-error p,
+.fork-ai-panel .top-action-body .fork-ai-error-text {
+  color: var(--fa-strong);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-error-text {
+  color: var(--fa-red);
+}
+
+.fork-ai-row,
+.fork-ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fork-ai-actions > p {
+  flex-basis: 100%;
+}
+
+/* A link that reads as one of the panel's buttons (Buy credits after an error). */
+.fork-ai-panel .fork-ai-button-link {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--fa-ink);
+  background: var(--fa-cyan);
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---------- signed out ---------- */
+
+.fork-ai-pitch {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  color: var(--fa-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fork-ai-pitch li::marker {
+  color: var(--fa-cyan);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-bonus {
+  color: var(--fa-strong);
+  font-weight: 700;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-primary-link {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* ---------- the account line ---------- */
+
+.fork-ai-account {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--fa-line);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-account p {
+  font-size: 12px;
+}
+
+.fork-ai-email {
+  overflow-wrap: anywhere;
+  color: var(--fa-soft);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--fa-strong);
+  font-size: 14px;
+}
+
+/* ---------- the engine switch and the choice card ---------- */
+
+.fork-ai-engines,
+.fork-ai-options {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fork-ai-engines {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.fork-ai-engines legend {
+  grid-column: 1 / -1;
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--fa-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The radios themselves stay in the page for the keyboard and screen readers; the label is what shows. */
+.fork-ai-engine input,
+.fork-ai-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fork-ai-engine,
+.fork-ai-option {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 8px 9px;
+  color: var(--fa-text);
+  background: var(--fa-card);
+  border: 1px solid var(--fa-line);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.fork-ai-engine:hover,
+.fork-ai-option:hover {
+  background: var(--fa-hover);
+}
+
+.fork-ai-engine.active,
+.fork-ai-option.active {
+  background: #212943;
+  border-color: var(--fa-cyan);
+  box-shadow: inset 0 0 0 1px var(--fa-cyan);
+}
+
+.fork-ai-engine:has(input:focus-visible),
+.fork-ai-option:has(input:focus-visible) {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: 2px;
+}
+
+.fork-ai-engine strong,
+.fork-ai-option strong {
+  color: var(--fa-strong);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fork-ai-engine.active strong {
+  color: #95e6ff;
+}
+
+.fork-ai-engine small,
+.fork-ai-option small {
+  color: var(--fa-muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.fork-ai-option {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px 12px;
+}
+
+.fork-ai-option.disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.fork-ai-option-text {
+  display: grid;
+  gap: 3px;
+}
+
+.fork-ai-option strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.fork-ai-badge {
+  padding: 1px 6px;
+  color: var(--fa-ink);
+  background: var(--fa-cyan);
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.fork-ai-price {
+  color: var(--fa-text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.fork-ai-option small.fork-ai-reason {
+  color: var(--fa-soft);
+  font-style: italic;
+}
+
+.fork-ai-option-photo {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+/* ---------- the description and the photo ---------- */
+
+.fork-ai-prompt textarea {
+  min-height: 88px;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-drop {
+  min-height: 84px;
+  padding: 12px;
+  gap: 4px;
+}
+
+.fork-ai-photo {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  background: var(--fa-card);
+  border: 1px solid var(--fa-line);
+  border-radius: 8px;
+}
+
+.fork-ai-photo img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.fork-ai-photo span {
+  overflow: hidden;
+  color: var(--fa-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-photo button {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+
+/* ---------- the build ---------- */
+
+.fork-ai-steps {
+  display: grid;
+  gap: 5px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.fork-ai-step {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  color: var(--fa-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.fork-ai-step-text {
+  display: block;
+  color: var(--fa-muted);
+  font-weight: 500;
+  font-style: italic;
+}
+
+.fork-ai-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--fa-green);
+  border-radius: 50%;
+  transform: translateY(-1px);
+}
+
+.fork-ai-step-running .fork-ai-dot {
+  background: transparent;
+  border: 2px solid var(--fa-cyan);
+}
+
+.fork-ai-step-failed {
+  color: var(--fa-red);
+}
+
+.fork-ai-step-failed .fork-ai-dot {
+  background: var(--fa-red);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-stop {
+  color: var(--fa-strong);
+  border-color: var(--fa-red);
+}
+
+.fork-ai-panel .top-action-body .fork-ai-summary {
+  color: var(--fa-text);
+  white-space: pre-line;
+}
+
+.fork-ai-picture {
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 6px;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-cost {
+  color: var(--fa-strong);
+}
+
+.fork-ai-check {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--fa-text);
+  background: var(--fa-card);
+  border: 1px solid var(--fa-line);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  list-style: none;
+  text-align: left;
+}
+
+/* ---------- the mesh ---------- */
+
+.fork-ai-panel .top-action-body .fork-ai-quote {
+  color: var(--fa-muted);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.fork-ai-live {
+  display: grid;
+  gap: 8px;
+}
+
+.fork-ai-progress {
+  height: 6px;
+  overflow: hidden;
+  background: var(--fa-card);
+  border: 1px solid var(--fa-line);
+  border-radius: 999px;
+}
+
+.fork-ai-progress span {
+  display: block;
+  height: 100%;
+  background: var(--fa-cyan);
+  transition: width 400ms ease;
+}

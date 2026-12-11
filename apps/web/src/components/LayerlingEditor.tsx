@@ -1,5 +1,7 @@
 "use client";
 import { registerCommandRunner } from "@/lib/forkEditorCommands"; // 3DnaKlik fork: the AI panel
+import forkDynamic from "next/dynamic"; // 3DnaKlik fork: the AI panel, loaded only where the build switches it on
+import { aiPanelEnabled, OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel
 import { pressedKey } from "@/lib/keyPressed";
 import { NoticeHelpLink } from "@/components/NoticeHelpLink";
 import { UnsavedDesignBanner } from "@/components/UnsavedDesignBanner";
@@ -415,6 +417,9 @@ import { useConfirmTabClose } from "@/lib/useConfirmTabClose";
 
 
 export { importedShapeFromObj, importedShapeFromStl, importedShapeFromSvg };
+
+// 3DnaKlik fork: the AI panel (ForkAiPanel.tsx) in a chunk of its own, never loaded while NEXT_PUBLIC_AI_PANEL is off.
+const ForkAiPanel = forkDynamic(() => import("@/components/ForkAiPanel").then((loaded) => loaded.ForkAiPanel), { ssr: false });
 
 /** MCP actions that only read or change the view, so they still work while the history view is open. */
 const HISTORY_VIEW_MCP_ACTIONS = new Set([
@@ -21611,6 +21616,23 @@ export function LayerlingEditor({
 
   // 3DnaKlik fork: the AI panel runs Claude's tool calls through the same command function (via the ref: always the latest).
   useEffect(() => registerCommandRunner((command) => executeMcpCommandRef.current?.(command) ?? Promise.reject(new Error("editor not ready"))), []);
+  // 3DnaKlik fork: the AI panel stands where the windows of the title row stand, so it takes their place as they take
+  // each other's (it closes itself when one opens). Its "Order a print" opens the export window, where "Send to
+  // 3DnaKlik" is (sendBridge.ts), for the whole design: a build leaves its last shape selected, and the export would
+  // take only that.
+  useEffect(() => {
+    const openAi = () => setTopPanel(null);
+    const openExport = () => {
+      selectSetIds([]);
+      setTopPanel("export");
+    };
+    window.addEventListener(OPEN_AI_EVENT, openAi);
+    window.addEventListener(OPEN_EXPORT_EVENT, openExport);
+    return () => {
+      window.removeEventListener(OPEN_AI_EVENT, openAi);
+      window.removeEventListener(OPEN_EXPORT_EVENT, openExport);
+    };
+  }, [selectSetIds]);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -25667,6 +25689,8 @@ export function LayerlingEditor({
           onAttachmentNotice={setNotice}
         />
       ) : null}
+      {/* 3DnaKlik fork: the AI panel (ForkAiPanel.tsx), only when the build switches it on. */}
+      {aiPanelEnabled() ? <ForkAiPanel otherPanelOpen={topPanel !== null} /> : null}
       <input
         ref={sketchImageInputRef}
         className="hidden-file-input"

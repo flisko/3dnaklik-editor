@@ -35,6 +35,7 @@ export function FocusModeBar({
   onLeave,
   showSearch,
   nameField,
+  forkAiButton,
 }: {
   toolbarMode: "geometry" | "sketch";
   sketchDisabled: boolean;
@@ -47,6 +48,8 @@ export function FocusModeBar({
   showSearch: boolean;
   /** The design's name, editable as in the title row. */
   nameField?: ReactNode;
+  /** 3DnaKlik fork: the AI panel's button (ForkAiToolbarButton.tsx), beside the settings as in the title row. */
+  forkAiButton?: ReactNode;
 }) {
   const move = useMovablePanel<HTMLDivElement>("layerling.editor.focusBarPosition", FOCUS_BAR_PANEL);
   const { moved, panelRef } = move;
@@ -123,6 +126,7 @@ export function FocusModeBar({
           <Search className="toolbar-search-icon" aria-hidden="true" />
         </button>
       ) : null}
+      {forkAiButton /* 3DnaKlik fork */}
       <button className="action-icon-button" type="button" aria-label={t("editor.workspaceSettings")} title={t("editor.workspaceSettings")} onClick={onSettings}>
         <ToolbarSettingsIcon />
       </button>
