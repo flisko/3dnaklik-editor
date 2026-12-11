@@ -77,6 +77,15 @@ describe("sendTurn", () => {
     expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
   });
 
+  it("finishBuild sends seq and the results that ran only when there are some", async () => {
+    fetchMock.mockImplementation(async () => json({ buildId: "b", status: "done", charged: true, balances: { free_gpu: 0, paid: 0 } }));
+    const results = [{ toolUseId: "u1", ok: true, content: "{}" }];
+    await finishBuild("b", "cancelled", { seq: 3, toolResults: results });
+    await finishBuild("b", "cancelled", { seq: 3, toolResults: [] });
+    await finishBuild("b", "failed");
+    expect(bodies()).toEqual([{ outcome: "cancelled", seq: 3, toolResults: results }, { outcome: "cancelled" }, { outcome: "failed" }]);
+  });
+
   it("reads the error body once", async () => {
     const response = json({ error: "x" }, 409);
     const text = vi.spyOn(response, "json");

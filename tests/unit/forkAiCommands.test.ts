@@ -19,23 +19,41 @@ describe("editor commands", () => {
     await expect(runEditorCommand("list_objects", {}, { timeoutMs: 100 })).rejects.toThrow("editor not ready");
   });
 
-  it("times out without blocking later calls, and passes errors on", async () => {
-    vi.useFakeTimers();
-    let first = true;
-    const unregister = registerCommandRunner(async () => {
-      if (first) {
-        first = false;
-        return new Promise(() => undefined);
-      }
-      return "ok";
-    });
-    const slow = runEditorCommand("x", {}, { timeoutMs: 50 }).catch((e) => e);
-    await vi.advanceTimersByTimeAsync(60);
-    expect((await slow).message).toBe("timed out after 50 ms");
-    expect(await runEditorCommand("y", {}, { timeoutMs: 50 })).toBe("ok");
-    unregister();
+  it("passes a runner's error on", async () => {
     registerCommandRunner(async () => { throw new Error("boom"); });
     await expect(runEditorCommand("z", {}, { timeoutMs: 50 })).rejects.toThrow("boom");
+  });
+
+  it("never overlaps commands: a timed-out one is waited for, and a waiter that runs out of time is not started", async () => {
+    vi.useFakeTimers();
+    let running = 0;
+    let max = 0;
+    const started: string[] = [];
+    const finish: Record<string, () => void> = {};
+    registerCommandRunner(async (command) => {
+      running += 1;
+      max = Math.max(max, running);
+      started.push(command.action);
+      await new Promise<void>((resolve) => { finish[command.action] = resolve; });
+      running -= 1;
+      return command.action;
+    });
+    const slow = runEditorCommand("slow", {}, { timeoutMs: 50 }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(60);
+    expect((await slow).message).toBe("timed out after 50 ms");
+    const next = runEditorCommand("next", {}, { timeoutMs: 1000 });
+    const impatient = runEditorCommand("impatient", {}, { timeoutMs: 30 }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(40);
+    expect((await impatient).message).toBe("editor busy: the previous step is still running");
+    expect(started).toEqual(["slow"]);
+    finish.slow();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(started).toEqual(["slow", "next"]);
+    finish.next();
+    expect(await next).toBe("next");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(started).toEqual(["slow", "next"]); // the expired one never started
+    expect(max).toBe(1);
   });
 });
 

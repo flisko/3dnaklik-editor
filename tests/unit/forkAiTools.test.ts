@@ -48,6 +48,8 @@ describe("executeToolCall", () => {
     expect(fine.ok).toBe(true);
     expect(run.mock.calls.map((c: unknown[]) => c[0])).toEqual(["update_object"]);
     run.mockClear();
+    const longError = await executeToolCall(call("list_objects"), runtime, async () => { throw new Error("e".repeat(25000)); });
+    expect(longError.content.length).toBeLessThanOrEqual(20000);
     const bad = await executeToolCall(call("update_object", { id: "o1", settings: { nonsense: 1 } }), runtime, run);
     expect(run.mock.calls.map((c: unknown[]) => c[0])).toEqual(["list_objects"]);
     expect(bad.ok).toBe(false);
@@ -68,7 +70,7 @@ describe("executeToolCall", () => {
 
   it("trims long answers and turns errors and timeouts into ok:false", async () => {
     const long = await executeToolCall(call("list_objects"), runtime, async () => ({ text: "x".repeat(30000) }));
-    expect(long.content.length).toBeLessThan(20100);
+    expect(long.content.length).toBeLessThanOrEqual(20000);
     expect(long.content).toMatch(/…\[trimmed \d+ characters\]$/);
     const bad = await executeToolCall(call("list_objects"), runtime, async () => { throw new Error("No object with the id z"); });
     expect(bad).toMatchObject({ toolUseId: "u-list_objects", ok: false, content: "No object with the id z", mutated: false });

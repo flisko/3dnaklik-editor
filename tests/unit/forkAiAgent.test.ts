@@ -61,7 +61,7 @@ describe("runBuild", () => {
     });
     await runBuild({ prompt: "p", locale: "sl", api: s.api, runtime, run, onEvent: s.onEvent, signal: controller.signal });
     expect(run.mock.calls.map((c) => c[0])).toEqual(["get_scene", "create_shape"]);
-    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "cancelled");
+    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "cancelled", { seq: 1, toolResults: [expect.objectContaining({ toolUseId: "c1-0" })] });
     expect(s.api.sendTurn).not.toHaveBeenCalled();
     expect(s.events.at(-1)).toMatchObject({ type: "done", status: "done", charged: true });
   });
@@ -94,5 +94,79 @@ describe("runBuild", () => {
     await expect(runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: s.run, onEvent: s.onEvent })).resolves.toBeUndefined();
     expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "failed");
     expect(s.events.at(-1)).toEqual({ type: "error", code: "network" });
+  });
+
+  it("a Stop during the single call of a turn starts no new turn and sends that result", async () => {
+    const controller = new AbortController();
+    const s = setup([turn(1, ["create_shape"])]);
+    const run = vi.fn(async (action: string) => {
+      if (action === "create_shape") controller.abort();
+      return {};
+    });
+    await runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run, onEvent: s.onEvent, signal: controller.signal });
+    expect(s.api.sendTurn).not.toHaveBeenCalled();
+    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "cancelled", { seq: 1, toolResults: [expect.objectContaining({ toolUseId: "c1-0", ok: true })] });
+    expect(s.events.at(-1)).toMatchObject({ type: "done", status: "cancelled" });
+  });
+
+  it("a Stop before any call sends no results; a Stop while the scene is read starts nothing", async () => {
+    const early = new AbortController();
+    const s = setup([turn(1, ["list_objects"])]);
+    const run = vi.fn(async () => { early.abort(); return {}; });
+    await runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run, onEvent: s.onEvent, signal: early.signal });
+    expect(s.api.startBuild).not.toHaveBeenCalled();
+    expect(s.api.finishBuild).not.toHaveBeenCalled();
+    expect(s.events).toEqual([{ type: "done", status: "cancelled", charged: false, text: "" }]);
+
+    const late = new AbortController();
+    const t = setup([turn(1, ["list_objects"])]);
+    t.api.startBuild.mockImplementation(async () => { late.abort(); return turn(1, ["list_objects"]); });
+    await runBuild({ prompt: "p", locale: "en", api: t.api, runtime, run: t.run, onEvent: t.onEvent, signal: late.signal });
+    expect(t.api.finishBuild).toHaveBeenCalledWith("b1", "cancelled", { seq: 1, toolResults: [] }) // the client sends no seq for an empty list;
+  });
+
+  it("a Stop during a sendTurn wait is a cancel with the server's status, not a failure", async () => {
+    const controller = new AbortController();
+    const s = setup([turn(1, ["list_objects"])], {
+      sendTurn: vi.fn(async () => { throw new DOMException("aborted", "AbortError"); }),
+      finishBuild: vi.fn(async () => ({ buildId: "b1", status: "done" as const, charged: true, balances })),
+    });
+    await runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: s.run, onEvent: s.onEvent, signal: controller.signal });
+    expect(s.api.finishBuild).toHaveBeenCalledTimes(1);
+    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "cancelled", { seq: 1, toolResults: [expect.anything()] });
+    expect(s.events.at(-1)).toMatchObject({ type: "done", status: "done", charged: true });
+  });
+
+  it("retries a failed cancel up to three times and never falls back to failed", async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      controller.abort();
+      const finish = vi.fn()
+        .mockRejectedValueOnce(new AiApiError("network"))
+        .mockRejectedValueOnce(new AiApiError("network"))
+        .mockResolvedValueOnce({ buildId: "b1", status: "cancelled", charged: false, balances });
+      const s = setup([turn(1, ["list_objects"])], { finishBuild: finish });
+      // aborted only after the build started: abort in startBuild
+      s.api.startBuild.mockImplementation(async () => turn(1, ["list_objects"]));
+      const fresh = new AbortController();
+      const done = runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: async (a: string) => { if (a !== "get_scene") fresh.abort(); return {}; }, onEvent: s.onEvent, signal: fresh.signal });
+      await vi.advanceTimersByTimeAsync(10000);
+      await done;
+      expect(finish.mock.calls.map((c) => c[1])).toEqual(["cancelled", "cancelled", "cancelled"]);
+      expect(s.events.at(-1)).toMatchObject({ type: "done", status: "cancelled" });
+
+      const always = vi.fn(async () => { throw new AiApiError("network"); });
+      const t = setup([turn(1, ["list_objects"])], { finishBuild: always });
+      const again = new AbortController();
+      const done2 = runBuild({ prompt: "p", locale: "en", api: t.api, runtime, run: async (a: string) => { if (a !== "get_scene") again.abort(); return {}; }, onEvent: t.onEvent, signal: again.signal });
+      await vi.advanceTimersByTimeAsync(10000);
+      await done2;
+      expect(always).toHaveBeenCalledTimes(4);
+      expect(always.mock.calls.every((c) => c[1] === "cancelled")).toBe(true);
+      expect(t.events.at(-1)).toEqual({ type: "error", code: "network" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

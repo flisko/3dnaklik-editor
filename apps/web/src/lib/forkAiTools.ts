@@ -41,7 +41,16 @@ export const canvasImageScaler: ImageScaler = async (dataUrl, maxPx) => {
 };
 
 export function trimContent(text: string): string {
-  return text.length > MAX_CONTENT ? `${text.slice(0, MAX_CONTENT)}…[trimmed ${text.length - MAX_CONTENT} characters]` : text;
+  if (text.length <= MAX_CONTENT) return text;
+  // The marker counts toward the limit: the whole content stays at 20 000 characters or fewer.
+  let keep = MAX_CONTENT;
+  let marker = "";
+  for (let i = 0; i < 3; i += 1) {
+    marker = `…[trimmed ${text.length - keep} characters]`;
+    keep = MAX_CONTENT - marker.length;
+  }
+  marker = `…[trimmed ${text.length - keep} characters]`;
+  return `${text.slice(0, keep)}${marker}`.slice(0, MAX_CONTENT);
 }
 
 async function answerFor(call: ToolCall, runtime: Runtime, run: RunCommand, scale: ImageScaler): Promise<{ answer: unknown; image?: ToolResult["image"] }> {

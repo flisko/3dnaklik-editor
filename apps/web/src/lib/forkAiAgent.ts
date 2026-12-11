@@ -43,15 +43,41 @@ async function readScene(run: RunCommand, runtime: Runtime): Promise<unknown> {
   return compact();
 }
 
+const CANCEL_RETRY_MS = [1000, 2000, 4000];
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const isAbort = (error: unknown) => error instanceof Error && error.name === "AbortError";
+
 /** Never rejects: whatever goes wrong ends as an `error` or `done` event. */
 export async function runBuild(options: BuildOptions): Promise<void> {
   const { prompt, locale, onEvent, signal } = options;
   const api: BuildApi = options.api ?? { startBuild, sendTurn, finishBuild };
   const run = options.run ?? runEditorCommand;
   let buildId: string | null = null;
+  // Stop: the server decides what it costs (geometry already built is charged and comes back as `done`). The results
+  // of the calls that ran go with it. A failed finish is tried again, and is never turned into `failed`.
+  const stop = async (id: string, partial?: { seq: number; toolResults: ToolResult[] }) => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const finished = await api.finishBuild(id, "cancelled", partial);
+        onEvent({ type: "done", status: finished.status, charged: finished.charged, balances: finished.balances, text: "" });
+        return;
+      } catch (error) {
+        if (attempt >= CANCEL_RETRY_MS.length) {
+          onEvent({ type: "error", code: errorCode(error) });
+          return;
+        }
+        await sleep(CANCEL_RETRY_MS[attempt]);
+      }
+    }
+  };
+  let partial: { seq: number; toolResults: ToolResult[] } | undefined;
   try {
     const runtime = options.runtime ?? (await loadRuntime());
     const scene = await readScene(run, runtime);
+    if (signal?.aborted) {
+      onEvent({ type: "done", status: "cancelled", charged: false, text: "" });
+      return;
+    }
     let turn: BuildTurn = await api.startBuild({ toolset: runtime.toolset, prompt, locale, scene });
     buildId = turn.buildId;
     for (;;) {
@@ -61,21 +87,21 @@ export async function runBuild(options: BuildOptions): Promise<void> {
         return;
       }
       const results: ToolResult[] = [];
+      partial = { seq: turn.seq, toolResults: results };
       for (const call of turn.toolCalls) {
-        if (signal?.aborted) {
-          // The server decides what the stop costs: geometry already built is charged and comes back as `done`.
-          const finished = await api.finishBuild(turn.buildId, "cancelled");
-          onEvent({ type: "done", status: finished.status, charged: finished.charged, balances: finished.balances, text: "" });
-          return;
-        }
+        if (signal?.aborted) return await stop(turn.buildId, partial);
         onEvent({ type: "step", phase: "start", call });
         const { mutated, ...result } = await executeToolCall(call, runtime, run);
         onEvent({ type: "step", phase: "end", call, result: { ...result, mutated } });
         results.push(result);
       }
+      // A Stop during the last call must not start another paid turn.
+      if (signal?.aborted) return await stop(turn.buildId, partial);
       turn = await api.sendTurn(turn.buildId, { seq: turn.seq, toolResults: results }, signal);
     }
   } catch (error) {
+    // A Stop while sendTurn waits to retry is a Stop, not a failure.
+    if (buildId && isAbort(error)) return stop(buildId, partial);
     if (buildId) await api.finishBuild(buildId, "failed").catch(() => undefined);
     onEvent({ type: "error", code: errorCode(error) });
   }

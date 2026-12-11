@@ -28,7 +28,7 @@ export type BuildTurn = {
 };
 
 export type FinishAnswer = { buildId: string; status: "done" | "cancelled" | "failed"; charged: boolean; balances: BuildBalances };
-export type RouteAnswer = { route: "cad" | "mesh"; reason: string; refinedPrompt: string };
+export type RouteAnswer = { route: "cad" | "mesh" | null; reason: string; refinedPrompt: string };
 export type DownloadFormat = "glb" | "stl" | "obj" | "fbx" | "3mf" | "mtl" | "textures";
 
 /** A failed call: `code` is the server's word (`unauthorized`, `insufficient_credits`, `stale_seq`, ...) or `network`. */
@@ -90,8 +90,9 @@ function post<T>(path: string, body: unknown): Promise<T> {
 export const getPricing = () => request<unknown>("pricing");
 export const routePrompt = (prompt: string, locale: "sl" | "en") => post<RouteAnswer>("editor-builds/route", { prompt, locale });
 export const startBuild = (input: { toolset: string; prompt: string; locale: "sl" | "en"; scene: unknown }) => post<BuildTurn>("editor-builds", input);
-/** Idempotent: a finished build answers with its final state. */
-export const finishBuild = (id: string, outcome: "cancelled" | "failed") => post<FinishAnswer>(`editor-builds/${id}/finish`, { outcome });
+/** Idempotent: a finished build answers with its final state. On Stop, `partial` holds the results of the calls of turn `seq` that ran (a prefix, in order). */
+export const finishBuild = (id: string, outcome: "cancelled" | "failed", partial?: { seq: number; toolResults: ToolResult[] }) =>
+  post<FinishAnswer>(`editor-builds/${id}/finish`, partial && partial.toolResults.length > 0 ? { outcome, seq: partial.seq, toolResults: partial.toolResults } : { outcome });
 export const textImage = (body: Record<string, unknown>) => post<unknown>("text-image", body);
 export const createGeneration = (body: Record<string, unknown>) => post<unknown>("generations", { ...body, source: "editor" });
 export const getGeneration = (id: string) => request<GenerationLike>(`generations/${id}`);
