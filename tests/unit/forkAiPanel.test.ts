@@ -50,6 +50,7 @@ import { runEditorCommand } from "@/lib/forkEditorCommands";
 import { CLEAR_SELECTION_EVENT, FIT_VIEW_EVENT, OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
 import { aiDockStore, openAiPanel, PENDING_KEY } from "@/lib/forkAiHandoff";
 import { resetAiResumeForTests } from "@/lib/forkAiResume";
+import { aiRunActive } from "@/lib/forkAiRunFlag";
 import { streamLines } from "@/lib/forkAiStream";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -1432,5 +1433,85 @@ describe("the AI panel", () => {
     act(() => root!.render(createElement(ForkAiMeshView, { ...props, state: { ...making, phase: "starting", progress: null, queued: true } })));
     expect(host.querySelector(".fork-ai-busy")!.textContent).toBe("Waiting for Meshy…");
     expect(host.querySelector('.fork-ai-busy span[aria-hidden="true"]')).toBeNull();
+  });
+});
+
+describe("the editor's notices say AI while a run works in the design (lib/forkAiRunFlag.ts)", () => {
+  type Emit = Parameters<Parameters<typeof runBuild>[0]["onEvent"]>[0];
+  /** A build that answers when the test says, and ends when it is stopped (as runBuild does on its signal). */
+  function controlledBuilds() {
+    const builds: { emit: (event: Emit) => void; finish: () => void }[] = [];
+    vi.mocked(runBuild).mockImplementation(({ onEvent, signal }) => new Promise<void>((resolve) => {
+      signal?.addEventListener("abort", () => resolve());
+      builds.push({ emit: onEvent, finish: () => resolve() });
+    }));
+    return builds;
+  }
+
+  it("a build is a run from its start until it has ended: done, failed, or stopped", async () => {
+    const builds = controlledBuilds();
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    expect(aiRunActive()).toBe(false);
+
+    type("A wall bracket");
+    await click(send());
+    expect(aiRunActive()).toBe(true);
+    act(() => builds[0].emit({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "Ready." }));
+    // The answer came, the build's own promise not yet: its last steps may still be landing.
+    expect(aiRunActive()).toBe(true);
+    await act(async () => builds[0].finish());
+    await flush();
+    expect(aiRunActive()).toBe(false);
+
+    type("A shelf bracket");
+    await click(send());
+    expect(aiRunActive()).toBe(true);
+    act(() => builds[1].emit({ type: "error", code: "network" }));
+    await act(async () => builds[1].finish());
+    await flush();
+    expect(aiRunActive()).toBe(false);
+
+    type("A cable clip");
+    await click(send());
+    expect(aiRunActive()).toBe(true);
+    await click(button("Stop"));
+    expect(aiRunActive()).toBe(false);
+  });
+
+  it("a dock that goes away mid-build ends the run", async () => {
+    controlledBuilds();
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    expect(aiRunActive()).toBe(true);
+    act(() => root!.unmount());
+    root = null;
+    await flush();
+    expect(aiRunActive()).toBe(false);
+  });
+
+  it("a Meshy model is a run until it is in the design, or the job failed", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 15, paid: 30 } });
+    let made: (value: { id: string; status: string; formats: string[] }) => void = () => undefined;
+    vi.mocked(createGeneration)
+      .mockResolvedValueOnce({ generation: { id: "g1", status: "queued" }, balances: { free_gpu: 15, paid: 26 } })
+      .mockRejectedValueOnce(new AiApiError("meshy_paused", 503));
+    vi.mocked(pollGeneration).mockReturnValue(new Promise((resolve) => (made = resolve)));
+    vi.mocked(runEditorCommand).mockResolvedValue({ imported: [{ id: "preview-body" }] });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
+    await openPanel();
+    type("A small dragon figurine");
+    await click(send());
+    expect(aiRunActive()).toBe(true);
+    await act(async () => made({ id: "g1", status: "done", formats: ["stl"] }));
+    await flush();
+    expect(panel().textContent).toContain("The preview is in your design.");
+    expect(aiRunActive()).toBe(false);
+    await click(button("Add detail · 15 credits"));
+    await flush();
+    expect(panel().textContent).toContain("Meshy is paused right now.");
+    expect(aiRunActive()).toBe(false);
   });
 });

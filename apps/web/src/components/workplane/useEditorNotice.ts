@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { rememberBugReportEvent, type BugReportEvent } from "@/lib/bugReport";
 import { NOTICE_AFTER_HOVER_MS, noticeDurationMs } from "@/lib/noticeTiming";
+import { forkAiNotice } from "@/lib/forkAiRunFlag"; // 3DnaKlik fork: during an AI run, "added by MCP" reads "added by AI"
 
 export type NoticeAction = { label: string; run: () => void };
 
@@ -35,6 +36,7 @@ export function useEditorNotice() {
   }, []);
   // "stay": the message stays until the next one or the close button - for work that runs long and for what went wrong (#286).
   const setNotice = useCallback((message: string, patient: boolean | "stay" = false, action: NoticeAction | null = null) => {
+    message = forkAiNotice(message); // 3DnaKlik fork: lib/forkAiRunFlag.ts
     reportNoticesRef.current = rememberBugReportEvent(reportNoticesRef.current, message);
     setNoticeText(message);
     setNoticeAction(action);

@@ -6,6 +6,7 @@ import type { Session } from "@/lib/forkAccount";
 import { affordable } from "@/lib/forkAiChoices";
 import { createGeneration, downloadGenerationFile, pollGeneration, printGeneration, uploadPhoto, type BuildBalances, type GenerationLike } from "@/lib/forkAiClient";
 import { createdGeneration, importGeneration, openPendingTab, quoteHref } from "@/lib/forkAiMesh";
+import { beginAiRun } from "@/lib/forkAiRunFlag";
 import { aiText, credits, errorInfo, type AiLang } from "@/lib/forkAiStrings";
 import { runEditorCommand } from "@/lib/forkEditorCommands";
 import { localizedError } from "@/lib/userErrors";
@@ -95,7 +96,12 @@ export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
   const controllerRef = useRef<AbortController | null>(null);
   const latest = useRef({ onBalances, onRefresh, onSignedOut });
   latest.current = { onBalances, onRefresh, onSignedOut };
-  useEffect(() => () => controllerRef.current?.abort(), []);
+  /** Ends the job's run (lib/forkAiRunFlag.ts); a dock that goes away ends it without waiting for the job's end. */
+  const endRunRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    controllerRef.current?.abort();
+    endRunRef.current?.();
+  }, []);
 
   const patch = useCallback((next: Partial<MeshState>) => setState((current) => ({ ...current, ...next })), []);
 
@@ -174,6 +180,9 @@ export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
     const controller = new AbortController();
     controllerRef.current = controller;
     const { signal } = controller;
+    // Until the job is over, the editor's notices of the model coming in say "AI", not "MCP".
+    const endRun = beginAiRun();
+    endRunRef.current = endRun;
     void (async () => {
       try {
         await job(signal);
@@ -181,6 +190,7 @@ export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
         if (signal.aborted || (error instanceof Error && error.name === "AbortError")) return;
         fail(error);
       } finally {
+        endRun();
         if (controllerRef.current === controller) controllerRef.current = null;
       }
     })();
@@ -258,6 +268,8 @@ export function useAiMesh({ onBalances, onRefresh, onSignedOut }: {
   const reset = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
+    // The job given up is over for the editor's notices too, whether or not its abort is ever answered.
+    endRunRef.current?.();
     setState(INITIAL);
   }, []);
 

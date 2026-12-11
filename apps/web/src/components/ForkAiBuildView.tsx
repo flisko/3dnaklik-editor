@@ -7,6 +7,7 @@ import { costLine, ForkAiResultCard } from "@/components/ForkAiResultCard";
 import { runBuild } from "@/lib/forkAiAgent";
 import { CLEAR_SELECTION_EVENT, FIT_VIEW_EVENT } from "@/lib/forkAiConfig";
 import { finishBuild, type BuildBalances } from "@/lib/forkAiClient";
+import { beginAiRun } from "@/lib/forkAiRunFlag";
 import { loadRuntime } from "@/lib/forkAiRuntime";
 import type { BuildEntry } from "@/lib/forkAiStream";
 import { aiText, credits, errorInfo, type AiLang } from "@/lib/forkAiStrings";
@@ -87,9 +88,12 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
   latest.current = { onBalances, onRefresh, onSignedOut };
   // The visitor touching the canvas stops the fitting for the rest of that build; the listeners go when it ends.
   const stopWatchingView = useRef<(() => void) | null>(null);
+  /** Ends the run under way (lib/forkAiRunFlag.ts); a dock that goes away ends it without waiting for the build's end. */
+  const endRunRef = useRef<(() => void) | null>(null);
   useEffect(() => () => {
     controllerRef.current?.abort();
     stopWatchingView.current?.();
+    endRunRef.current?.();
   }, []);
 
   const start = useCallback((prompt: string) => {
@@ -97,6 +101,9 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     if (controllerRef.current) return;
     const controller = new AbortController();
     controllerRef.current = controller;
+    // Until the build has ended (done, failed, stopped), the editor's notices of its steps say "AI", not "MCP".
+    const endRun = beginAiRun();
+    endRunRef.current = endRun;
     const run = (runs.current += 1);
     setState({ ...INITIAL, phase: "running", prompt, lastEventAt: Date.now(), run });
     // The build's end brought no balances: the account is read again, and its balance counts once that answered.
@@ -162,6 +169,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
         }
       },
     }).finally(() => {
+      endRun();
       unwatch();
       if (controllerRef.current === controller) controllerRef.current = null;
     });
