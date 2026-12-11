@@ -338,7 +338,10 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
         const wentWell = now.build === "done" && build.state.status === "done" && !build.state.stopped;
         want = wentWell ? "order" : "composer";
       }
-    } else if (now.mesh !== before.mesh) {
+    }
+    // Also when the build changed in the same commit without a place for the focus (a priced Send of a sculpted shape
+    // resets the finished build as Meshy starts).
+    if (!want && now.mesh !== before.mesh) {
       // Meshy has no Stop: the dock itself holds the focus while it works.
       if (meshWorking(now.mesh)) want = meshWorking(before.mesh) ? null : "dock";
       else if (now.mesh === "done") want = "order";
@@ -390,8 +393,9 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   // way and price on its card), the prices read, and the balance covering it. Else the card names it. A click on it
   // starts the run; Enter in the field still goes to the card (no click on the button that names the price). While the
   // router reads a request or its card waits, the card's is the one priced button: Send names no price then (a new
-  // request typed meanwhile goes to its own card).
-  const cardWaits = stage.kind === "routing" || stage.kind === "choose";
+  // request typed meanwhile goes to its own card). The same while a refused start, once stopped, offers its restart.
+  const restartWaits = stage.kind === "build" && build.state.phase === "error" && build.state.active?.stopped === true;
+  const cardWaits = stage.kind === "routing" || stage.kind === "choose" || restartWaits;
   const fixed: Choice | null = !photo && !cardWaits && (engine === "cad" || engine === "mesh") ? engine : null;
   const fixedCost = fixed && prices ? choiceCost(fixed, prices) : null;
   const priced =

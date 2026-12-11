@@ -443,6 +443,12 @@
   cursor: default;
 }
 
+/* The same for Stop it on a refused start's card while it stops (ForkAiBuildView.tsx). */
+.fork-ai-panel .top-action-body .fork-ai-row button[aria-disabled="true"] {
+  opacity: 0.7;
+  cursor: default;
+}
+
 /* ---------- the result card (ForkAiResultCard.tsx; the mockup's screen 4), also the mesh's preview and model ---------- */
 
 .fork-ai-card {

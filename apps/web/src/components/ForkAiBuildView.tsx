@@ -256,6 +256,18 @@ export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRest
 }) {
   const text = aiText(lang);
   const spent = price !== null ? credits(price, lang) : "";
+  // Stop it gives way to the restart (or to Back without a price): the focus it held goes there, so it never falls to
+  // the page, unless the visitor has gone on to work elsewhere.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const restartRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const activeStopped = state.active?.stopped === true;
+  useEffect(() => {
+    if (!activeStopped) return;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body && !cardRef.current?.contains(focused)) return;
+    (restartRef.current ?? backRef.current)?.focus();
+  }, [activeStopped]);
   return (
     <div className="fork-ai-build">
       {/* Keyed by the build: each one starts with its earlier steps folded. */}
@@ -264,15 +276,20 @@ export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRest
         <ForkAiResultCard lang={lang} state={state} price={price} left={left} actions={{ onOrderPrint, onDownload, onCheckPrint }} orderRef={orderRef} />
       ) : null}
       {state.phase === "error" && state.active ? (
-        <div className={state.active.stopped ? "fork-ai-card" : "fork-ai-error"}>
+        <div ref={cardRef} className={state.active.stopped ? "fork-ai-card" : "fork-ai-error"}>
           <p className={state.active.stopped ? "fork-ai-cost" : undefined}>{state.active.stopped ? costLine(state, price, null, lang, true) : text.activeBuild}</p>
           {state.active.stopping ? <AiBusy>{text.stoppingActive}</AiBusy> : null}
           {state.active.error ? <p className="fork-ai-error-text">{errorInfo(state.active.error, lang).text}</p> : null}
           <div className="fork-ai-row">
             {state.active.stopped
-              ? price !== null ? <button className="icon-tag-ok" type="button" onClick={onRestart}>{`${text.confirm.cad} · ${spent}`}</button> : null
-              : <button type="button" onClick={onStopActive} disabled={state.active.stopping}>{text.stopActive}</button>}
-            <button type="button" onClick={onBack}>{text.back}</button>
+              ? price !== null ? <button ref={restartRef} className="icon-tag-ok" type="button" onClick={onRestart}>{`${text.confirm.cad} · ${spent}`}</button> : null
+              : (
+                // While it stops it stays focusable (aria-disabled, not disabled, which would drop the focus to the page).
+                <button type="button" aria-disabled={state.active.stopping || undefined} onClick={() => { if (!state.active?.stopping) onStopActive(); }}>
+                  {text.stopActive}
+                </button>
+              )}
+            <button ref={backRef} type="button" onClick={onBack}>{text.back}</button>
           </div>
         </div>
       ) : state.phase === "error" && state.errorCode ? (

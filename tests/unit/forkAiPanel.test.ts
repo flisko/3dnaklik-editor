@@ -38,7 +38,7 @@ vi.mock("@/lib/forkAiStream", async (original) => {
 });
 vi.mock("@/lib/forkEditorCommands", () => ({ runEditorCommand: vi.fn(), registerCommandRunner: vi.fn() }));
 
-import type { BuildState } from "@/components/ForkAiBuildView";
+import { ForkAiBuildView, type BuildState } from "@/components/ForkAiBuildView";
 import { ForkAiEarlierRun } from "@/components/ForkAiConversation";
 import { ForkAiPanel } from "@/components/ForkAiPanel";
 import { ForkAiMeshView, useAiMesh, type MeshState } from "@/components/ForkAiMeshView";
@@ -1513,5 +1513,100 @@ describe("the editor's notices say AI while a run works in the design (lib/forkA
     await flush();
     expect(panel().textContent).toContain("Meshy is paused right now.");
     expect(aiRunActive()).toBe(false);
+  });
+});
+
+describe("the focus and the one priced button around a finished or refused build", () => {
+  type Emit = Parameters<Parameters<typeof runBuild>[0]["onEvent"]>[0];
+  const pricedButtons = () => [...panel().querySelectorAll<HTMLButtonElement>("button")].filter((element) => / · \d+ credits?$/.test(element.textContent ?? ""));
+
+  it("a build that ended, then a priced Meshy start, keeps the focus in the dock", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 15, paid: 30 } });
+    let emit: ((event: Emit) => void) | null = null;
+    let finish: (() => void) | null = null;
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      emit = onEvent;
+      return new Promise((resolve) => (finish = () => resolve()));
+    });
+    vi.mocked(createGeneration).mockReturnValue(new Promise(() => undefined));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    act(() => emit!({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 30 }, text: "Ready." }));
+    await act(async () => finish!());
+    await flush();
+    expect(document.activeElement).toBe(button("Order a print"));
+    // A sculpted shape next, from the composer's priced Send: the build's reset and Meshy's start come in one go.
+    act(() => panel().querySelector<HTMLInputElement>('.fork-ai-composer input[type="radio"][value="mesh"]')!.click());
+    type("A small dragon figurine");
+    const priced = send();
+    expect(priced.textContent).toBe("Make a preview · 4 credits");
+    act(() => priced.focus());
+    await click(priced);
+    expect(createGeneration).toHaveBeenCalledTimes(1);
+    // Send went away with the footer: the dock itself holds the focus while Meshy works, so Escape still reaches it.
+    expect(document.activeElement).not.toBe(document.body);
+    expect(panel().contains(document.activeElement)).toBe(true);
+  });
+
+  it("after a refused start is stopped, only the restart names the price, and the focus stays in the dock", async () => {
+    vi.mocked(finishBuild).mockReset().mockResolvedValue({ buildId: "open-1", status: "done", charged: false, balances: { free_gpu: 15, paid: 0 } });
+    vi.mocked(runBuild).mockImplementationOnce(async ({ onEvent }) => onEvent({ type: "error", code: "build_active", activeBuildId: "open-1" }));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    expect(panel().querySelector(".fork-ai-error")!.textContent).toContain("A build is already running.");
+    let answer: (value: { buildId: string; status: string; charged: boolean; balances: { free_gpu: number; paid: number } }) => void = () => undefined;
+    vi.mocked(finishBuild).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const stopIt = button("Stop it")!;
+    act(() => stopIt.focus());
+    await click(stopIt);
+    // Stopping: the button keeps the focus (aria-disabled, not disabled, which drops it), and a second press does nothing.
+    expect(stopIt.disabled).toBe(false);
+    expect(stopIt.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(stopIt);
+    await click(stopIt);
+    expect(finishBuild).toHaveBeenCalledTimes(1);
+    await act(async () => answer({ buildId: "open-1", status: "done", charged: false, balances: { free_gpu: 15, paid: 0 } }));
+    await flush();
+    // The restart is the one priced button; the composer's Send names no price meanwhile.
+    const restart = button("Build · 3 credits")!;
+    expect(pricedButtons()).toEqual([restart]);
+    expect(send().textContent).toBe("Build");
+    expect(document.activeElement).toBe(restart);
+    // Back to the composer: its Send names the price again.
+    await click(button("Back"));
+    expect(send().textContent).toBe("Build · 3 credits");
+    expect(pricedButtons()).toHaveLength(1);
+  });
+
+  it("the refused start's card hands the focus from Stop it to the restart, or to Back without one", () => {
+    const refused: BuildState = {
+      phase: "error", entries: [], summary: "", status: null, charged: false, costKnown: false, stopped: false, errorCode: "build_active",
+      prompt: "A wall bracket", active: { id: "open-1", stopping: false, stopped: false, error: null },
+      check: { running: false, answer: null, error: null }, lastEventAt: 0, run: 1, balancesFresh: false,
+    };
+    const props = { lang: "en" as const, left: null, onStopActive: vi.fn(), onRestart: vi.fn(), onCheckPrint: vi.fn(), onOrderPrint: vi.fn(), onDownload: vi.fn(), onBack: vi.fn() };
+    const view = (price: number | null, active: BuildState["active"]) => act(() => root!.render(createElement(ForkAiBuildView, { ...props, price, state: { ...refused, active } })));
+    const named = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((element) => element.textContent === label);
+    for (const price of [3, null]) {
+      view(price, refused.active);
+      act(() => named("Stop it")!.focus());
+      view(price, { ...refused.active!, stopping: true });
+      view(price, { ...refused.active!, stopped: true });
+      expect(document.activeElement).toBe(named(price === null ? "Back" : "Build · 3 credits"));
+      act(() => root!.unmount());
+      root = createRoot(host);
+    }
+    // Focus elsewhere (the canvas) is left where it is.
+    const canvas = document.createElement("canvas");
+    canvas.tabIndex = 0;
+    document.body.append(canvas);
+    view(3, refused.active);
+    act(() => canvas.focus());
+    view(3, { ...refused.active!, stopped: true });
+    expect(document.activeElement).toBe(canvas);
   });
 });
