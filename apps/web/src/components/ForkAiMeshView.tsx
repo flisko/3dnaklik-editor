@@ -280,7 +280,7 @@ function madeFailure(code: string, lang: AiLang): string {
   return `${info.known ? info.text : text.meshFailed(code)} ${text.refunded}`;
 }
 
-export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, onKeep, onRetryImport, onResume, onOrderPrint, onNewRequest, onBack }: {
+export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, onKeep, onRetryImport, onResume, onOrderPrint, onNewRequest, onBack, orderRef }: {
   lang: AiLang;
   state: MeshState;
   session: Session;
@@ -292,6 +292,8 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
   onOrderPrint: () => void;
   onNewRequest: () => void;
   onBack: () => void;
+  /** Order a print, where the focus goes once the model is in the design (ForkAiPanel.tsx). */
+  orderRef?: React.Ref<HTMLButtonElement>;
 }) {
   const text = aiText(lang);
   const canRefine = refinePrice !== null && affordable(session.balances, refinePrice, true);
@@ -340,7 +342,7 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
       {state.phase === "done" ? (
         <div className="fork-ai-card">
           <p className="fork-ai-summary">{text.meshDone}</p>
-          <button className="icon-tag-ok fork-ai-primary" type="button" onClick={onOrderPrint} disabled={state.order.busy}>{text.orderPrint}</button>
+          <button ref={orderRef} className="icon-tag-ok fork-ai-primary" type="button" onClick={onOrderPrint} disabled={state.order.busy}>{text.orderPrint}</button>
           <div className="fork-ai-card-row">
             <button type="button" onClick={onNewRequest}>{text.newRequest}</button>
           </div>

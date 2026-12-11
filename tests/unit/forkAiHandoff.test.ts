@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROMPT_MAX } from "@/lib/forkAiChoices";
 import { OPEN_AI_EVENT } from "@/lib/forkAiConfig";
-import { aiDockStore, aiRequestOf, openAiPanel, PENDING_KEY, PENDING_MAX_AGE_MS, hasPendingRequest, storePendingRequest, takePendingRequest } from "@/lib/forkAiHandoff";
+import { aiDockStore, aiRequestOf, openAiPanel, PENDING_KEY, PENDING_MAX_AGE_MS, hasPendingRequest, storePendingRequest, takePendingRequest, takeQueuedRequest } from "@/lib/forkAiHandoff";
 
 function memory() {
   const map = new Map<string, string>();
@@ -85,6 +85,18 @@ describe("the hand-off to the AI dock", () => {
     expect(seen[0]).toBeInstanceOf(CustomEvent);
     expect((seen[0] as CustomEvent).detail).toEqual(request);
     expect((seen[1] as CustomEvent).detail).toBeNull();
+  });
+
+  it("keeps the last request sent for a dock that has not mounted yet, to be taken once", () => {
+    const photo = new File([new Uint8Array([1])], "cat.jpg", { type: "image/jpeg" });
+    takeQueuedRequest();
+    // A plain open is no request: nothing is kept.
+    openAiPanel();
+    expect(takeQueuedRequest()).toBeNull();
+    openAiPanel({ prompt: "wall hook for a 2 kg bag", engine: "auto" });
+    openAiPanel({ prompt: "a cable clip", engine: "mesh", photo });
+    expect(takeQueuedRequest()).toEqual({ prompt: "a cable clip", engine: "mesh", photo });
+    expect(takeQueuedRequest()).toBeNull();
   });
 
   it("reads a request from an event's detail only when it is one", () => {

@@ -1024,7 +1024,8 @@ describe("the AI panel", () => {
     expect(card).not.toBeNull();
     expect([...card.querySelectorAll("button")].map((element) => element.textContent)).toContain("Build · 3 credits");
     expect(runBuild).not.toHaveBeenCalled();
-    // The composer names the price for a new request; it is empty, so it sends nothing.
+    // The composer names no price while the card waits (the card's is the one priced click); it is empty, so it sends nothing.
+    expect(send().textContent).toBe("Build");
     expect(send().disabled).toBe(true);
   });
 
@@ -1172,6 +1173,239 @@ describe("the AI panel", () => {
     expect(render(null, true)).toBe("A hook · 0 steps · Credits were used");
     expect(render(3, true)).toBe("A hook · 0 steps · 3 credits");
     expect(render(null, false)).toBe("A hook · 0 steps · 0 credits");
+  });
+
+  it("the focus follows a run: Stop when the card's priced click starts it, then Order a print when it is done", async () => {
+    type Emit = Parameters<Parameters<typeof runBuild>[0]["onEvent"]>[0];
+    let emit: ((event: Emit) => void) | null = null;
+    let finish: (() => void) | null = null;
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      emit = onEvent;
+      return new Promise((resolve) => (finish = () => resolve()));
+    });
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    const confirm = button("Build · 3 credits")!;
+    act(() => confirm.focus());
+    await click(confirm);
+    expect(runBuild).toHaveBeenCalledTimes(1);
+    // The card's button went away with the card: the focus is on Stop, so Escape and Tab still work in the dock.
+    expect(document.activeElement).toBe(button("Stop"));
+    act(() => emit!({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "Ready." }));
+    act(() => finish!());
+    await flush();
+    expect(document.activeElement).toBe(button("Order a print"));
+  });
+
+  it("the focus goes to Stop after the composer's priced Send, and stays on it once Stop is pressed; then to the composer", async () => {
+    type Emit = Parameters<Parameters<typeof runBuild>[0]["onEvent"]>[0];
+    let emit: ((event: Emit) => void) | null = null;
+    let finish: (() => void) | null = null;
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      emit = onEvent;
+      return new Promise((resolve) => (finish = () => resolve()));
+    });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    act(() => send().focus());
+    await click(send());
+    const stop = button("Stop")!;
+    expect(document.activeElement).toBe(stop);
+    await click(stop);
+    // Stopping: the same button keeps the focus (not disabled, which would drop it), and a second press does nothing.
+    expect(document.activeElement).toBe(stop);
+    expect(stop.textContent).toBe("Stopping after this step…");
+    expect(stop.disabled).toBe(false);
+    expect(stop.getAttribute("aria-disabled")).toBe("true");
+    act(() => emit!({ type: "done", status: "cancelled", charged: false, balances: { free_gpu: 15, paid: 0 }, text: "" }));
+    act(() => finish!());
+    await flush();
+    expect(document.activeElement).toBe(composer());
+  });
+
+  it("after a failed build the focus goes to the composer", async () => {
+    type Emit = Parameters<Parameters<typeof runBuild>[0]["onEvent"]>[0];
+    let emit: ((event: Emit) => void) | null = null;
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      emit = onEvent;
+      return new Promise(() => undefined);
+    });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    act(() => button("Stop")!.focus());
+    act(() => emit!({ type: "error", code: "network" }));
+    await flush();
+    expect(panel().textContent).toContain("Check your connection");
+    expect(document.activeElement).toBe(composer());
+  });
+
+  it("the end of a run never takes the focus from the canvas or the ribbon", async () => {
+    type Emit = Parameters<Parameters<typeof runBuild>[0]["onEvent"]>[0];
+    let emit: ((event: Emit) => void) | null = null;
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      emit = onEvent;
+      return new Promise(() => undefined);
+    });
+    const canvas = document.createElement("canvas");
+    canvas.tabIndex = 0;
+    document.body.append(canvas);
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    act(() => canvas.focus());
+    act(() => emit!({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "Ready." }));
+    await flush();
+    expect(button("Order a print")).toBeTruthy();
+    expect(document.activeElement).toBe(canvas);
+  });
+
+  it("a sculpted shape keeps the focus in the dock while it is made, then Order a print once the model is in", async () => {
+    vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 0, paid: 30 } });
+    let made: (value: { id: string; status: string; formats: string[] }) => void = () => undefined;
+    vi.mocked(uploadPhoto).mockResolvedValue({ generation: { id: "p1", status: "queued" }, balances: { free_gpu: 0, paid: 10 } });
+    vi.mocked(pollGeneration).mockReturnValue(new Promise((resolve) => (made = resolve)));
+    vi.mocked(runEditorCommand).mockResolvedValue({ imported: [{ id: "photo-body" }] });
+    await openPanel();
+    const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [new File([new Uint8Array([1])], "cat.jpg", { type: "image/jpeg" })], configurable: true });
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click(send());
+    const confirm = button("Make it 3D · 20 credits")!;
+    act(() => confirm.focus());
+    await click(confirm);
+    expect(uploadPhoto).toHaveBeenCalledTimes(1);
+    // No Stop for Meshy: the dock itself keeps the focus, so Escape still reaches it.
+    expect(panel().contains(document.activeElement)).toBe(true);
+    await act(async () => made({ id: "p1", status: "done", formats: ["stl"] }));
+    await flush();
+    expect(panel().textContent).toContain("The model is in your design.");
+    expect(document.activeElement).toBe(button("Order a print"));
+  });
+
+  it("the toolbar's open takes the engine chosen on the front door meanwhile, until something is sent", async () => {
+    act(() => root!.render(createElement(ForkAiPanel)));
+    // The front door shares the stored choice: the visitor picks Editable part there, then opens the dock by hand.
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    act(() => {
+      window.dispatchEvent(new Event(OPEN_AI_EVENT));
+    });
+    await flush();
+    const radio = (value: string) => panel().querySelector<HTMLInputElement>(`.fork-ai-composer input[type="radio"][value="${value}"]`)!;
+    expect(radio("cad").checked).toBe(true);
+    type("A wall bracket");
+    act(() => {
+      composer()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    await flush();
+    // Once a request is sent, the dock's own choice stands.
+    act(() => radio("auto").click());
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
+    act(() => {
+      window.dispatchEvent(new Event(OPEN_AI_EVENT));
+    });
+    await flush();
+    expect(radio("auto").checked).toBe(true);
+  });
+
+  it("a Build pressed before the dock's code has loaded waits for it, and is taken once", async () => {
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    // The front door's Build, with nobody listening yet.
+    openAiPanel({ prompt: "wall hook for a 2 kg bag", engine: "cad" });
+    act(() => root!.render(createElement(ForkAiPanel)));
+    await flush();
+    expect(panel().querySelector(".fork-ai-bubble")!.textContent).toBe("wall hook for a 2 kg bag");
+    // The same way as the event: to the card that names the price, never further.
+    expect(panel().querySelector(".fork-ai-choice")).not.toBeNull();
+    expect(runBuild).not.toHaveBeenCalled();
+    // Taken once: a dock mounted again does not send it again.
+    act(() => root!.unmount());
+    root = createRoot(host);
+    act(() => root!.render(createElement(ForkAiPanel)));
+    await flush();
+    expect(panel()).toBeNull();
+    // A request the mounted dock heard is not kept for a later one either.
+    act(() => openAiPanel({ prompt: "a cable clip, 6 mm", engine: "cad" }));
+    await flush();
+    act(() => root!.unmount());
+    root = createRoot(host);
+    act(() => root!.render(createElement(ForkAiPanel)));
+    await flush();
+    expect(panel()).toBeNull();
+  });
+
+  it("says what is left only once the balance after the build is known", async () => {
+    let refreshed: (session: typeof SESSION) => void = () => undefined;
+    vi.mocked(runBuild).mockImplementation(async ({ onEvent }) => {
+      vi.mocked(fetchSession).mockReturnValueOnce(new Promise((resolve) => (refreshed = resolve)));
+      // A done without balances: the panel reads the account again.
+      onEvent({ type: "done", status: "done", charged: true, text: "Ready." });
+    });
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    const card = () => panel().querySelector<HTMLElement>(".fork-ai-card")!;
+    // The balance shown is still the one from before the build: no "15 left".
+    expect(card().textContent).toContain("Used 3 credits.");
+    expect(card().textContent).not.toContain("left");
+    await act(async () => refreshed({ ...SESSION, balances: { free_gpu: 12, paid: 0 } }));
+    await flush();
+    expect(card().textContent).toContain("Used 3 credits · 12 left");
+  });
+
+  it("the collapsed tab is named for what it does, and says when it builds", async () => {
+    vi.mocked(runBuild).mockImplementation(() => new Promise(() => undefined));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    act(() => panel().querySelector<HTMLButtonElement>('button[aria-label="Collapse"]')!.click());
+    expect(tab()!.getAttribute("aria-label")).toBe("Open Build with AI");
+    act(() => tab()!.click());
+    type("A wall bracket");
+    await click(send());
+    act(() => panel().querySelector<HTMLButtonElement>('button[aria-label="Collapse"]')!.click());
+    expect(tab()!.textContent).toContain("AI · Building…");
+    // The name holds the words it shows (label in name).
+    expect(tab()!.getAttribute("aria-label")).toBe("Open Build with AI · Building…");
+  });
+
+  it("after the sign-in only the card names the price: the composer's Build stays unpriced while the card waits", async () => {
+    vi.mocked(fetchSession).mockResolvedValue(null);
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    act(() => root!.render(createElement(ForkAiPanel)));
+    act(() => openAiPanel({ prompt: "wall hook for a 2 kg bag", engine: "cad" }));
+    await flush();
+    act(() => signIn.props!.onSignedIn(SESSION));
+    await flush();
+    const priced = [...panel().querySelectorAll<HTMLButtonElement>("button")].filter((element) => / · \d+ credits?$/.test(element.textContent ?? ""));
+    expect(priced).toHaveLength(1);
+    expect(priced[0].closest(".fork-ai-choice")).not.toBeNull();
+    expect(send().textContent).toBe("Build");
+    // Back takes the request to the composer, whose Send names the price again.
+    await click(button("Back"));
+    expect(composer()!.value).toBe("wall hook for a 2 kg bag");
+    expect(send().textContent).toBe("Build · 3 credits");
+  });
+
+  it("the front door's Build from a signed-in visitor with a fixed engine stops at the priced card", async () => {
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    act(() => root!.render(createElement(ForkAiPanel)));
+    act(() => openAiPanel({ prompt: "wall hook for a 2 kg bag", engine: "cad" }));
+    await flush();
+    const card = panel().querySelector<HTMLElement>(".fork-ai-choice")!;
+    expect(card).not.toBeNull();
+    expect([...card.querySelectorAll("button")].map((element) => element.textContent)).toContain("Build · 3 credits");
+    expect(routePrompt).not.toHaveBeenCalled();
+    expect(runBuild).not.toHaveBeenCalled();
+    expect(createGeneration).not.toHaveBeenCalled();
   });
 
   it("lets the progress bar carry Meshy's percent, so the conversation does not read it out on every poll", () => {

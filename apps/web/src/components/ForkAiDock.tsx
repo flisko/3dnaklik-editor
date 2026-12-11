@@ -21,20 +21,26 @@ import { markEscapeHandled } from "@/lib/escapeHandled";
  * Escape inside it closes the popover, else the dock, unless closing is held (something runs: Stop is explicit).
  */
 
-export function ForkAiDock({ lang, session, collapsed, onCollapse, onClose, closeDisabled, tabLabel, footer, children }: {
+export function ForkAiDock({ lang, session, collapsed, onCollapse, onClose, closeDisabled, tabLabel, tabName, footer, children, dockRef: givenDockRef }: {
   lang: AiLang;
   session: Session | null;
   collapsed: boolean;
   onCollapse: (collapsed: boolean) => void;
   onClose: () => void;
   closeDisabled: boolean;
+  /** What the collapsed tab shows ("AI", "AI · Building…"). */
   tabLabel: string;
+  /** The collapsed tab's accessible name, holding the words it shows ("Open Build with AI · Building…"). */
+  tabName?: string;
   footer: React.ReactNode;
   children: React.ReactNode;
+  /** The dock's own element, for the panel to keep the focus in it. */
+  dockRef?: React.RefObject<HTMLElement | null>;
 }) {
   const text = aiText(lang);
   const popoverId = useId();
-  const dockRef = useRef<HTMLElement>(null);
+  const ownDockRef = useRef<HTMLElement>(null);
+  const dockRef = givenDockRef ?? ownDockRef;
   const bodyRef = useRef<HTMLDivElement>(null);
   const balanceRef = useRef<HTMLDivElement>(null);
   const chipRef = useRef<HTMLButtonElement>(null);
@@ -171,7 +177,7 @@ export function ForkAiDock({ lang, session, collapsed, onCollapse, onClose, clos
         {footer ? <div className="fork-ai-dock-foot top-action-body">{footer}</div> : null}
       </aside>
       {collapsed ? (
-        <button ref={tabRef} type="button" className="fork-ai-dock-tab" title={text.expand} onClick={() => onCollapse(false)}>
+        <button ref={tabRef} type="button" className="fork-ai-dock-tab" title={text.expand} aria-label={tabName ?? text.expand} onClick={() => onCollapse(false)}>
           <span className="fork-ai-spark" aria-hidden="true">✦</span>
           <span>{tabLabel}</span>
         </button>

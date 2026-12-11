@@ -10,9 +10,24 @@ import { OPEN_AI_EVENT } from "@/lib/forkAiConfig";
 
 export type AiRequest = { prompt: string; engine: Engine; photo?: File | null };
 
+/**
+ * The last request sent with openAiPanel, until a dock takes it: a Build pressed before the dock's lazy chunk has
+ * mounted reaches no listener, and the dock takes it from here when it mounts. A mounted dock takes it on the event, so
+ * it is never taken twice.
+ */
+let queued: (AiRequest & { photo: File | null }) | null = null;
+
 /** Opens the dock; with a request it fills the composer and sends it, as the visitor's Build would. */
 export function openAiPanel(request?: AiRequest): void {
+  if (request) queued = { prompt: request.prompt, engine: request.engine, photo: request.photo ?? null };
   window.dispatchEvent(new CustomEvent(OPEN_AI_EVENT, { detail: request ?? null }));
+}
+
+/** The request openAiPanel left for the dock, once (the dock, when it mounts and on each open event). */
+export function takeQueuedRequest(): (AiRequest & { photo: File | null }) | null {
+  const request = queued;
+  queued = null;
+  return request;
 }
 
 const isEngine = (value: unknown): value is Engine => typeof value === "string" && (ENGINES as readonly string[]).includes(value);

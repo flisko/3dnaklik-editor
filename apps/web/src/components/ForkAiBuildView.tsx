@@ -43,6 +43,11 @@ export type BuildState = {
   lastEventAt: number;
   /** Which build this is (0 before the first): the stream folds afresh for each, and a late check answer is dropped. */
   run: number;
+  /**
+   * The account's balance is the one after this build: its end came with the balances, or the account was read again
+   * since. Until then the balance shown is from before it, and the result card does not say what is left.
+   */
+  balancesFresh: boolean;
 };
 
 const INITIAL: BuildState = {
@@ -59,6 +64,7 @@ const INITIAL: BuildState = {
   check: { running: false, answer: null, error: null },
   lastEventAt: 0,
   run: 0,
+  balancesFresh: false,
 };
 
 const CHECK_TIMEOUT_MS = 180_000;
@@ -67,7 +73,8 @@ const LIST_TIMEOUT_MS = 15_000;
 export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
   lang: AiLang;
   onBalances: (balances: BuildBalances) => void;
-  onRefresh: () => void;
+  /** Reads the account again; true once its balance is the one shown. */
+  onRefresh: () => Promise<boolean>;
   onSignedOut: () => void;
 }) {
   const [state, setState] = useState<BuildState>(INITIAL);
@@ -90,7 +97,14 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     if (controllerRef.current) return;
     const controller = new AbortController();
     controllerRef.current = controller;
-    setState({ ...INITIAL, phase: "running", prompt, lastEventAt: Date.now(), run: (runs.current += 1) });
+    const run = (runs.current += 1);
+    setState({ ...INITIAL, phase: "running", prompt, lastEventAt: Date.now(), run });
+    // The build's end brought no balances: the account is read again, and its balance counts once that answered.
+    const refreshBalances = () => {
+      void latest.current.onRefresh().then((read) => {
+        if (read) setState((current) => (current.run === run ? { ...current, balancesFresh: true } : current));
+      });
+    };
     let texts = 0;
     let visitorMovedView = false;
     const onViewTouched = (event: Event) => {
@@ -131,18 +145,20 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
             const last = current.entries[current.entries.length - 1];
             // The final reply is the summary, not one more line of the list.
             const entries = last?.kind === "text" && last.text === event.text.trim() ? current.entries.slice(0, -1) : current.entries;
-            return { ...current, entries, phase: "done", summary: event.text.trim(), status: event.status, charged: event.charged };
+            return { ...current, entries, phase: "done", summary: event.text.trim(), status: event.status, charged: event.charged, balancesFresh: Boolean(event.balances) };
           });
           if (event.balances) latest.current.onBalances(event.balances);
-          else latest.current.onRefresh();
+          else refreshBalances();
         } else {
           window.dispatchEvent(new Event(CLEAR_SELECTION_EVENT));
           const active = event.activeBuildId ? { id: event.activeBuildId, stopping: false, stopped: false, error: null } : null;
           // What a failed build cost is the server's answer to its finish; without one, nothing is said about it.
-          setState((current) => ({ ...current, phase: "error", errorCode: event.code, active, charged: event.charged ?? false, costKnown: event.charged !== undefined }));
+          setState((current) => ({
+            ...current, phase: "error", errorCode: event.code, active, charged: event.charged ?? false, costKnown: event.charged !== undefined, balancesFresh: Boolean(event.balances),
+          }));
           if (event.code === "unauthorized") latest.current.onSignedOut();
           else if (event.balances) latest.current.onBalances(event.balances);
-          else latest.current.onRefresh();
+          else refreshBalances();
         }
       },
     }).finally(() => {
@@ -164,7 +180,7 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
     setState((current) => (current.active ? { ...current, active: { ...current.active, stopping: true, error: null } } : current));
     try {
       const finished = await finishBuild(id, "cancelled");
-      setState((current) => (current.active ? { ...current, active: { ...current.active, stopping: false, stopped: true }, charged: finished.charged, costKnown: true } : current));
+      setState((current) => (current.active ? { ...current, active: { ...current.active, stopping: false, stopped: true }, charged: finished.charged, costKnown: true, balancesFresh: true } : current));
       latest.current.onBalances(finished.balances);
     } catch (error) {
       const code = errorCode(error);
@@ -211,12 +227,15 @@ export function useAiBuild({ lang, onBalances, onRefresh, onSignedOut }: {
   return { state, start, stop, stopActive, restart, reset, checkPrint, busy };
 }
 
-export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRestart, onCheckPrint, onOrderPrint, onDownload, onBack }: {
+export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRestart, onCheckPrint, onOrderPrint, onDownload, onBack, orderRef }: {
   lang: AiLang;
   state: BuildState;
   /** The price of a build, for "Used N credits" and the button that starts it again. */
   price: number | null;
-  /** The credits left after the build (the balance the server answered), for the result card. */
+  /**
+   * The credits left after the build, for the result card: null until the balance is the one after it (the build's end
+   * brought it, or the account was read again), so the card never names the balance from before the build as left.
+   */
   left: number | null;
   onStopActive: () => void;
   onRestart: () => void;
@@ -224,6 +243,8 @@ export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRest
   onOrderPrint: () => void;
   onDownload: () => void;
   onBack: () => void;
+  /** The result card's Order a print, where the focus goes when a build ends well. */
+  orderRef?: React.Ref<HTMLButtonElement>;
 }) {
   const text = aiText(lang);
   const spent = price !== null ? credits(price, lang) : "";
@@ -232,7 +253,7 @@ export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRest
       {/* Keyed by the build: each one starts with its earlier steps folded. */}
       <ForkAiBuildStream key={state.run} lang={lang} state={state} />
       {state.phase === "done" ? (
-        <ForkAiResultCard lang={lang} state={state} price={price} left={left} actions={{ onOrderPrint, onDownload, onCheckPrint }} />
+        <ForkAiResultCard lang={lang} state={state} price={price} left={left} actions={{ onOrderPrint, onDownload, onCheckPrint }} orderRef={orderRef} />
       ) : null}
       {state.phase === "error" && state.active ? (
         <div className={state.active.stopped ? "fork-ai-card" : "fork-ai-error"}>
@@ -256,12 +277,24 @@ export function ForkAiBuildView({ lang, state, price, left, onStopActive, onRest
   );
 }
 
-/** The dock's footer while Claude builds: a quiet Stop, and that every step can be undone. */
-export function ForkAiBuildStop({ lang, stopped, onStop }: { lang: AiLang; stopped: boolean; onStop: () => void }) {
+/**
+ * The dock's footer while Claude builds: a quiet Stop, and that every step can be undone. Pressed, it says it stops
+ * after this step and does nothing more; it stays focusable (aria-disabled, not disabled), so the focus it holds stays
+ * in the dock and Escape still reaches it.
+ */
+export function ForkAiBuildStop({ lang, stopped, onStop, buttonRef }: { lang: AiLang; stopped: boolean; onStop: () => void; buttonRef?: React.Ref<HTMLButtonElement> }) {
   const text = aiText(lang);
   return (
     <div className="fork-ai-runbar">
-      <button className="fork-ai-stop" type="button" onClick={onStop} disabled={stopped}>
+      <button
+        ref={buttonRef}
+        className="fork-ai-stop"
+        type="button"
+        aria-disabled={stopped || undefined}
+        onClick={() => {
+          if (!stopped) onStop();
+        }}
+      >
         {stopped ? text.stopping : text.stop}
       </button>
       <p className="fork-ai-note">{text.undoNote}</p>

@@ -436,12 +436,13 @@
   font-size: 12.5px;
 }
 
-.fork-ai-panel .top-action-body .fork-ai-stop:hover:not(:disabled) {
+.fork-ai-panel .top-action-body .fork-ai-stop:hover:not([aria-disabled="true"]) {
   color: var(--fa-strong);
   background: var(--fa-hover);
 }
 
-.fork-ai-panel .top-action-body .fork-ai-stop:disabled {
+/* Pressed: it stops after this step. It keeps the focus (aria-disabled, not disabled: ForkAiBuildView.tsx). */
+.fork-ai-panel .top-action-body .fork-ai-stop[aria-disabled="true"] {
   opacity: 0.7;
   cursor: default;
 }

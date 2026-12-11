@@ -51,13 +51,15 @@ function Badge({ lang, badge }: { lang: AiLang; badge: PrintBadge }) {
   );
 }
 
-export function ForkAiResultCard({ lang, state, price, left, actions }: {
+export function ForkAiResultCard({ lang, state, price, left, actions, orderRef }: {
   lang: AiLang;
   state: BuildState;
   price: number | null;
   left: number | null;
   /** Null for an earlier build: the card only tells what it did. */
   actions: ResultActions | null;
+  /** Order a print, for the focus when the build ends (ForkAiPanel.tsx). */
+  orderRef?: React.Ref<HTMLButtonElement>;
 }) {
   const text = aiText(lang);
   const badge = printBadge(state.entries.flatMap((entry) => (entry.kind === "step" ? [entry] : [])), lang);
@@ -71,7 +73,7 @@ export function ForkAiResultCard({ lang, state, price, left, actions }: {
       {badge ? <Badge lang={lang} badge={badge} /> : null}
       {actions ? (
         <>
-          <button className="icon-tag-ok fork-ai-primary" type="button" onClick={actions.onOrderPrint}>{text.orderPrint}</button>
+          <button ref={orderRef} className="icon-tag-ok fork-ai-primary" type="button" onClick={actions.onOrderPrint}>{text.orderPrint}</button>
           <div className="fork-ai-card-row">
             <button type="button" onClick={actions.onDownload}>{text.downloadStl}</button>
             {/* The build ran no check of its own: the editor's check is one click away. */}

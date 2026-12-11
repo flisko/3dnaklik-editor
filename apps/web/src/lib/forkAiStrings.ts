@@ -29,6 +29,8 @@ const TEXT = {
     close: "Close Build with AI",
     collapse: "Collapse",
     expand: "Open Build with AI",
+    // The collapsed tab's name while it builds: it holds the words the tab shows (tabBuilding).
+    expandBuilding: "Open Build with AI · Building…",
     tabIdle: "AI",
     tabBuilding: "AI · Building…",
     composerPlaceholderFirst: "What do you want to make?",
@@ -152,6 +154,7 @@ const TEXT = {
     close: "Zapri gradnjo z AI",
     collapse: "Skrči",
     expand: "Odpri Gradnjo z AI",
+    expandBuilding: "Odpri Gradnjo z AI · Gradim…",
     tabIdle: "AI",
     tabBuilding: "AI · Gradim…",
     composerPlaceholderFirst: "Kaj želiš narediti?",

@@ -16,7 +16,7 @@ import {
 } from "@/lib/forkAiChoices";
 import { getPricing, routePrompt, type BuildBalances, type RouteAnswer } from "@/lib/forkAiClient";
 import { OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
-import { aiDockStore, aiRequestOf, openAiPanel, takePendingRequest } from "@/lib/forkAiHandoff";
+import { aiDockStore, aiRequestOf, openAiPanel, takePendingRequest, takeQueuedRequest, type AiRequest } from "@/lib/forkAiHandoff";
 import { clearSignInStarted, takeAiResume } from "@/lib/forkAiResume";
 import { aiLang, aiText, credits } from "@/lib/forkAiStrings";
 import { useLanguage } from "@/lib/useLanguage";
@@ -28,8 +28,13 @@ import "./forkAiPanel.css";
  * description or a photo, paid in AI Studio credits. LayerlingEditor mounts it only when aiPanelEnabled().
  *
  * The ways in: the window event "fork:open-ai" (the toolbar's button, the command search; with a request from the
- * front door, which is sent as if Build was pressed), a request the landing left in sessionStorage (filled in, not
- * sent), and the return of a sign-in tab of the old kind (lib/forkAiResume.ts).
+ * front door, which is sent as if Build was pressed, also when it was pressed before this chunk had mounted:
+ * lib/forkAiHandoff.ts keeps it), a request the landing left in sessionStorage (filled in, not sent), and the return of
+ * a sign-in tab of the old kind (lib/forkAiResume.ts).
+ *
+ * The focus stays in the dock while a run starts and ends (the button pressed goes away with its card or the composer):
+ * Stop when a build starts, the dock itself while Meshy works, then Order a print when it went well, else the
+ * composer. It is moved only when it was in the dock or had fallen to the page, never from the canvas or the ribbon.
  *
  * A request goes to the card that names its price, through the router for Auto. When the composer already knows the
  * price (signed in, the prices read, the engine fixed to an editable part or a sculpted shape, no photo, and the balance
@@ -91,15 +96,29 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   const runKey = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const focusComposer = useRef(false);
+  /** A request was sent from this dock: from then on its engine is its own, not re-read on a plain open. */
+  const sentOnce = useRef(false);
+  const dockRef = useRef<HTMLElement>(null);
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const orderRef = useRef<HTMLButtonElement>(null);
 
   const signedOut = useCallback(() => setAccount({ status: "signedOut" }), []);
   const setSession = useCallback((session: Session | null) => setAccount(session ? { status: "signedIn", session } : { status: "signedOut" }), []);
   const setBalances = useCallback((balances: BuildBalances) => {
     setAccount((current) => (current.status === "signedIn" ? { status: "signedIn", session: { ...current.session, balances } } : current));
   }, []);
-  const refresh = useCallback(() => {
-    void fetchSession().then(setSession, () => undefined);
-  }, [setSession]);
+  /** Reads the account again; true once the balance shown is the one it answered. */
+  const refresh = useCallback(
+    () =>
+      fetchSession().then(
+        (session) => {
+          setSession(session);
+          return session !== null;
+        },
+        () => false,
+      ),
+    [setSession],
+  );
   const build = useAiBuild({ lang, onBalances: setBalances, onRefresh: refresh, onSignedOut: signedOut });
   const mesh = useAiMesh({ onBalances: setBalances, onRefresh: refresh, onSignedOut: signedOut });
   const running = build.state.phase === "running" || meshWorking(mesh.state.phase);
@@ -112,20 +131,33 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
     storeEngine(storage("localStorage"), next);
   }, []);
 
-  // The ways in: the event (with or without a request), the landing's request, the return of an old sign-in tab.
+  // The ways in: the event (with or without a request), a request sent before this mounted, the landing's request, the
+  // return of an old sign-in tab.
   useEffect(() => {
-    const show = (event: Event) => {
+    const take = (incoming: AiRequest & { photo: File | null }) => {
       setOpen(true);
       setCollapsed(false);
-      const incoming = aiRequestOf((event as CustomEvent).detail);
-      if (!incoming) return;
       setDraft(incoming.prompt);
       chooseEngine(incoming.engine);
       setPhoto(incoming.photo);
       setAutoSend(true);
     };
+    const show = (event: Event) => {
+      // Heard here: what openAiPanel kept for a dock not yet mounted is this event's own request (or an older one).
+      takeQueuedRequest();
+      const incoming = aiRequestOf((event as CustomEvent).detail);
+      if (incoming) return take(incoming);
+      setOpen(true);
+      setCollapsed(false);
+      // A plain open (the toolbar, the tab) before anything was sent: the engine chosen meanwhile on the front door,
+      // which shares the stored choice.
+      if (!sentOnce.current) setEngine(readEngine(storage("localStorage")));
+    };
     window.addEventListener(OPEN_AI_EVENT, show);
     setEngine(readEngine(storage("localStorage")));
+    // The front door's Build pressed before this chunk mounted: the same way as the event, once.
+    const queued = takeQueuedRequest();
+    if (queued) take(queued);
     // The landing's request is filled in, not sent: the visitor sees it and presses Build.
     const pending = takePendingRequest(storage("sessionStorage"));
     if (pending) {
@@ -172,6 +204,8 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   const signedIn = account.status === "signedIn" ? account.session : null;
   /** The credits the account holds, after the last build the server answered with its balance. */
   const left = signedIn ? signedIn.balances.free_gpu + signedIn.balances.paid : null;
+  /** What is left after the build, once the balance shown is the one after it (else the card says only what it used). */
+  const buildLeft = build.state.balancesFresh ? left : null;
   const known = account.status === "signedIn" || account.status === "signedOut";
   const watching = open && (known || account.status === "error");
   useEffect(() => {
@@ -257,11 +291,12 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
     // build.busy() and mesh.busy() read what runs now: a double click is one request, and never resets a paid job.
     if (running || meshHeld || build.busy() || mesh.busy() || stage.kind === "routing" || !requestReady(draft, engine, photo)) return;
     if (stage.kind === "build" && build.state.phase === "done" && request) {
-      const run: EarlierRun = { key: (runKey.current += 1), prompt: request.prompt, photo: request.photo, state: build.state, price: prices?.build ?? null, left };
+      const run: EarlierRun = { key: (runKey.current += 1), prompt: request.prompt, photo: request.photo, state: build.state, price: prices?.build ?? null, left: buildLeft };
       setEarlier((runs) => [...runs, run]);
     }
     build.reset();
     mesh.reset();
+    sentOnce.current = true;
     const sent: Sent = { prompt: draft.trim(), engine, photo };
     requestRef.current = sent;
     setRequest(sent);
@@ -287,6 +322,39 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
     const end = composerRef.current.value.length;
     composerRef.current.setSelectionRange(end, end);
   });
+
+  // The focus follows a run: the button pressed goes away with its card (or the composer with the footer), Stop
+  // becomes the composer again when the build ends. Without this it falls to the page, and Escape no longer reaches
+  // the dock. Only when the focus was in the dock or had fallen to the page: never from the canvas or the ribbon.
+  const lastPhases = useRef({ build: build.state.phase, mesh: mesh.state.phase });
+  useEffect(() => {
+    const before = lastPhases.current;
+    const now = { build: build.state.phase, mesh: mesh.state.phase };
+    lastPhases.current = now;
+    let want: "stop" | "order" | "composer" | "dock" | null = null;
+    if (now.build !== before.build) {
+      if (now.build === "running") want = "stop";
+      else if (now.build === "done" || now.build === "error") {
+        const wentWell = now.build === "done" && build.state.status === "done" && !build.state.stopped;
+        want = wentWell ? "order" : "composer";
+      }
+    } else if (now.mesh !== before.mesh) {
+      // Meshy has no Stop: the dock itself holds the focus while it works.
+      if (meshWorking(now.mesh)) want = meshWorking(before.mesh) ? null : "dock";
+      else if (now.mesh === "done") want = "order";
+      else if (now.mesh === "preview" || now.mesh === "error") want = "composer";
+    }
+    const dock = dockRef.current;
+    if (!want || !dock || dock.hidden) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !dock.contains(active)) return;
+    const target =
+      (want === "stop" ? stopRef.current : null) ??
+      (want === "order" ? orderRef.current : null) ??
+      (want !== "dock" ? composerRef.current : null) ??
+      dock;
+    target.focus();
+  }, [build.state.phase, build.state.status, build.state.stopped, mesh.state.phase]);
 
   /** Back (the request returns to the composer, unless something new is typed there) or New request (all cleared). */
   const clearRequest = (refill: boolean) => {
@@ -320,8 +388,11 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
 
   // The composer's Send names the price when it knows it (ruling R6): the engine fixed, no photo (a photo has its own
   // way and price on its card), the prices read, and the balance covering it. Else the card names it. A click on it
-  // starts the run; Enter in the field still goes to the card (no click on the button that names the price).
-  const fixed: Choice | null = !photo && (engine === "cad" || engine === "mesh") ? engine : null;
+  // starts the run; Enter in the field still goes to the card (no click on the button that names the price). While the
+  // router reads a request or its card waits, the card's is the one priced button: Send names no price then (a new
+  // request typed meanwhile goes to its own card).
+  const cardWaits = stage.kind === "routing" || stage.kind === "choose";
+  const fixed: Choice | null = !photo && !cardWaits && (engine === "cad" || engine === "mesh") ? engine : null;
   const fixedCost = fixed && prices ? choiceCost(fixed, prices) : null;
   const priced =
     fixed && signedIn && fixedCost?.available && fixedCost.now !== null && affordable(signedIn.balances, fixedCost.now, fixedCost.paidOnly)
@@ -344,9 +415,11 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
       }}
       closeDisabled={running}
       tabLabel={running ? text.tabBuilding : text.tabIdle}
+      tabName={running ? text.expandBuilding : text.expand}
+      dockRef={dockRef}
       footer={
         build.state.phase === "running" ? (
-          <ForkAiBuildStop lang={lang} stopped={build.state.stopped} onStop={build.stop} />
+          <ForkAiBuildStop lang={lang} stopped={build.state.stopped} onStop={build.stop} buttonRef={stopRef} />
         ) : running || meshHeld ? null : (
           <ForkAiComposer
             lang={lang}
@@ -400,13 +473,14 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
           lang={lang}
           state={build.state}
           price={prices?.build ?? null}
-          left={left}
+          left={buildLeft}
           onStopActive={() => void build.stopActive()}
           onRestart={build.restart}
           onCheckPrint={() => void build.checkPrint()}
           onOrderPrint={openExport}
           onDownload={openExport}
           onBack={() => clearRequest(true)}
+          orderRef={orderRef}
         />
       ) : null}
       {stage.kind === "mesh" && signedIn ? (
@@ -422,6 +496,7 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
           onOrderPrint={() => void mesh.orderPrint()}
           onNewRequest={() => clearRequest(false)}
           onBack={() => clearRequest(true)}
+          orderRef={orderRef}
         />
       ) : null}
       {waitingForSignIn ? <ForkAiSignIn lang={lang} onSignedIn={setSession} /> : null}
