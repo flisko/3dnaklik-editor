@@ -29,12 +29,14 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * A sign-in call's error in words. Too many codes asked for, too many tries (with the wait the answer named) and a bad
  * address have their own sentence, a lost connection keeps its own; every other code (send_failed, invalid_request,
  * sign_in_failed, ...) is named in the generic one, since the build's sentences (invalid_request's "Check the
- * description") would mislead here.
+ * description") would mislead here. `session` is the account read after an accepted code: rate-limited there, the code
+ * worked, so it says so, with Try again (no tries to wait out, no email link to fall back to).
  */
-function signInProblem(error: unknown, lang: AiLang, call: "email" | "verify"): { text: string; action: ErrorAction } {
+function signInProblem(error: unknown, lang: AiLang, call: "email" | "verify" | "session"): { text: string; action: ErrorAction } {
   const code = errorCode(error);
   if (code === "rate_limited") {
     if (call === "email") return errorInfo("code_rate_limited", lang);
+    if (call === "session") return { text: aiText(lang).signIn.accountNotLoaded, action: "retry" };
     return { text: tooManyTries(error instanceof AiApiError ? error.retryAfterMs : undefined, lang), action: "none" };
   }
   if (code === "invalid_email" || code === "network") return errorInfo(code, lang);
@@ -204,7 +206,7 @@ export function ForkAiSignIn({ lang, onSignedIn }: { lang: AiLang; onSignedIn: (
     }
     if (!alive.current || done.current || moves.current !== move) return;
     setProblem({
-      ...signInProblem(failure, lang, "verify"),
+      ...signInProblem(failure, lang, "session"),
       retry: () => {
         setProblem(null);
         void loadSession(move);

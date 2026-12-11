@@ -61,6 +61,8 @@ const TEXT = {
       wrongCode: (n: number) => `Wrong code. ${n} ${n === 1 ? "try" : "tries"} left.`,
       expired: "This code has expired. Send a new one.",
       resend: "Send a new code",
+      /** The code was accepted, but reading the account was refused for now (rate-limited). */
+      accountNotLoaded: "Signed in, but your account didn't load. Try again.",
     },
     privacyBefore: PRIVACY.en.before,
     privacyLink: PRIVACY.en.link,
@@ -185,6 +187,7 @@ const TEXT = {
       wrongCode: (n: number) => `Koda ni prava. Še ${n} ${slPlural(n, ["poskus", "poskusa", "poskusi", "poskusov"])}.`,
       expired: "Koda je potekla. Pošlji novo.",
       resend: "Pošlji novo kodo",
+      accountNotLoaded: "Prijava je uspela, a računa ni bilo mogoče naložiti. Poskusi znova.",
     },
     privacyBefore: PRIVACY.sl.before,
     privacyLink: PRIVACY.sl.link,

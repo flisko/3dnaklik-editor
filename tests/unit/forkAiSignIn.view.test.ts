@@ -304,6 +304,37 @@ describe("the sign-in view", () => {
     expect(onSignedIn).toHaveBeenCalledWith(SESSION);
   });
 
+  it("an accepted code whose account read is rate-limited says the sign-in worked, with Try again, not the code's wait", async () => {
+    vi.mocked(fetchSession).mockRejectedValueOnce(new AiApiError("rate_limited", 429, { error: "rate_limited" }, 120_000));
+    await toCodeStep();
+    fill(codeField(), "482913");
+    await flush();
+    const said = host.querySelector(".fork-ai-error")!.textContent;
+    expect(said).toContain("Signed in, but your account didn't load. Try again.");
+    expect(said).not.toContain("Too many tries");
+    expect(said).not.toContain("sign-in link");
+    expect(codeField()!.readOnly).toBe(true);
+    await click(button("Try again"));
+    expect(verifyEmailCode).toHaveBeenCalledTimes(1);
+    expect(fetchSession).toHaveBeenCalledTimes(2);
+    expect(onSignedIn).toHaveBeenCalledWith(SESSION);
+  });
+
+  it("says so in Slovenian too", async () => {
+    act(() => root!.unmount());
+    root = createRoot(host);
+    act(() => root!.render(createElement(ForkAiSignIn, { lang: "sl", onSignedIn })));
+    vi.mocked(fetchSession).mockRejectedValueOnce(new AiApiError("rate_limited", 429, { error: "rate_limited" }));
+    fill(emailField(), "ana@example.com");
+    await click(button("Pošlji mi kodo"));
+    fill(codeField(), "482913");
+    await flush();
+    const said = host.querySelector(".fork-ai-error")!.textContent;
+    expect(said).toContain("Prijava je uspela, a računa ni bilo mogoče naložiti. Poskusi znova.");
+    expect(said).not.toContain("Preveč poskusov");
+    expect(button("Poskusi znova")).toBeTruthy();
+  });
+
   it("Use a different email goes back with the address filled in and stops waiting", async () => {
     await toCodeStep();
     await click(button("Use a different email"));
