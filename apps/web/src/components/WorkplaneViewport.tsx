@@ -4572,7 +4572,8 @@ export function WorkplaneViewport({
 
   // 3DnaKlik fork: the AI panel asks for the whole model in view after a build step (keeps the camera's direction).
   useEffect(() => {
-    const fit = () => {
+    let frame = 0;
+    const frameModel = () => {
       const state = threeRef.current;
       if (!state) return;
       const bounds = selectionBounds(state, [...state.shapeRecords.keys()].filter((id) => state.shapeRecords.get(id)?.object.visible));
@@ -4581,8 +4582,19 @@ export function WorkplaneViewport({
       syncViewCube(state, viewCubeRef.current);
       state.needsRender = true;
     };
+    // The records are rebuilt after React commits the change: wait two frames so the newest shape is in them. A
+    // pending fit is replaced by a newer one, so back-to-back events give one fit.
+    const fit = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(frameModel);
+      });
+    };
     window.addEventListener(FIT_VIEW_EVENT, fit);
-    return () => window.removeEventListener(FIT_VIEW_EVENT, fit);
+    return () => {
+      window.removeEventListener(FIT_VIEW_EVENT, fit);
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
   // The plate bar looks at one build plate or at all of them (Discussion #456), keeping the camera's direction.

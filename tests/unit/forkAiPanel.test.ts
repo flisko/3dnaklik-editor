@@ -229,6 +229,62 @@ describe("the AI panel", () => {
     }
   });
 
+  it("the visitor's camera only matters to the build it moved it in: after an error or Stop the next build fits again", async () => {
+    const stage = document.createElement("div");
+    stage.className = "workplane-stage";
+    const canvas = document.createElement("canvas");
+    stage.appendChild(canvas);
+    document.body.appendChild(stage);
+    const fits = vi.fn();
+    window.addEventListener(FIT_VIEW_EVENT, fits);
+    const changed = (id: string) => ({ type: "step" as const, phase: "end" as const, call: { id, name: "create_shape", input: {} }, result: { toolUseId: id, ok: true, content: "{}", mutated: true } });
+    type Emit = Parameters<Parameters<typeof runBuild>[0]["onEvent"]>[0];
+    let emit: ((event: Emit) => void) | null = null;
+    let finish: (() => void) | null = null;
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
+      emit = onEvent;
+      return new Promise((resolve) => { finish = () => resolve(); });
+    });
+    try {
+      await openPanel();
+      type("A wall bracket");
+      await click(send());
+      await click(button("Build · 3 credits"));
+      canvas.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      act(() => emit!(changed("a")));
+      expect(fits).toHaveBeenCalledTimes(0);
+      act(() => emit!({ type: "error", code: "network" }));
+      act(() => finish!());
+      await flush();
+      // The build is over: touching the canvas now is nobody's business, and the next build starts fresh.
+      canvas.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      type("A wall bracket");
+      await click(send());
+      await click(button("Build · 3 credits"));
+      act(() => emit!(changed("b")));
+      expect(fits).toHaveBeenCalledTimes(1);
+      // Stop: the abort ends the build, and the listeners with it.
+      canvas.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      act(() => emit!(changed("c")));
+      expect(fits).toHaveBeenCalledTimes(1);
+      await click(button("Stop"));
+      act(() => emit!({ type: "done", status: "cancelled", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "" }));
+      act(() => finish!());
+      await flush();
+      canvas.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      type("A wall bracket");
+      await click(send());
+      await click(button("Build · 3 credits"));
+      act(() => emit!(changed("d")));
+      expect(fits).toHaveBeenCalledTimes(2);
+      act(() => finish!());
+      await flush();
+    } finally {
+      window.removeEventListener(FIT_VIEW_EVENT, fits);
+      stage.remove();
+    }
+  });
+
   it("keeps Stop in sight while Claude builds, then says what it cost and opens the export window for the print", async () => {
     let finish: (() => void) | null = null;
     vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
