@@ -1,14 +1,16 @@
 /*
- * 3DnaKlik fork: the AI panel (components/ForkAiPanel.tsx and its ForkAi*.tsx views).
+ * 3DnaKlik fork: the AI panel (components/ForkAiPanel.tsx and its ForkAi*.tsx views), docked on the right
+ * (ForkAiDock.tsx).
  *
- * The chrome, the buttons, the text field and the drop zone are the editor's own (top-action-panel,
- * import-action-panel, icon-tag-ok, qr-code-text, import-drop-zone), so the brand theme colours them like every other
- * window. What is new here is imported by the component, not by layout.tsx: the brand theme generator only reads the
- * sheets layout.tsx imports, so these colours are the brand's own already (3dnaklik.si tokens, as forkLanding.css).
- * The fork has one theme, the dark brand palette. Everything sits under .fork-ai-panel to outrank the panels' rules.
+ * The buttons of the conversation and of the footer are the editor's own (top-action-body, icon-tag-ok), so the brand
+ * theme colours them like every other window. What is new here is imported by the component, not by layout.tsx: the
+ * brand theme generator only reads the sheets layout.tsx imports, so these colours are the brand's own already
+ * (3dnaklik.si tokens, as forkLanding.css). The fork has one theme, the dark brand palette. Everything sits under
+ * .fork-ai-panel (the dock) to outrank the editor's rules; the collapsed tab is its sibling.
  */
 
-.fork-ai-panel {
+.fork-ai-panel,
+.fork-ai-dock-tab {
   --fa-text: #e8e6f5;
   --fa-strong: #f5f4fc;
   --fa-soft: #c4c2dc;
@@ -23,10 +25,7 @@
   --fa-focus: #a78bfa;
 }
 
-/* The body scrolls on a small screen, so the buttons at its foot stay within reach. */
 .fork-ai-panel .top-action-body {
-  max-height: calc(100vh - var(--editor-toolbar-height) - var(--editor-footer-height) - 96px);
-  overflow-y: auto;
   color: var(--fa-text);
 }
 
@@ -43,11 +42,10 @@
   outline-offset: 2px;
 }
 
-.fork-ai-request,
+.fork-ai-welcome,
 .fork-ai-choice,
 .fork-ai-build,
 .fork-ai-mesh,
-.fork-ai-signed-out,
 .fork-ai-result {
   display: grid;
   gap: 10px;
@@ -152,7 +150,7 @@
   text-decoration: none;
 }
 
-/* ---------- signed out ---------- */
+/* ---------- a fresh dock ---------- */
 
 .fork-ai-pitch {
   display: grid;
@@ -174,49 +172,8 @@
   font-weight: 700;
 }
 
-.fork-ai-panel .top-action-body .fork-ai-primary-link {
-  display: flex;
-  min-height: 38px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
+/* ---------- the choice card ---------- */
 
-/* ---------- the account line ---------- */
-
-.fork-ai-account {
-  display: grid;
-  gap: 2px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--fa-line);
-}
-
-.fork-ai-panel .top-action-body .fork-ai-account p {
-  font-size: 12px;
-}
-
-.fork-ai-email {
-  overflow-wrap: anywhere;
-  color: var(--fa-soft);
-}
-
-.fork-ai-panel .top-action-body .fork-ai-balance {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
-  color: var(--fa-strong);
-  font-size: 14px;
-}
-
-/* ---------- the engine switch and the choice card ---------- */
-
-.fork-ai-engines,
 .fork-ai-options {
   display: grid;
   gap: 6px;
@@ -226,21 +183,8 @@
   border: 0;
 }
 
-.fork-ai-engines {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.fork-ai-engines legend {
-  grid-column: 1 / -1;
-  margin-bottom: 6px;
-  padding: 0;
-  color: var(--fa-soft);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 /* The radios themselves stay in the page for the keyboard and screen readers; the label is what shows. */
-.fork-ai-engine input,
+.fork-ai-segment input,
 .fork-ai-option input {
   position: absolute;
   width: 1px;
@@ -249,7 +193,6 @@
   pointer-events: none;
 }
 
-.fork-ai-engine,
 .fork-ai-option {
   position: relative;
   display: grid;
@@ -263,36 +206,27 @@
   cursor: pointer;
 }
 
-.fork-ai-engine:hover,
 .fork-ai-option:hover {
   background: var(--fa-hover);
 }
 
-.fork-ai-engine.active,
 .fork-ai-option.active {
   background: #212943;
   border-color: var(--fa-cyan);
   box-shadow: inset 0 0 0 1px var(--fa-cyan);
 }
 
-.fork-ai-engine:has(input:focus-visible),
 .fork-ai-option:has(input:focus-visible) {
   outline: 2px solid var(--fa-focus);
   outline-offset: 2px;
 }
 
-.fork-ai-engine strong,
 .fork-ai-option strong {
   color: var(--fa-strong);
   font-size: 13px;
   font-weight: 700;
 }
 
-.fork-ai-engine.active strong {
-  color: #95e6ff;
-}
-
-.fork-ai-engine small,
 .fork-ai-option small {
   color: var(--fa-muted);
   font-size: 11px;
@@ -350,51 +284,6 @@
   height: 56px;
   object-fit: cover;
   border-radius: 6px;
-}
-
-/* ---------- the description and the photo ---------- */
-
-.fork-ai-prompt textarea {
-  min-height: 88px;
-}
-
-.fork-ai-panel .top-action-body .fork-ai-drop {
-  min-height: 84px;
-  padding: 12px;
-  gap: 4px;
-}
-
-.fork-ai-photo {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 8px;
-  background: var(--fa-card);
-  border: 1px solid var(--fa-line);
-  border-radius: 8px;
-}
-
-.fork-ai-photo img {
-  width: 56px;
-  height: 56px;
-  object-fit: cover;
-  border-radius: 6px;
-}
-
-.fork-ai-photo span {
-  overflow: hidden;
-  color: var(--fa-text);
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fork-ai-panel .top-action-body .fork-ai-photo button {
-  width: 32px;
-  min-height: 32px;
-  padding: 0;
 }
 
 /* ---------- the build ---------- */
@@ -734,6 +623,440 @@
 /* A phone does not zoom into a field whose text is 16 px or more. */
 @media (max-width: 900px) {
   .fork-ai-panel .fork-ai-signin-email input {
+    font-size: 16px;
+  }
+}
+
+/* ---------- the dock (components/ForkAiDock.tsx; the mockup's screens 2 to 4) ---------- */
+
+/* From under the ribbon (the editor measures --editor-toolbar-height when the tools wrap) to above the status bar,
+   over the properties panel and under the windows of the title row (44), which fold it into its tab. */
+.fork-ai-dock {
+  position: fixed;
+  top: var(--editor-toolbar-height);
+  right: 0;
+  bottom: var(--editor-footer-height);
+  z-index: 43;
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-width: 100vw;
+  color: var(--fa-text);
+  background: #11111e;
+  border-left: 1px solid var(--fa-line);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35);
+}
+
+.fork-ai-dock[hidden] {
+  display: none;
+}
+
+/* The dock takes the focus when it opens; it is no control, so it shows the ring only when the keyboard opened it. */
+.fork-ai-dock:focus {
+  outline: none;
+}
+
+.fork-ai-dock:focus-visible {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: -2px;
+}
+
+.fork-ai-dock-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--fa-line);
+}
+
+.fork-ai-panel .fork-ai-dock-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--fa-strong);
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fork-ai-spark {
+  color: var(--fa-cyan);
+}
+
+.fork-ai-balance-wrap {
+  position: relative;
+}
+
+.fork-ai-panel .fork-ai-dock-head .fork-ai-chip {
+  min-height: 28px;
+  padding: 0 10px;
+  color: var(--fa-soft);
+  background: transparent;
+  border: 1px solid var(--fa-line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fork-ai-panel .fork-ai-dock-head .fork-ai-chip:hover,
+.fork-ai-panel .fork-ai-dock-head .fork-ai-chip[aria-expanded="true"] {
+  color: var(--fa-strong);
+  background: var(--fa-hover);
+}
+
+.fork-ai-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 1;
+  display: grid;
+  gap: 6px;
+  width: 260px;
+  padding: 12px;
+  background: var(--fa-card);
+  border: 1px solid var(--fa-line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.fork-ai-panel .fork-ai-popover p {
+  margin: 0;
+  color: var(--fa-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.fork-ai-panel .fork-ai-popover .fork-ai-popover-balance {
+  color: var(--fa-strong);
+  font-size: 13px;
+}
+
+.fork-ai-panel .fork-ai-popover .fork-ai-popover-note {
+  color: var(--fa-muted);
+}
+
+.fork-ai-panel .fork-ai-popover .fork-ai-link {
+  justify-self: start;
+  font-size: 13px;
+}
+
+.fork-ai-email {
+  overflow-wrap: anywhere;
+  color: var(--fa-text);
+}
+
+.fork-ai-panel .fork-ai-dock-head .fork-ai-dock-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  color: var(--fa-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.fork-ai-panel .fork-ai-dock-head .fork-ai-dock-icon:hover:not(:disabled) {
+  color: var(--fa-strong);
+  background: var(--fa-hover);
+}
+
+.fork-ai-panel .fork-ai-dock-head .fork-ai-dock-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The conversation scrolls between the header and the footer. */
+.fork-ai-panel .fork-ai-dock-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fork-ai-dock-body > * {
+  flex: none;
+}
+
+.fork-ai-panel .fork-ai-dock-foot {
+  display: block;
+  flex: none;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--fa-line);
+}
+
+/* The visitor's request, on the right. */
+.fork-ai-bubble {
+  display: grid;
+  align-self: flex-end;
+  gap: 6px;
+  max-width: 85%;
+  padding: 8px 12px;
+  background: #232a45;
+  border-radius: 14px 14px 4px 14px;
+}
+
+.fork-ai-panel .top-action-body .fork-ai-bubble p {
+  color: var(--fa-strong);
+  font-weight: 500;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.fork-ai-bubble img {
+  width: 120px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+/* ---------- the composer (components/ForkAiComposer.tsx) ---------- */
+
+.fork-ai-composer {
+  display: grid;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--fa-card);
+  border: 1px solid #39426a;
+  border-radius: 12px;
+}
+
+.fork-ai-composer:focus-within {
+  border-color: var(--fa-cyan);
+}
+
+.fork-ai-composer:has(textarea:focus-visible) {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: 2px;
+}
+
+.fork-ai-panel .fork-ai-composer textarea {
+  width: 100%;
+  min-height: 44px;
+  max-height: 160px;
+  padding: 2px 0;
+  resize: none;
+  field-sizing: content;
+  color: var(--fa-strong);
+  background: transparent;
+  border: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.fork-ai-panel .fork-ai-composer textarea::placeholder {
+  color: var(--fa-muted);
+}
+
+/* The composer shows the focus (above): the field's own ring would sit inside it. */
+.fork-ai-panel .fork-ai-composer textarea:focus-visible {
+  outline: none;
+}
+
+.fork-ai-composer-warning {
+  color: var(--fa-red);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fork-ai-composer-count {
+  justify-self: end;
+  color: var(--fa-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fork-ai-attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  background: #15152a;
+  border: 1px solid var(--fa-line);
+  border-radius: 8px;
+}
+
+.fork-ai-attachment img {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.fork-ai-attachment span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fa-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fork-ai-panel .fork-ai-composer .fork-ai-attachment button {
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  color: var(--fa-muted);
+  background: transparent;
+  border: 0;
+}
+
+/* The engine switch on a line of its own, Photo and Build below it. */
+.fork-ai-composer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fork-ai-segments {
+  display: flex;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--fa-line);
+  border-radius: 8px;
+}
+
+.fork-ai-segment {
+  position: relative;
+  flex: 1 1 auto;
+  padding: 5px 8px;
+  color: var(--fa-muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fork-ai-segment + .fork-ai-segment {
+  border-left: 1px solid var(--fa-line);
+}
+
+.fork-ai-segment:hover {
+  color: var(--fa-strong);
+  background: var(--fa-hover);
+}
+
+.fork-ai-segment.active {
+  color: #95e6ff;
+  background: #212943;
+}
+
+.fork-ai-segment:has(input:focus-visible) {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: -2px;
+}
+
+.fork-ai-panel .fork-ai-composer .fork-ai-photo-button {
+  min-height: 32px;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--fa-soft);
+  background: transparent;
+  border: 1px solid var(--fa-line);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fork-ai-panel .fork-ai-composer .fork-ai-photo-button:hover {
+  color: var(--fa-strong);
+  background: var(--fa-hover);
+}
+
+/* Build: the editor's primary button (cyan in the brand theme), at the composer's size. */
+.fork-ai-panel .fork-ai-composer .fork-ai-send {
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* ---------- the collapsed dock: a slim tab on the right edge ---------- */
+
+.fork-ai-dock-tab {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  /* Over a title-row window that took the dock's spot, so a build stays in sight. */
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 7px;
+  color: var(--fa-cyan);
+  background: #11111e;
+  border: 1px solid var(--fa-line);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  font-weight: 700;
+  writing-mode: vertical-rl;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.fork-ai-dock-tab:hover {
+  color: #5ce1ff;
+  background: var(--fa-hover);
+}
+
+.fork-ai-dock-tab:focus-visible {
+  outline: 2px solid var(--fa-focus);
+  outline-offset: 2px;
+}
+
+.fork-ai-dock-tab .fork-ai-spark {
+  writing-mode: horizontal-tb;
+}
+
+/* A narrow screen: a sheet from the bottom, and the tab above the status bar. */
+@media (max-width: 900px) {
+  .fork-ai-dock {
+    top: auto;
+    left: 0;
+    width: auto;
+    max-height: 70vh;
+    border-top: 1px solid var(--fa-line);
+    border-left: 0;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
+  }
+
+  .fork-ai-dock-tab {
+    top: auto;
+    bottom: calc(var(--editor-footer-height) + 10px);
+    padding: 8px 12px;
+    writing-mode: horizontal-tb;
+    transform: none;
+  }
+
+  /* A phone does not zoom into a field whose text is 16 px or more. */
+  .fork-ai-panel .fork-ai-composer textarea {
     font-size: 16px;
   }
 }

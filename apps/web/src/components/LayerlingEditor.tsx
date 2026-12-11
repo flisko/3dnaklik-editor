@@ -21616,10 +21616,10 @@ export function LayerlingEditor({
 
   // 3DnaKlik fork: the AI panel runs Claude's tool calls through the same command function (via the ref: always the latest).
   useEffect(() => registerCommandRunner((command) => executeMcpCommandRef.current?.(command) ?? Promise.reject(new Error("editor not ready"))), []);
-  // 3DnaKlik fork: the AI panel stands where the windows of the title row stand, so it takes their place as they take
-  // each other's (it closes itself when one opens). Its "Order a print" opens the export window, where "Send to
-  // 3DnaKlik" is (sendBridge.ts), for the whole design: a build leaves its last shape selected, and the export would
-  // take only that.
+  // 3DnaKlik fork: the AI dock stands where the windows of the title row stand: opening it closes them, and one of
+  // them opening folds the dock into its tab (otherPanelOpen; the conversation and a running build stay). Its "Order a
+  // print" opens the export window, where "Send to 3DnaKlik" is (sendBridge.ts), for the whole design: a build leaves
+  // its last shape selected, and the export would take only that.
   useEffect(() => {
     const openAi = () => setTopPanel(null);
     const openExport = () => {
@@ -25689,7 +25689,7 @@ export function LayerlingEditor({
           onAttachmentNotice={setNotice}
         />
       ) : null}
-      {/* 3DnaKlik fork: the AI panel (ForkAiPanel.tsx), only when the build switches it on. */}
+      {/* 3DnaKlik fork: the AI dock (ForkAiPanel.tsx), only when the build switches it on; it collapses for the windows of the title row. */}
       {aiPanelEnabled() ? <ForkAiPanel otherPanelOpen={topPanel !== null} /> : null}
       <input
         ref={sketchImageInputRef}

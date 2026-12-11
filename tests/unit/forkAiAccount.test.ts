@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiPanelEnabled } from "@/lib/forkAiConfig";
-import { buyCreditsUrl, fetchSession, signInUrl, watchSession, type Session } from "@/lib/forkAccount";
+import { buyCreditsUrl, fetchSession, popupSignInUrl, watchSession, type Session } from "@/lib/forkAccount";
 import { json } from "./forkAiSupport";
 
 describe("fork AI config", () => {
@@ -18,9 +18,8 @@ describe("fork AI config", () => {
 });
 
 describe("fork account", () => {
-  it("builds fixed URLs: the next value cannot be steered", () => {
-    expect(signInUrl("sl")).toMatch(/^(https?:\/\/[^/]*)?\/sl\/login\?next=%2Fsl%2Fapp%2Feditor$/);
-    expect(signInUrl("en")).toContain("next=%2Fen%2Fapp%2Feditor");
+  it("builds fixed URLs: no value of the page steers them", () => {
+    expect(popupSignInUrl("google", "sl")).toMatch(/^(https?:\/\/[^/]*)?\/sl\/login\/editor\?provider=google$/);
     expect(buyCreditsUrl("en")).toMatch(/\/en\/account\/credits$/);
   });
 

@@ -26,11 +26,6 @@ export async function fetchSession(fetchFn: typeof fetch = fetch): Promise<Sessi
   }
 }
 
-/** The login page, which returns the visitor to the editor. `next` is fixed: no value of the page reaches it. */
-export function signInUrl(lang: "sl" | "en"): string {
-  return `${MAIN_SITE_API}/${lang}/login?next=${encodeURIComponent(`/${lang}/app/editor`)}`;
-}
-
 /** The popup page of the main site's sign-in with Google or Apple. */
 export function popupSignInUrl(provider: "google" | "apple", lang: AiLang): string {
   return `${MAIN_SITE_API}/${lang}/login/editor?provider=${provider}`;

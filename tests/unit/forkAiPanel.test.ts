@@ -6,9 +6,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/forkAccount", () => ({
   fetchSession: vi.fn(),
   watchSession: vi.fn(() => () => undefined),
-  signInUrl: (lang: string) => `https://3dnaklik.si/${lang}/login?next=editor`,
   buyCreditsUrl: (lang: string) => `https://3dnaklik.si/${lang}/credits`,
 }));
+// The sign-in view has its own tests (forkAiSignIn.view.test.ts): here it only hands a session on.
+const signIn = vi.hoisted(() => ({ props: null as null | { lang: string; onSignedIn: (session: unknown) => void } }));
+vi.mock("@/components/ForkAiSignIn", async () => {
+  const { createElement } = await import("react");
+  return {
+    ForkAiSignIn: (props: { lang: string; onSignedIn: (session: unknown) => void }) => {
+      signIn.props = props;
+      return createElement("div", { className: "sign-in-mock" }, "Sign in to build it.");
+    },
+  };
+});
 vi.mock("@/lib/forkAiClient", async (original) => ({
   ...(await original<typeof import("@/lib/forkAiClient")>()),
   getPricing: vi.fn(),
@@ -31,6 +41,7 @@ import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
 import { AiApiError, createGeneration, downloadGenerationFile, finishBuild, getPricing, pollGeneration, routePrompt, uploadPhoto } from "@/lib/forkAiClient";
 import { runEditorCommand } from "@/lib/forkEditorCommands";
 import { OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
+import { aiDockStore, openAiPanel, PENDING_KEY } from "@/lib/forkAiHandoff";
 import { resetAiResumeForTests } from "@/lib/forkAiResume";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -50,7 +61,10 @@ beforeEach(() => {
   vi.mocked(pollGeneration).mockReset();
   vi.mocked(downloadGenerationFile).mockReset().mockResolvedValue({ bytes: new Uint8Array([1, 2, 3]).buffer, fileName: "model.stl" });
   vi.mocked(runEditorCommand).mockReset().mockResolvedValue({});
+  vi.mocked(watchSession).mockClear();
+  signIn.props = null;
   window.localStorage.clear();
+  window.sessionStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -60,6 +74,7 @@ afterEach(() => {
   root = null;
   document.body.innerHTML = "";
   resetAiResumeForTests();
+  aiDockStore.set({ open: false, building: false });
 });
 
 const flush = async () => {
@@ -70,19 +85,23 @@ const flush = async () => {
 
 async function openPanel() {
   act(() => root!.render(createElement(ForkAiPanel)));
-  expect(document.querySelector(".fork-ai-panel")).toBeNull();
+  expect(document.querySelector(".fork-ai-dock")).toBeNull();
   act(() => {
     window.dispatchEvent(new Event(OPEN_AI_EVENT));
   });
   await flush();
 }
 
-const panel = () => document.querySelector<HTMLElement>(".fork-ai-panel")!;
+const panel = () => document.querySelector<HTMLElement>(".fork-ai-dock")!;
+const composer = () => panel().querySelector<HTMLTextAreaElement>(".fork-ai-composer textarea");
+const tab = () => document.querySelector<HTMLButtonElement>(".fork-ai-dock-tab");
 const button = (label: string | RegExp) =>
   [...panel().querySelectorAll<HTMLButtonElement>("button")].find((element) => (typeof label === "string" ? element.textContent?.trim() === label : label.test(element.textContent ?? "")));
+/** The composer's Build: it sends the request; the click that spends names its price on the card that follows. */
+const send = () => panel().querySelector<HTMLButtonElement>(".fork-ai-send")!;
 
 function type(text: string) {
-  const area = panel().querySelector<HTMLTextAreaElement>("textarea")!;
+  const area = composer()!;
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, text);
     area.dispatchEvent(new Event("input", { bubbles: true }));
@@ -96,36 +115,43 @@ async function click(element: HTMLElement | undefined) {
 }
 
 describe("the AI panel", () => {
-  it("contacts 3dnaklik.si only once opened, and signed out offers the sign-in in a new tab", async () => {
+  it("contacts 3dnaklik.si only once opened; signed out, it says what it does and asks for a request first", async () => {
     vi.mocked(fetchSession).mockResolvedValue(null);
     act(() => root!.render(createElement(ForkAiPanel)));
     expect(fetchSession).not.toHaveBeenCalled();
+    expect(aiDockStore.get()).toEqual({ open: false, building: false });
     act(() => {
       window.dispatchEvent(new Event(OPEN_AI_EVENT));
     });
     await flush();
     expect(fetchSession).toHaveBeenCalledTimes(1);
     expect(getPricing).not.toHaveBeenCalled();
-    const signIn = [...panel().querySelectorAll("a")].find((link) => link.textContent === "Sign in or sign up")!;
-    expect(signIn.getAttribute("href")).toBe("https://3dnaklik.si/en/login?next=editor");
-    expect(signIn.target).toBe("_blank");
-    expect(signIn.rel).toContain("noopener");
+    expect(aiDockStore.get()).toEqual({ open: true, building: false });
     expect(panel().textContent).toContain("Sign up and get 15 free credits.");
     expect(panel().textContent).toContain("Anthropic");
     expect(panel().textContent).toContain("Meshy");
+    expect(composer()!.placeholder).toBe("What do you want to make?");
+    // The sign-in comes with the first request, which it keeps.
+    expect(panel().querySelector(".sign-in-mock")).toBeNull();
+    // A sign-in that finishes elsewhere (a popup left open, an email link) is noticed on focus.
     expect(watchSession).toHaveBeenCalled();
-    // The click remembers that the sign-in started here, so the return opens the panel again.
-    act(() => signIn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
-    expect(window.localStorage.getItem("3dnaklik.ai.signInStarted")).toMatch(/^\d+$/);
+    // No chip without an account, and the old new-tab sign-in is gone.
+    expect(panel().querySelector("[aria-expanded]")).toBeNull();
+    expect(panel().querySelector('a[href*="login"]')).toBeNull();
   });
 
   it("shows the account and the prices from the price book, and names the price on the button that spends it", async () => {
     await openPanel();
+    const chip = panel().querySelector<HTMLButtonElement>("[aria-expanded]")!;
+    expect(chip.textContent).toBe("15 credits");
+    act(() => chip.click());
     expect(panel().textContent).toContain("ana@example.com");
-    expect(panel().textContent).toContain("15 credits");
     type("A wall bracket 60 mm wide with two countersunk screw holes");
-    await click(button("Continue"));
+    await click(send());
     expect(routePrompt).toHaveBeenCalledWith("A wall bracket 60 mm wide with two countersunk screw holes", "en");
+    // The request is a bubble of the conversation, and the composer is empty again.
+    expect(panel().querySelector(".fork-ai-bubble")!.textContent).toBe("A wall bracket 60 mm wide with two countersunk screw holes");
+    expect(composer()!.value).toBe("");
     const text = panel().textContent ?? "";
     expect(text).toContain("Suggested");
     expect(text).toContain("It needs exact holes.");
@@ -147,7 +173,7 @@ describe("the AI panel", () => {
     vi.mocked(routePrompt).mockResolvedValue({ route: null, reason: "", refinedPrompt: "a thing" });
     await openPanel();
     type("a thing to print");
-    await click(button("Continue"));
+    await click(send());
     expect(panel().querySelectorAll('input[name="fork-ai-choice"]')).toHaveLength(2);
     expect(panel().querySelector('input[name="fork-ai-choice"]:checked')).toBeNull();
     expect(button("Continue")!.disabled).toBe(true);
@@ -168,11 +194,15 @@ describe("the AI panel", () => {
     });
     await openPanel();
     type("A wall bracket");
-    await click(button("Continue"));
+    await click(send());
     await click(button("Build · 3 credits"));
     expect(runBuild).toHaveBeenCalledTimes(1);
     expect(vi.mocked(runBuild).mock.calls[0][0].prompt).toBe("Wall bracket, 60 mm wide, two countersunk holes");
     expect(button("Stop")).toBeTruthy();
+    // While it builds the composer gives way, the dock cannot be closed (only collapsed), and the front door knows.
+    expect(composer()).toBeNull();
+    expect(panel().querySelector<HTMLButtonElement>('button[aria-label="Close Build with AI"]')!.disabled).toBe(true);
+    expect(aiDockStore.get()).toEqual({ open: true, building: true });
     expect(panel().querySelector('[aria-live="polite"]')!.textContent).toContain("Added a box 60 × 20 × 4 mm");
     expect(panel().textContent).toContain("I'll start with the plate.");
     expect(panel().textContent).toContain("Ctrl+Z");
@@ -191,10 +221,13 @@ describe("the AI panel", () => {
     vi.mocked(runEditorCommand).mockReset().mockResolvedValue({});
     const opened = vi.fn();
     window.addEventListener(OPEN_EXPORT_EVENT, opened);
+    expect(aiDockStore.get()).toEqual({ open: true, building: false });
     await click(button("Order a print"));
     window.removeEventListener(OPEN_EXPORT_EVENT, opened);
     expect(opened).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(".fork-ai-panel")).toBeNull();
+    // The export window takes the spot: the conversation folds into its tab.
+    expect(panel().hidden).toBe(true);
+    expect(tab()).not.toBeNull();
   });
 
   it("offers to stop a build that is still open when the start is refused, says what that cost, then starts again for the named price", async () => {
@@ -205,7 +238,7 @@ describe("the AI panel", () => {
     window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
     await openPanel();
     type("A wall bracket");
-    await click(button("Continue"));
+    await click(send());
     await click(button("Build · 3 credits"));
     expect(panel().querySelector('[role="alert"]')!.textContent).toContain("A build is already running.");
     await click(button("Stop it"));
@@ -224,7 +257,7 @@ describe("the AI panel", () => {
     window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
     await openPanel();
     type("A wall bracket");
-    await click(button("Continue"));
+    await click(send());
     await click(button("Build · 3 credits"));
     expect(panel().textContent).toContain("Check your connection");
     expect(panel().textContent).toContain("Used 3 credits.");
@@ -233,11 +266,11 @@ describe("the AI panel", () => {
 
   it("remembers the engine choice, and an explicit choice skips the router", async () => {
     await openPanel();
-    const cad = panel().querySelector<HTMLInputElement>('input[name="fork-ai-engine"][value="cad"]')!;
+    const cad = panel().querySelector<HTMLInputElement>('.fork-ai-composer input[type="radio"][value="cad"]')!;
     act(() => cad.click());
     expect(window.localStorage.getItem(ENGINE_STORAGE_KEY)).toBe("cad");
     type("A wall bracket");
-    await click(button("Continue"));
+    await click(send());
     expect(routePrompt).not.toHaveBeenCalled();
     expect(panel().querySelectorAll('input[name="fork-ai-choice"]')).toHaveLength(1);
     expect(button("Build · 3 credits")!.disabled).toBe(false);
@@ -247,9 +280,9 @@ describe("the AI panel", () => {
     root = createRoot(host);
     window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
     await openPanel();
-    expect(panel().querySelector<HTMLInputElement>('input[name="fork-ai-engine"][value="mesh"]')!.checked).toBe(true);
+    expect(panel().querySelector<HTMLInputElement>('.fork-ai-composer input[type="radio"][value="mesh"]')!.checked).toBe(true);
     type("A small dragon figurine");
-    await click(button("Continue"));
+    await click(send());
     expect(routePrompt).not.toHaveBeenCalled();
     expect(button("Make a preview · 4 credits")).toBeTruthy();
   });
@@ -264,13 +297,14 @@ describe("the AI panel", () => {
     window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
     await openPanel();
     type("A small dragon figurine");
-    await click(button("Continue"));
+    await click(send());
     await click(button("Make a preview · 4 credits"));
     expect(createGeneration).toHaveBeenLastCalledWith({ engine: "meshy", mode: "text_preview", prompt: "A small dragon figurine" });
     await flush();
     expect(vi.mocked(runEditorCommand).mock.calls[0][0]).toBe("import_file");
     expect(panel().textContent).toContain("The preview is in your design.");
-    expect(panel().textContent).toContain("26 credits");
+    // The balance follows the server's answer: 15 free and 26 bought.
+    expect(panel().querySelector("[aria-expanded]")!.textContent).toBe("41 credits");
     expect(button("Use this one")).toBeTruthy();
     // Ruling 25: no colour is promised, since the editor imports the shape only; the coloured model stays in AI Studio.
     expect(panel().textContent).toContain("Meshy refines the shape. The coloured version stays in AI Studio on 3dnaklik.si: the editor imports the shape only.");
@@ -297,7 +331,7 @@ describe("the AI panel", () => {
     act(() => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await click(button("Continue"));
+    await click(send());
     expect(routePrompt).not.toHaveBeenCalled();
     expect(panel().textContent).toContain("Make a 3D model of the photo");
     expect(panel().textContent).toContain("Meshy");
@@ -322,7 +356,7 @@ describe("the AI panel", () => {
     act(() => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await click(button("Continue"));
+    await click(send());
     await click(button("Make it 3D · 20 credits"));
     await flush();
     expect(panel().textContent).toContain("It is paid for and still being made");
@@ -348,7 +382,7 @@ describe("the AI panel", () => {
     window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
     await openPanel();
     type("A small dragon figurine");
-    await click(button("Continue"));
+    await click(send());
     await click(button("Make a preview · 4 credits"));
     await flush();
     await click(button("Add detail · 15 credits"));
@@ -397,7 +431,7 @@ describe("the AI panel", () => {
     window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
     await openPanel();
     type("A small dragon figurine");
-    await click(button("Continue"));
+    await click(send());
     await click(button("Make a preview · 4 credits"));
     await flush();
     await click(button("Add detail · 15 credits"));
@@ -444,30 +478,174 @@ describe("the AI panel", () => {
     expect(hook!.state.runningId).toBe("g2");
   });
 
-  it("gives its spot to the editor's windows of the title row, as they give it to each other", async () => {
+  it("another title-row window collapses the dock instead of closing it", async () => {
     await openPanel();
-    expect(document.querySelector(".fork-ai-panel")).not.toBeNull();
+    type("A wall bracket");
     act(() => root!.render(createElement(ForkAiPanel, { otherPanelOpen: true })));
-    expect(document.querySelector(".fork-ai-panel")).toBeNull();
+    expect(panel().hidden).toBe(true);
+    expect(tab()!.textContent).toContain("AI");
+    expect(aiDockStore.get().open).toBe(true);
+    // The tab opens it again, as it was (the editor closes its window on the same event).
+    const opened = vi.fn();
+    window.addEventListener(OPEN_AI_EVENT, opened);
+    act(() => tab()!.click());
+    window.removeEventListener(OPEN_AI_EVENT, opened);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(panel().hidden).toBe(false);
+    expect(tab()).toBeNull();
+    expect(composer()!.value).toBe("A wall bracket");
   });
 
-  it("closes on Escape inside the panel, before the editor sees the key", async () => {
+  it("closes on Escape inside the dock, before the editor sees the key", async () => {
     await openPanel();
     const editorSaw = vi.fn();
     window.addEventListener("keydown", editorSaw);
-    const area = panel().querySelector("textarea")!;
     act(() => {
-      area.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      composer()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });
     window.removeEventListener("keydown", editorSaw);
-    expect(document.querySelector(".fork-ai-panel")).toBeNull();
+    expect(panel()).toBeNull();
     expect(editorSaw).not.toHaveBeenCalled();
+    expect(aiDockStore.get()).toEqual({ open: false, building: false });
+  });
+
+  it("Esc does not close the dock while a build runs", async () => {
+    let finish: (() => void) | null = null;
+    vi.mocked(runBuild).mockImplementation(({ onEvent }) => new Promise((resolve) => {
+      finish = () => {
+        onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 }, text: "Done." });
+        resolve();
+      };
+    }));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(send());
+    await click(button("Build · 3 credits"));
+    const escape = () =>
+      act(() => {
+        panel().querySelector(".fork-ai-build")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      });
+    escape();
+    expect(panel()).not.toBeNull();
+    expect(panel().hidden).toBe(false);
+    // Collapsing is allowed: the tab says it is building.
+    act(() => panel().querySelector<HTMLButtonElement>('button[aria-label="Collapse"]')!.click());
+    expect(tab()!.textContent).toContain("AI · Building…");
+    act(() => tab()!.click());
+    act(() => finish!());
+    await flush();
+    escape();
+    expect(panel()).toBeNull();
   });
 
   it("says what went wrong and the next step when the prices cannot be read, and spends nothing", async () => {
     vi.mocked(getPricing).mockRejectedValue(new AiApiError("network"));
     await openPanel();
     expect(panel().querySelector('[role="alert"]')!.textContent).toContain("Check your connection");
-    expect(button("Continue")!.disabled).toBe(true);
+    type("A wall bracket");
+    await click(send());
+    // No button names a price it cannot know (the chip, the balance, is no such button).
+    expect(button(/ · \d+ credits?$/)).toBeUndefined();
+    expect(runBuild).not.toHaveBeenCalled();
+  });
+
+  it("a request sent while signed out waits through sign-in to the priced confirm", async () => {
+    vi.mocked(fetchSession).mockResolvedValue(null);
+    vi.mocked(runBuild).mockResolvedValue(undefined);
+    act(() => root!.render(createElement(ForkAiPanel)));
+    act(() => openAiPanel({ prompt: "wall hook for a 2 kg bag", engine: "cad" }));
+    await flush();
+    expect(panel().querySelector(".fork-ai-bubble")!.textContent).toBe("wall hook for a 2 kg bag");
+    expect(panel().querySelector(".sign-in-mock")).not.toBeNull();
+    expect(signIn.props!.lang).toBe("en");
+    expect(getPricing).not.toHaveBeenCalled();
+    act(() => signIn.props!.onSignedIn(SESSION));
+    await flush();
+    expect(panel().querySelector(".sign-in-mock")).toBeNull();
+    const confirm = button("Build · 3 credits");
+    expect(confirm).toBeTruthy();
+    expect(confirm!.disabled).toBe(false);
+    expect(runBuild).not.toHaveBeenCalled();
+    expect(routePrompt).not.toHaveBeenCalled();
+    await click(confirm);
+    expect(runBuild).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(runBuild).mock.calls[0][0].prompt).toBe("wall hook for a 2 kg bag");
+  });
+
+  it("a sign-in noticed on focus (a popup left open, an email link) also goes to the priced confirm, never further", async () => {
+    vi.mocked(fetchSession).mockResolvedValue(null);
+    act(() => root!.render(createElement(ForkAiPanel)));
+    act(() => openAiPanel({ prompt: "wall hook for a 2 kg bag", engine: "auto" }));
+    await flush();
+    expect(panel().querySelector(".sign-in-mock")).not.toBeNull();
+    const onChange = vi.mocked(watchSession).mock.calls.at(-1)![0];
+    act(() => onChange(SESSION));
+    await flush();
+    // Auto asks the router (free), then names both prices; nothing starts.
+    expect(routePrompt).toHaveBeenCalledWith("wall hook for a 2 kg bag", "en");
+    expect(button("Build · 3 credits")).toBeTruthy();
+    expect(runBuild).not.toHaveBeenCalled();
+    expect(createGeneration).not.toHaveBeenCalled();
+  });
+
+  it("Enter sends, Shift+Enter and IME composition do not", async () => {
+    await openPanel();
+    type("A wall bracket");
+    const key = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init });
+      act(() => {
+        composer()!.dispatchEvent(event);
+      });
+      return event;
+    };
+    key({ isComposing: true });
+    await flush();
+    expect(routePrompt).not.toHaveBeenCalled();
+    expect(panel().querySelector(".fork-ai-bubble")).toBeNull();
+    const newLine = key({ shiftKey: true });
+    await flush();
+    expect(newLine.defaultPrevented).toBe(false);
+    expect(routePrompt).not.toHaveBeenCalled();
+    const sent = key({});
+    await flush();
+    expect(sent.defaultPrevented).toBe(true);
+    expect(routePrompt).toHaveBeenCalledTimes(1);
+    expect(panel().querySelector(".fork-ai-bubble")!.textContent).toBe("A wall bracket");
+    // Ctrl+Enter (Cmd+Enter) sends as well.
+    await click(button("Back"));
+    expect(composer()!.value).toBe("A wall bracket");
+    key({ ctrlKey: true });
+    await flush();
+    expect(routePrompt).toHaveBeenCalledTimes(2);
+  });
+
+  it("a landing hand-off fills the composer without sending", async () => {
+    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ prompt: "wall hook for a 2 kg bag", engine: "cad", at: Date.now() }));
+    act(() => root!.render(createElement(ForkAiPanel)));
+    await flush();
+    expect(panel()).not.toBeNull();
+    expect(composer()!.value).toBe("wall hook for a 2 kg bag");
+    expect(panel().querySelector<HTMLInputElement>('.fork-ai-composer input[type="radio"][value="cad"]')!.checked).toBe(true);
+    expect(panel().querySelector(".fork-ai-bubble")).toBeNull();
+    expect(routePrompt).not.toHaveBeenCalled();
+    expect(runBuild).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem(PENDING_KEY)).toBeNull();
+    // Taken once: a dock mounted again opens empty and closed.
+    act(() => root!.unmount());
+    expect(aiDockStore.get()).toEqual({ open: false, building: false });
+    root = createRoot(host);
+    act(() => root!.render(createElement(ForkAiPanel)));
+    await flush();
+    expect(panel()).toBeNull();
+    // Build goes on from the filled composer, to the priced confirm.
+    act(() => root!.unmount());
+    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ prompt: "wall hook for a 2 kg bag", engine: "cad", at: Date.now() }));
+    root = createRoot(host);
+    act(() => root!.render(createElement(ForkAiPanel)));
+    await flush();
+    await click(send());
+    expect(button("Build · 3 credits")).toBeTruthy();
+    expect(runBuild).not.toHaveBeenCalled();
   });
 });

@@ -1,31 +1,35 @@
 "use client";
 
-import { X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ForkAiBuildView, useAiBuild } from "@/components/ForkAiBuildView";
 import { AiBusy, AiErrorNotice, errorCode } from "@/components/ForkAiCommon";
+import { ForkAiComposer, requestReady } from "@/components/ForkAiComposer";
+import { ForkAiDock } from "@/components/ForkAiDock";
 import { ForkAiMeshView, useAiMesh } from "@/components/ForkAiMeshView";
-import { ForkAiAccount, ForkAiChoiceView, ForkAiRequestView, ForkAiSignedOut } from "@/components/ForkAiRequest";
-import { MovableToolPanel } from "@/components/workplane/MovableToolPanel";
+import { ForkAiChoiceView, PrivacyLine } from "@/components/ForkAiRequest";
+import { ForkAiSignIn } from "@/components/ForkAiSignIn";
 import { fetchSession, watchSession, type Session } from "@/lib/forkAccount";
 import { choiceCard, needsRouting, promptFor, readEngine, readPrices, storeEngine, type Choice, type Engine, type Prices } from "@/lib/forkAiChoices";
 import { getPricing, routePrompt, type BuildBalances, type RouteAnswer } from "@/lib/forkAiClient";
 import { OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
-import { clearSignInStarted, markSignInStarted, takeAiResume } from "@/lib/forkAiResume";
-import { aiLang, aiText } from "@/lib/forkAiStrings";
-import { markEscapeHandled } from "@/lib/escapeHandled";
-import { t } from "@/lib/i18n";
+import { aiDockStore, aiRequestOf, openAiPanel, takePendingRequest } from "@/lib/forkAiHandoff";
+import { clearSignInStarted, takeAiResume } from "@/lib/forkAiResume";
+import { aiLang, aiText, type AiLang } from "@/lib/forkAiStrings";
 import { useLanguage } from "@/lib/useLanguage";
 import "./forkAiPanel.css";
 
 /**
- * 3DnaKlik fork: "Build with AI", the panel that lets a visitor signed in with their 3dnaklik.si account have Claude
- * build an editable part in the open design, or Meshy make a mesh from a description or a photo, paid in AI Studio
- * credits. LayerlingEditor mounts it only when aiPanelEnabled(); it opens on the window event "fork:open-ai" (the
- * toolbar's button, the command search) and after a sign-in started here (lib/forkAiResume.ts).
+ * 3DnaKlik fork: "Build with AI", a conversation docked on the right (ForkAiDock.tsx) in which a visitor signed in
+ * with their 3dnaklik.si account has Claude build an editable part in the open design, or Meshy make a mesh from a
+ * description or a photo, paid in AI Studio credits. LayerlingEditor mounts it only when aiPanelEnabled().
  *
- * 3dnaklik.si is contacted only once the panel is opened. Nothing is spent without a click that names its price.
- * Closing the panel keeps what runs: a build or a mesh goes on, and the panel shows it again when it is reopened.
+ * The ways in: the window event "fork:open-ai" (the toolbar's button, the command search; with a request from the
+ * front door, which is sent as if Build was pressed), a request the landing left in sessionStorage (filled in, not
+ * sent), and the return of a sign-in tab of the old kind (lib/forkAiResume.ts).
+ *
+ * A request sent while signed out waits in the conversation through the sign-in (ForkAiSignIn.tsx), then goes to the
+ * card that names its price: nothing is spent without a click that names it, and nothing starts by itself.
+ * 3dnaklik.si is contacted only once the dock is open. Closing the dock keeps what runs, and the conversation.
  */
 
 type Account =
@@ -35,97 +39,136 @@ type Account =
   | { status: "signedIn"; session: Session }
   | { status: "error"; code: string };
 
+/** Where the sent request is: waiting (for the account, the sign-in), with the router, on its card, running. */
 type Stage =
-  | { kind: "request" }
+  | { kind: "none" }
+  | { kind: "routing" }
   | { kind: "choose"; route: RouteAnswer | null; options: Choice[]; preselected: Choice | null }
   | { kind: "build" }
   | { kind: "mesh" };
 
-const storage = () => {
+/** The request as sent: the bubble, the card and the run read it. */
+type Sent = { prompt: string; engine: Engine; photo: File | null };
+
+const MESH_WORKING = ["starting", "making", "importing"];
+
+const storage = (kind: "localStorage" | "sessionStorage") => {
   try {
-    return window.localStorage;
+    return window[kind];
   } catch {
     return null;
   }
 };
 
 export function ForkAiPanel({ otherPanelOpen = false }: {
-  /** One of the editor's windows of the title row (import, export, ...) is open, in the spot this panel takes. */
+  /** One of the editor's windows of the title row (import, export, ...) is open, over the dock's spot. */
   otherPanelOpen?: boolean;
 }) {
   const lang = aiLang(useLanguage());
   const text = aiText(lang);
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [account, setAccount] = useState<Account>({ status: "idle" });
   const [prices, setPrices] = useState<Prices | null>(null);
   const [pricesError, setPricesError] = useState<string | null>(null);
   const [pricesTry, setPricesTry] = useState(0);
   const [engine, setEngine] = useState<Engine>("auto");
-  const [prompt, setPrompt] = useState("");
+  const [draft, setDraft] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
-  const [stage, setStage] = useState<Stage>({ kind: "request" });
-  const [routing, setRouting] = useState(false);
+  const [request, setRequest] = useState<Sent | null>(null);
+  const [stage, setStage] = useState<Stage>({ kind: "none" });
+  /** The event brought a request: it is sent once the account is known. */
+  const [autoSend, setAutoSend] = useState(false);
+  const requestRef = useRef<Sent | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = useRef(false);
 
   const signedOut = useCallback(() => setAccount({ status: "signedOut" }), []);
+  const setSession = useCallback((session: Session | null) => setAccount(session ? { status: "signedIn", session } : { status: "signedOut" }), []);
   const setBalances = useCallback((balances: BuildBalances) => {
     setAccount((current) => (current.status === "signedIn" ? { status: "signedIn", session: { ...current.session, balances } } : current));
   }, []);
   const refresh = useCallback(() => {
-    void fetchSession().then(
-      (session) => setAccount(session ? { status: "signedIn", session } : { status: "signedOut" }),
-      () => undefined,
-    );
-  }, []);
+    void fetchSession().then(setSession, () => undefined);
+  }, [setSession]);
   const build = useAiBuild({ lang, onBalances: setBalances, onRefresh: refresh, onSignedOut: signedOut });
   const mesh = useAiMesh({ onBalances: setBalances, onRefresh: refresh, onSignedOut: signedOut });
+  const running = build.state.phase === "running" || MESH_WORKING.includes(mesh.state.phase);
 
-  // The ways in: the event, and the return from a sign-in started here. The stored engine choice.
-  useEffect(() => {
-    const show = () => setOpen(true);
-    window.addEventListener(OPEN_AI_EVENT, show);
-    setEngine(readEngine(storage()));
-    if (takeAiResume(window)) setOpen(true);
-    return () => window.removeEventListener(OPEN_AI_EVENT, show);
+  const chooseEngine = useCallback((next: Engine) => {
+    setEngine(next);
+    storeEngine(storage("localStorage"), next);
   }, []);
 
-  // Another window opening in this spot closes the panel, as those windows close each other (what runs goes on).
+  // The ways in: the event (with or without a request), the landing's request, the return of an old sign-in tab.
   useEffect(() => {
-    if (otherPanelOpen) setOpen(false);
+    const show = (event: Event) => {
+      setOpen(true);
+      setCollapsed(false);
+      const incoming = aiRequestOf((event as CustomEvent).detail);
+      if (!incoming) return;
+      setDraft(incoming.prompt);
+      chooseEngine(incoming.engine);
+      setPhoto(incoming.photo);
+      setAutoSend(true);
+    };
+    window.addEventListener(OPEN_AI_EVENT, show);
+    setEngine(readEngine(storage("localStorage")));
+    // The landing's request is filled in, not sent: the visitor sees it and presses Build.
+    const pending = takePendingRequest(storage("sessionStorage"));
+    if (pending) {
+      setDraft(pending.prompt);
+      setEngine(pending.engine);
+    }
+    if (takeAiResume(window) || pending) setOpen(true);
+    return () => window.removeEventListener(OPEN_AI_EVENT, show);
+  }, [chooseEngine]);
+
+  // Another window opening in this spot folds the dock into its tab (what runs goes on, the conversation stays).
+  useEffect(() => {
+    if (otherPanelOpen) setCollapsed(true);
   }, [otherPanelOpen]);
 
-  // The first contact with 3dnaklik.si: only once the panel is open.
+  // The front door hides while the dock is open: the dock says when it is, and whether something runs in it.
+  useEffect(() => {
+    aiDockStore.set({ open, building: running });
+  }, [open, running]);
+  useEffect(() => () => aiDockStore.set({ open: false, building: false }), []);
+
+  // The first contact with 3dnaklik.si: only once the dock is open.
   const loadAccount = useCallback(async () => {
     setAccount({ status: "loading" });
     try {
-      const session = await fetchSession();
-      setAccount(session ? { status: "signedIn", session } : { status: "signedOut" });
+      setSession(await fetchSession());
     } catch (error) {
       setAccount({ status: "error", code: errorCode(error) });
     }
-  }, []);
+  }, [setSession]);
   useEffect(() => {
     if (!open) return;
     if (account.status === "idle" || account.status === "error") void loadAccount();
-    // Signed out: read again quietly, in case the sign-in happened while the panel was closed.
+    // Signed out: read again quietly, in case the sign-in happened while the dock was closed.
     else if (account.status === "signedOut") refresh();
     // Only on opening: a failed load waits for Try again or the next opening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  // Back from signing in, or from buying credits in another tab: the session is read again on focus.
+  // While the dock is open the session is read again on focus: a sign-in finished elsewhere (a popup left behind
+  // after "Use email instead", an email link clicked after the sign-in view stopped waiting), credits bought in a tab.
   const signedIn = account.status === "signedIn" ? account.session : null;
   const known = account.status === "signedIn" || account.status === "signedOut";
+  const watching = open && (known || account.status === "error");
   useEffect(() => {
-    if (!open || !known) return;
-    return watchSession((session) => setAccount(session ? { status: "signedIn", session } : { status: "signedOut" }), fetchSession, signedIn);
+    if (!watching) return;
+    return watchSession(setSession, fetchSession, signedIn);
     // The watch starts from what is shown; it is renewed when that changes.
-  }, [open, known, signedIn]);
+  }, [watching, signedIn, setSession]);
 
-  // Signed in: the sign-in started here is done, and the prices are read (once; again after a failure).
-  const signedInNow = account.status === "signedIn";
+  // Signed in: a sign-in started the old new-tab way is done, and the prices are read (once; again after a failure).
+  const signedInNow = signedIn !== null;
   useEffect(() => {
     if (!signedInNow) return;
-    clearSignInStarted(storage());
+    clearSignInStarted(storage("localStorage"));
     if (prices || !open) return;
     let cancelled = false;
     setPricesError(null);
@@ -144,166 +187,222 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
     };
   }, [signedInNow, prices, open, signedOut, pricesTry]);
 
-  // Escape inside the panel closes it, before the editor would take the key for its own Escape.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
-      const panel = document.querySelector(".fork-ai-panel");
-      if (!panel || !(event.target instanceof Node) || !panel.contains(event.target)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      markEscapeHandled(event);
-      setOpen(false);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [open]);
-
-  const chooseEngine = (next: Engine) => {
-    setEngine(next);
-    storeEngine(storage(), next);
-  };
-
-  const proceed = async () => {
-    if (needsRouting(engine, photo !== null)) {
-      setRouting(true);
-      let route: RouteAnswer | null = null;
-      try {
-        route = await routePrompt(prompt.trim(), lang);
-      } catch (error) {
-        // The router is a free helper and never blocks: without it both ways are offered, none chosen.
-        if (errorCode(error) === "unauthorized") {
-          setRouting(false);
-          signedOut();
-          return;
-        }
-      }
-      setRouting(false);
-      setStage({ kind: "choose", route, ...choiceCard(engine, false, route) });
+  /** To the card that names the price, through the router (free) for Auto without a photo. It never starts a run. */
+  const proceed = async (sent: Sent) => {
+    if (!needsRouting(sent.engine, sent.photo !== null)) {
+      setStage({ kind: "choose", route: null, ...choiceCard(sent.engine, sent.photo !== null) });
       return;
     }
-    setStage({ kind: "choose", route: null, ...choiceCard(engine, photo !== null) });
+    setStage({ kind: "routing" });
+    let route: RouteAnswer | null = null;
+    try {
+      route = await routePrompt(sent.prompt, lang);
+    } catch (error) {
+      // The router is a free helper and never blocks: without it both ways are offered, none chosen.
+      if (errorCode(error) === "unauthorized" && requestRef.current === sent) {
+        setStage({ kind: "none" });
+        signedOut();
+        return;
+      }
+    }
+    if (requestRef.current !== sent) return;
+    setStage({ kind: "choose", route, ...choiceCard(sent.engine, false, route) });
+  };
+
+  // A request waiting while signed in goes on to its card: after Send, and after a sign-in however it was noticed
+  // (the sign-in view, the focus watch, the dock opened again). This is the only way from a request to its card.
+  useEffect(() => {
+    if (signedInNow && request && stage.kind === "none") void proceed(request);
+    // proceed belongs to this render; these decide whether it runs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedInNow, request, stage.kind]);
+
+  const send = () => {
+    if (running || stage.kind === "routing" || !requestReady(draft, engine, photo)) return;
+    build.reset();
+    mesh.reset();
+    const sent: Sent = { prompt: draft.trim(), engine, photo };
+    requestRef.current = sent;
+    setRequest(sent);
+    setStage({ kind: "none" });
+    setDraft("");
+    setPhoto(null);
+  };
+
+  // The event's request, once the account is known (signed out, it then waits in the conversation for the sign-in).
+  useEffect(() => {
+    if (!autoSend || !known) return;
+    setAutoSend(false);
+    send();
+    // send reads this render's draft, which the event filled.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSend, known]);
+
+  useEffect(() => {
+    if (!focusComposer.current || !composerRef.current) return;
+    focusComposer.current = false;
+    composerRef.current.focus();
+  });
+
+  /** Back (the request returns to the composer, unless something new is typed there) or New request (all cleared). */
+  const clearRequest = (refill: boolean) => {
+    build.reset();
+    mesh.reset();
+    if (!refill) {
+      setDraft("");
+      setPhoto(null);
+    } else if (request && !draft.trim() && !photo) {
+      setDraft(request.prompt);
+      setPhoto(request.photo);
+    }
+    requestRef.current = null;
+    setRequest(null);
+    setStage({ kind: "none" });
+    focusComposer.current = true;
   };
 
   const route = stage.kind === "choose" ? stage.route : null;
-  const prompts = { cad: promptFor("cad", prompt, route), mesh: promptFor("mesh", prompt, route) };
+  const prompts = { cad: promptFor("cad", request?.prompt ?? "", route), mesh: promptFor("mesh", request?.prompt ?? "", route) };
   const confirm = (choice: Choice) => {
+    if (!request) return;
     if (choice === "cad") {
       setStage({ kind: "build" });
       build.start(prompts.cad);
     } else if (choice === "mesh") {
       setStage({ kind: "mesh" });
       mesh.startPreview(prompts.mesh);
-    } else if (photo) {
+    } else if (request.photo) {
       setStage({ kind: "mesh" });
-      const words = prompt.trim();
-      mesh.startPhoto(photo, words.length >= 3 && words.length <= 400 ? words : "");
+      const words = request.prompt;
+      mesh.startPhoto(request.photo, words.length >= 3 && words.length <= 400 ? words : "");
     }
   };
 
-  const newRequest = () => {
-    build.reset();
-    mesh.reset();
-    setPrompt("");
-    setPhoto(null);
-    setStage({ kind: "request" });
-  };
-  const back = () => {
-    build.reset();
-    mesh.reset();
-    setStage({ kind: "request" });
-  };
   const orderCadPrint = () => {
-    // "Send to 3DnaKlik" lives in the export window (lib/sendBridge.ts): it opens there, in place of this panel, for
-    // the whole design (LayerlingEditor clears the selection the build left).
-    setOpen(false);
+    // "Send to 3DnaKlik" lives in the export window (lib/sendBridge.ts): it opens in the dock's spot, for the whole
+    // design (LayerlingEditor clears the selection the build left), and the dock folds into its tab.
+    setCollapsed(true);
     window.dispatchEvent(new Event(OPEN_EXPORT_EVENT));
   };
 
   if (!open) return null;
+  const waitingForSignIn = account.status === "signedOut" && (request !== null || stage.kind !== "none");
   return (
-    <MovableToolPanel className="top-action-panel import-action-panel icon-tag-panel fork-ai-panel" ariaLabel={text.title} focusOnOpen>
-      {(handleProps) => (<>
-        <header className="movable" title={t("panel.moveHint")} {...handleProps}>
-          <div className="top-action-heading">
-            <strong>{text.title}</strong>
-          </div>
-          <div className="panel-header-actions">
-            <button type="button" aria-label={text.close} title={text.close} onClick={() => setOpen(false)}>
-              <X size={18} />
-            </button>
-          </div>
-        </header>
-        <div className="top-action-body">
-          {account.status === "idle" || account.status === "loading" ? <AiBusy>{text.connecting}</AiBusy> : null}
-          {account.status === "error" ? <AiErrorNotice code={account.code} lang={lang} onRetry={() => void loadAccount()} /> : null}
-          {account.status === "signedOut" ? <ForkAiSignedOut lang={lang} onSignIn={() => markSignInStarted(storage())} /> : null}
-          {signedIn ? (
-            <>
-              <ForkAiAccount lang={lang} session={signedIn} />
-              {pricesError ? <AiErrorNotice code={pricesError} lang={lang} onRetry={() => setPricesTry((count) => count + 1)} /> : null}
-              {stage.kind === "request" ? (
-                <ForkAiRequestView
-                  lang={lang}
-                  engine={engine}
-                  onEngine={chooseEngine}
-                  prompt={prompt}
-                  onPrompt={setPrompt}
-                  photo={photo}
-                  onPhoto={setPhoto}
-                  routing={routing}
-                  ready={prices !== null}
-                  onContinue={() => void proceed()}
-                />
-              ) : null}
-              {stage.kind === "choose" && prices ? (
-                <ForkAiChoiceView
-                  lang={lang}
-                  options={stage.options}
-                  preselected={stage.preselected}
-                  reason={stage.route?.reason ?? ""}
-                  prices={prices}
-                  session={signedIn}
-                  prompts={prompts}
-                  photo={stage.options.includes("photo") ? photo : null}
-                  onConfirm={confirm}
-                  onBack={() => setStage({ kind: "request" })}
-                />
-              ) : null}
-              {stage.kind === "build" ? (
-                <ForkAiBuildView
-                  lang={lang}
-                  state={build.state}
-                  price={prices?.build ?? null}
-                  onStop={build.stop}
-                  onStopActive={() => void build.stopActive()}
-                  onRestart={build.restart}
-                  onCheckPrint={() => void build.checkPrint()}
-                  onOrderPrint={orderCadPrint}
-                  onNewRequest={newRequest}
-                  onBack={back}
-                />
-              ) : null}
-              {stage.kind === "mesh" ? (
-                <ForkAiMeshView
-                  lang={lang}
-                  state={mesh.state}
-                  session={signedIn}
-                  refinePrice={prices?.meshRefine ?? null}
-                  onRefine={mesh.refine}
-                  onKeep={mesh.keepPreview}
-                  onRetryImport={mesh.retryImport}
-                  onResume={mesh.resumePoll}
-                  onOrderPrint={() => void mesh.orderPrint()}
-                  onNewRequest={newRequest}
-                  onBack={back}
-                />
-              ) : null}
-            </>
-          ) : null}
-        </div>
-      </>)}
-    </MovableToolPanel>
+    <ForkAiDock
+      lang={lang}
+      session={signedIn}
+      collapsed={collapsed}
+      // Opened again from the tab through the event, on which the editor closes its window in the dock's spot.
+      onCollapse={(next) => (next ? setCollapsed(true) : openAiPanel())}
+      onClose={() => {
+        setOpen(false);
+        setCollapsed(false);
+      }}
+      closeDisabled={running}
+      tabLabel={running ? text.tabBuilding : text.tabIdle}
+      footer={
+        running ? null : (
+          <ForkAiComposer
+            lang={lang}
+            engine={engine}
+            onEngine={chooseEngine}
+            prompt={draft}
+            onPrompt={setDraft}
+            photo={photo}
+            onPhoto={setPhoto}
+            placeholder={text.composerPlaceholderFirst}
+            disabled={stage.kind === "routing"}
+            onSend={send}
+            inputRef={composerRef}
+          />
+        )
+      }
+    >
+      {request ? <RequestBubble lang={lang} sent={request} /> : <Welcome lang={lang} signedOut={account.status === "signedOut"} />}
+      {account.status === "idle" || account.status === "loading" ? <AiBusy>{text.connecting}</AiBusy> : null}
+      {account.status === "error" ? <AiErrorNotice code={account.code} lang={lang} onRetry={() => void loadAccount()} /> : null}
+      {signedIn && pricesError ? <AiErrorNotice code={pricesError} lang={lang} onRetry={() => setPricesTry((count) => count + 1)} /> : null}
+      {stage.kind === "routing" ? <AiBusy>{text.routing}</AiBusy> : null}
+      {stage.kind === "choose" && signedIn && request ? (
+        prices ? (
+          <ForkAiChoiceView
+            lang={lang}
+            options={stage.options}
+            preselected={stage.preselected}
+            reason={stage.route?.reason ?? ""}
+            prices={prices}
+            session={signedIn}
+            prompts={prompts}
+            photo={stage.options.includes("photo") ? request.photo : null}
+            onConfirm={confirm}
+            onBack={() => clearRequest(true)}
+          />
+        ) : pricesError ? null : (
+          <AiBusy>{text.connecting}</AiBusy>
+        )
+      ) : null}
+      {stage.kind === "build" ? (
+        <ForkAiBuildView
+          lang={lang}
+          state={build.state}
+          price={prices?.build ?? null}
+          onStop={build.stop}
+          onStopActive={() => void build.stopActive()}
+          onRestart={build.restart}
+          onCheckPrint={() => void build.checkPrint()}
+          onOrderPrint={orderCadPrint}
+          onNewRequest={() => clearRequest(false)}
+          onBack={() => clearRequest(true)}
+        />
+      ) : null}
+      {stage.kind === "mesh" && signedIn ? (
+        <ForkAiMeshView
+          lang={lang}
+          state={mesh.state}
+          session={signedIn}
+          refinePrice={prices?.meshRefine ?? null}
+          onRefine={mesh.refine}
+          onKeep={mesh.keepPreview}
+          onRetryImport={mesh.retryImport}
+          onResume={mesh.resumePoll}
+          onOrderPrint={() => void mesh.orderPrint()}
+          onNewRequest={() => clearRequest(false)}
+          onBack={() => clearRequest(true)}
+        />
+      ) : null}
+      {waitingForSignIn ? <ForkAiSignIn lang={lang} onSignedIn={setSession} /> : null}
+    </ForkAiDock>
+  );
+}
+
+/** The visitor's request, a bubble on the right (with the photo, when one was sent). */
+function RequestBubble({ lang, sent }: { lang: AiLang; sent: Sent }) {
+  const text = aiText(lang);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!sent.photo) return;
+    const objectUrl = URL.createObjectURL(sent.photo);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [sent.photo]);
+  return (
+    <div className="fork-ai-bubble">
+      {sent.photo && url ? <img src={url} alt={text.photoAlt} /> : null}
+      <p>{sent.prompt || sent.photo?.name}</p>
+    </div>
+  );
+}
+
+/** A fresh dock: what it does, the sign-up credits while signed out, and who processes a request. */
+function Welcome({ lang, signedOut }: { lang: AiLang; signedOut: boolean }) {
+  const text = aiText(lang);
+  return (
+    <div className="fork-ai-welcome">
+      <ul className="fork-ai-pitch">
+        {text.pitch.map((line) => <li key={line}>{line}</li>)}
+      </ul>
+      {signedOut ? <p className="fork-ai-bonus">{text.signUpBonus}</p> : null}
+      <PrivacyLine lang={lang} />
+    </div>
   );
 }
