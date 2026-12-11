@@ -67,6 +67,7 @@ import { highestTapeIdNumber, readTape, readTapeWholeEdges, savedTape, writeTape
 import { tapeAddAfterClick, tapeMenuOpensMeasuring } from "@/lib/tapeMenu";
 import { rememberCameraView, useDesignViews } from "@/components/workplane/cameraViews";
 import { timedCameraDamping } from "@/lib/cameraInertia";
+import { FIT_VIEW_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel
 import { fitCameraDepthRange, frameBounds, panCameraTo, resetCamera, selectionBounds, startViewOf, setCameraOntoPlane, setCameraToViewDirection, setCameraToViewFace, setViewCubeKeepsTurn, stepCameraTurn, syncViewCube, toggleCameraProjection, zoomCameraBy } from "@/components/workplane/cameraRig";
 import { disposeCutPreviewResources, renderFrame } from "@/components/workplane/renderFrame";
 import { DIMENSION_FORMULA_FIELDS, formulaMatchesMillimeters, formulaToRemember, withFieldFormula } from "@/lib/fieldFormulas";
@@ -4567,6 +4568,21 @@ export function WorkplaneViewport({
   const resetStartView = useCallback(() => {
     writeStartView(null);
     setHasStartView(false);
+  }, []);
+
+  // 3DnaKlik fork: the AI panel asks for the whole model in view after a build step (keeps the camera's direction).
+  useEffect(() => {
+    const fit = () => {
+      const state = threeRef.current;
+      if (!state) return;
+      const bounds = selectionBounds(state, [...state.shapeRecords.keys()].filter((id) => state.shapeRecords.get(id)?.object.visible));
+      if (!bounds) return;
+      frameBounds(state, bounds);
+      syncViewCube(state, viewCubeRef.current);
+      state.needsRender = true;
+    };
+    window.addEventListener(FIT_VIEW_EVENT, fit);
+    return () => window.removeEventListener(FIT_VIEW_EVENT, fit);
   }, []);
 
   // The plate bar looks at one build plate or at all of them (Discussion #456), keeping the camera's direction.
