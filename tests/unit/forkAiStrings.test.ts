@@ -213,6 +213,16 @@ describe("describeStep", () => {
     expect(describeStep({ name: "apply_edge_treatment", input: { kind: "chamfer", edgeIds: ["e1"] } }, ok({}), "en")).toBe("Chamfered 1 edge");
     expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", allEdges: true } }, ok({}), "en")).toBe("Rounded all edges");
     expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", edgeIds: ["e1", "e2"] } }, ok({}), "sl")).toBe("Zaobljeni robovi: 2");
+    // Edges asked for by name ("vertical", "top", ...): the editor's answer counts them; without a count, the name says which.
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", edgeIds: "vertical" } }, ok({ selectedEdgeIds: [1, 3, 5, 7] }), "en")).toBe("Rounded 4 edges");
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", edgeIds: "vertical" } }, ok({}), "en")).toBe("Rounded the upright edges");
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "chamfer", edgeIds: "top" } }, ok({}), "en")).toBe("Chamfered the top edges");
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", edgeIds: "bottom" } }, ok({}), "en")).toBe("Rounded the bottom edges");
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", edgeIds: "all" } }, ok({}), "en")).toBe("Rounded all edges");
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", edgeIds: "vertical" } }, ok({ selectedEdgeIds: [1, 3, 5, 7] }), "sl")).toBe("Zaobljeni robovi: 4");
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", edgeIds: "vertical" } }, ok({}), "sl")).toBe("Zaobljeni pokončni robovi");
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "chamfer", edgeIds: "bottom" } }, ok({}), "sl")).toBe("Posneti spodnji robovi");
+    expect(describeStep({ name: "apply_edge_treatment", input: { kind: "fillet", edgeIds: "all" } }, ok({}), "sl")).toBe("Zaobljeni vsi robovi");
     expect(describeStep({ name: "hollow_object", input: { thickness: 2 } }, ok({}), "en")).toBe("Hollowed it to a 2 mm wall");
     expect(describeStep({ name: "hollow_object", input: { thickness: 1.5 } }, ok({}), "sl")).toBe("Izvotljeno, stena 1,5 mm");
     expect(describeStep({ name: "array_objects", input: { mode: "row", count: 4 } }, ok({}), "en")).toBe("Repeated it 4 times");

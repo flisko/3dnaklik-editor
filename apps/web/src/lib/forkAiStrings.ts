@@ -539,13 +539,17 @@ function phrase(call: StepCall, answer: Record<string, unknown> | null, lang: Ai
     }
     case "apply_edge_treatment": {
       const fillet = input.kind === "fillet";
-      const all = input.allEdges === true;
-      const count = Array.isArray(input.edgeIds) ? input.edgeIds.length : 0;
+      // Edges come as ids or by name ("vertical", "top", "bottom", "all"); the editor's answer counts the ones it took.
+      const named = typeof input.edgeIds === "string" ? input.edgeIds : "";
+      const all = input.allEdges === true || named === "all";
+      const taken = answer?.selectedEdgeIds;
+      const count = Array.isArray(taken) ? taken.length : Array.isArray(input.edgeIds) ? input.edgeIds.length : null;
+      const side = ({ vertical: ["upright", "pokončni"], top: ["top", "zgornji"], bottom: ["bottom", "spodnji"] } as Record<string, [string, string]>)[named];
       if (sl) {
-        const what = all ? "vsi robovi" : `robovi: ${count}`;
+        const what = all ? "vsi robovi" : count !== null ? `robovi: ${count}` : side ? `${side[1]} robovi` : "robovi";
         return fillet ? [`Zaobljeni ${what}`, "zaobljanje robov"] : [`Posneti ${what}`, "posnemanje robov"];
       }
-      const edges = all ? "all edges" : `${count} ${count === 1 ? "edge" : "edges"}`;
+      const edges = all ? "all edges" : count !== null ? `${count} ${count === 1 ? "edge" : "edges"}` : side ? `the ${side[0]} edges` : "the edges";
       return fillet ? [`Rounded ${edges}`, "round the edges"] : [`Chamfered ${edges}`, "chamfer the edges"];
     }
     case "hollow_object": {
