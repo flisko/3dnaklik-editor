@@ -1,4 +1,5 @@
 "use client";
+import { registerCommandRunner } from "@/lib/forkEditorCommands"; // 3DnaKlik fork: the AI panel
 import { pressedKey } from "@/lib/keyPressed";
 import { NoticeHelpLink } from "@/components/NoticeHelpLink";
 import { UnsavedDesignBanner } from "@/components/UnsavedDesignBanner";
@@ -21607,6 +21608,9 @@ export function LayerlingEditor({
   useEffect(() => {
     executeMcpCommandRef.current = executeMcpCommand;
   }, [executeMcpCommand]);
+
+  // 3DnaKlik fork: the AI panel runs Claude's tool calls through the same command function (via the ref: always the latest).
+  useEffect(() => registerCommandRunner((command) => executeMcpCommandRef.current?.(command) ?? Promise.reject(new Error("editor not ready"))), []);
 
   useEffect(() => {
     if (typeof window === "undefined") {

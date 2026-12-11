@@ -40,6 +40,14 @@ describe("the 3DnaKlik installation", () => {
     expect(settings.NEXT_PUBLIC_PRIVACY_URL).toMatch(/^https:\/\/3dnaklik\.si\//);
   });
 
+  it("talks to 3dnaklik.si only for the AI panel, which stays switched off until launch", () => {
+    const settings = env("apps/web/.env.production");
+    expect(settings.NEXT_PUBLIC_MAIN_SITE_API).toBe("https://3dnaklik.si");
+    expect(settings.NEXT_PUBLIC_SLICER_BACKEND_URL).toBe("https://slicerapi.servis-racunalnik.si");
+    expect(settings.NEXT_PUBLIC_AI_PANEL).toBe("0");
+    expect(read(".gitignore")).toMatch(/^\.env\*\.local$/m);
+  });
+
   it("sends an export to the main site's bridge and receiving page, from the editor as a page of its own", () => {
     const settings = env("apps/web/.env.production");
     const target = sendBridgeTarget({ name: settings.NEXT_PUBLIC_SEND_TARGET_NAME, bridgeUrl: settings.NEXT_PUBLIC_SEND_BRIDGE_URL, receiveUrl: settings.NEXT_PUBLIC_SEND_RECEIVE_URL });

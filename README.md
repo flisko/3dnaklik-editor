@@ -120,12 +120,21 @@ that runs no script reads is what a visitor sees) with WebApplication, WebPage, 
 **Settings** (`apps/web/.env.production`): `NEXT_PUBLIC_SOURCE_CODE_URL` (this fork), `NEXT_PUBLIC_IMPRINT_URL` and
 `NEXT_PUBLIC_PRIVACY_URL` (main-site pages), `NEXT_PUBLIC_SUPPORT_HINT=off` (no upstream donation link),
 `NEXT_PUBLIC_ANNOUNCEMENTS=off` and the fork's own `NEXT_PUBLIC_UPDATE_CHECK=off` (no requests to GitHub: a visitor's
-browser talks to this origin only), and the fork's `NEXT_PUBLIC_RELEASES_SOURCE_URL` (the version in the footer links
+browser talks to this origin only, and to 3dnaklik.si once the visitor opens the AI panel), and the fork's `NEXT_PUBLIC_RELEASES_SOURCE_URL` (the version in the footer links
 to upstream's release notes, as this fork carries upstream's version numbers). The fork's
 `NEXT_PUBLIC_SEND_TARGET_NAME`, `NEXT_PUBLIC_SEND_BRIDGE_URL` and `NEXT_PUBLIC_SEND_RECEIVE_URL` name the send
 target: the button's name, the bridge page and the receiving page (`{lang}` becomes `sl` or `en`), both of one https
 origin. The main site is contacted only when a visitor presses that button. For a local run of both sites, build
 with the two addresses set to `http://localhost:3000/...` in the environment.
+
+**The AI panel** (the account, API client, tool runner and build loop are `apps/web/src/lib/forkAi*.ts` and
+`forkAccount.ts`, `forkEditorCommands.ts`; the panel itself comes later). `NEXT_PUBLIC_MAIN_SITE_API` is the main site the
+browser calls with the visitor's session cookie, and only after the visitor opens the panel (nothing runs at import
+time); `NEXT_PUBLIC_SLICER_BACKEND_URL` is where signed download links of a finished generation point;
+`NEXT_PUBLIC_AI_PANEL=0` is the static kill switch and stays 0 until launch (`aiPanelEnabled()` also wants an https main
+site, or `http://localhost` in development). Local testing: put `NEXT_PUBLIC_AI_PANEL=1` and
+`NEXT_PUBLIC_MAIN_SITE_API=http://localhost:3001` in `apps/web/.env.development.local` (git-ignored). The tool list Claude
+works with is built by `npm run guide` into `apps/web/public/ai/` (git-ignored, `scripts/fork-ai-toolset.mjs`).
 
 ---
 

@@ -1,0 +1,146 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { downloadGenerationFile, fitPhotoForUpload, pollGeneration, resolveDownloadUrl, sendTurn, uploadPhoto, UPLOAD_MAX_BYTES } from "@/lib/forkAiClient";
+import { finishBuild } from "@/lib/forkAiClient";
+import { SLICER_BACKEND_URL } from "@/lib/forkAiConfig";
+import { json } from "./forkAiSupport";
+
+const fetchMock = vi.fn();
+beforeEach(() => {
+  vi.useFakeTimers();
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const turn = { buildId: "b", seq: 2, text: "", toolCalls: [], done: false, stopReason: "tool_use" };
+const body = { seq: 1, toolResults: [] };
+const bodies = () => fetchMock.mock.calls.map((call) => JSON.parse(call[1].body as string));
+
+describe("sendTurn", () => {
+  it("retries a network failure and 5xx with the same seq at 1, 2 and 4 s, then gives up", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(json({ error: "x" }, 503)).mockResolvedValueOnce(json({ error: "x" }, 502)).mockResolvedValueOnce(json(turn));
+    const done = sendTurn("b", body);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await done).toEqual(turn);
+    expect(bodies().map((b) => b.seq)).toEqual([1, 1, 1, 1]);
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
+
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => json({ error: "bad_gateway" }, 504));
+    const failing = sendTurn("b", body).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(await failing).toMatchObject({ code: "bad_gateway", status: 504 });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not retry 4xx, and throws stale_seq and build_finished as they are", async () => {
+    for (const [status, code] of [[409, "stale_seq"], [409, "build_finished"], [402, "insufficient_credits"], [404, "not_found"]] as const) {
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValueOnce(json({ error: code }, status));
+      await expect(sendTurn("b", body)).rejects.toMatchObject({ code, status });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("waits 3 s and retries on 409 turn_in_progress, for 5 minutes at most", async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: "turn_in_progress" }, 409)).mockResolvedValueOnce(json({ error: "turn_in_progress" }, 409)).mockResolvedValueOnce(json(turn));
+    const done = sendTurn("b", body);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await done).toEqual(turn);
+
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => json({ error: "turn_in_progress" }, 409));
+    const stuck = sendTurn("b", body).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(5 * 60 * 1000 + 6000);
+    expect(await stuck).toMatchObject({ code: "turn_in_progress" });
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(90);
+  });
+
+  it("an abort ends the waiting before a retry but never a request in flight", async () => {
+    const controller = new AbortController();
+    fetchMock.mockRejectedValueOnce(new TypeError("offline"));
+    const result = sendTurn("b", body, controller.signal).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort();
+    expect((await result).name).toBe("AbortError");
+    expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
+  });
+
+  it("reads the error body once", async () => {
+    const response = json({ error: "x" }, 409);
+    const text = vi.spyOn(response, "json");
+    fetchMock.mockResolvedValueOnce(response);
+    await expect(finishBuild("b", "failed")).rejects.toMatchObject({ code: "x" });
+    expect(text).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("downloads", () => {
+  it("resolves absolute links as they are and relative /api links on the backend", () => {
+    expect(resolveDownloadUrl("https://files.example/x?sig=1")).toBe("https://files.example/x?sig=1");
+    expect(resolveDownloadUrl("/api/studio/v2/files/a?sig=1")).toBe(`${SLICER_BACKEND_URL}/api/studio/v2/files/a?sig=1`);
+  });
+
+  it("posts download-url, fetches the link without cookies and names the file", async () => {
+    fetchMock.mockResolvedValueOnce(json({ url: "/api/studio/v2/files/a?sig=1" }));
+    const fetchFile = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "content-disposition": 'attachment; filename="part.stl"' } }));
+    const file = await downloadGenerationFile("g1", "stl", fetchFile as unknown as typeof fetch);
+    expect(file.fileName).toBe("part.stl");
+    expect(file.bytes.byteLength).toBe(3);
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/editor\/generations\/g1\/download-url$/);
+    expect(fetchFile).toHaveBeenCalledWith(`${SLICER_BACKEND_URL}/api/studio/v2/files/a?sig=1`, { credentials: "omit" });
+  });
+});
+
+describe("photo upload", () => {
+  const big = new File([new Uint8Array(UPLOAD_MAX_BYTES + 10)], "big.jpg", { type: "image/jpeg" });
+  it("leaves a small photo and shrinks a large one in steps to 4 MB or less", async () => {
+    const small = new File([new Uint8Array(10)], "s.jpg");
+    expect(await fitPhotoForUpload(small, async () => { throw new Error("no"); })).toBe(small);
+    const sizes: Record<number, number> = { 2048: UPLOAD_MAX_BYTES + 5, 1600: UPLOAD_MAX_BYTES - 1 };
+    const seen: number[] = [];
+    const fitted = await fitPhotoForUpload(big, async (_file, px) => { seen.push(px); return new File([new Uint8Array(sizes[px] ?? 1)], "photo.jpg"); });
+    expect(seen).toEqual([2048, 1600]);
+    expect(fitted.size).toBeLessThanOrEqual(UPLOAD_MAX_BYTES);
+  });
+  it("refuses a photo that stays too large", async () => {
+    await expect(fitPhotoForUpload(big, async () => new File([new Uint8Array(UPLOAD_MAX_BYTES + 1)], "p.jpg"))).rejects.toMatchObject({ code: "image_too_large" });
+  });
+  it("sends multipart with the cookie", async () => {
+    fetchMock.mockResolvedValueOnce(json({ generationId: "g" }));
+    await uploadPhoto(new File([new Uint8Array(5)], "a.jpg"), { mode: "image_to_3d" });
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/editor\/upload$/);
+    expect(fetchMock.mock.calls[0][1].body).toBeInstanceOf(FormData);
+    expect(fetchMock.mock.calls[0][1].credentials).toBe("include");
+  });
+});
+
+describe("pollGeneration", () => {
+  it("polls at the studio's cadence and gives up after three failures in a row", async () => {
+    fetchMock.mockResolvedValueOnce(json({ id: "g", status: "queued" })).mockResolvedValueOnce(json({ id: "g", status: "running" })).mockResolvedValueOnce(json({ id: "g", status: "done" }));
+    const updates: string[] = [];
+    const done = pollGeneration("g", (g) => updates.push(g.status));
+    await vi.advanceTimersByTimeAsync(2000);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect((await done).status).toBe("done");
+    expect(updates).toEqual(["queued", "running", "done"]);
+
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => json({ error: "x" }, 500));
+    const failing = pollGeneration("g", () => undefined).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await failing).toMatchObject({ status: 500 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});

@@ -1,0 +1,31 @@
+/**
+ * 3DnaKlik fork: where the AI panel's account and builds live (README "3DnaKlik fork", the AI panel).
+ * The values come from apps/web/.env.production; Next puts NEXT_PUBLIC_* into the browser at build time, so every
+ * name is spelled out in full here. Nothing in this file contacts a server.
+ */
+
+/** The main site's origin, without a trailing slash: the editor calls `${MAIN_SITE_API}/api/editor/...`. */
+export const MAIN_SITE_API: string = (process.env.NEXT_PUBLIC_MAIN_SITE_API ?? "").trim().replace(/\/+$/, "");
+
+/** Where signed download links of a finished generation point (a relative `/api/...` link is read against it). */
+export const SLICER_BACKEND_URL: string = (process.env.NEXT_PUBLIC_SLICER_BACKEND_URL ?? "").trim().replace(/\/+$/, "");
+
+/**
+ * Whether the panel is offered at all: the static kill switch is on (`NEXT_PUBLIC_AI_PANEL=1`) and the main site is a
+ * valid https address, or `http://localhost` / `127.0.0.1` in development. `settings` is for tests; the default reads
+ * the build's own.
+ */
+export function aiPanelEnabled(settings: { panel?: string; api?: string; development?: boolean } = {}): boolean {
+  const panel = settings.panel ?? process.env.NEXT_PUBLIC_AI_PANEL;
+  const api = settings.api ?? MAIN_SITE_API;
+  const development = settings.development ?? process.env.NODE_ENV === "development";
+  if (panel !== "1") return false;
+  let url: URL;
+  try {
+    url = new URL(api);
+  } catch {
+    return false;
+  }
+  if (url.protocol === "https:") return url.hostname !== "";
+  return development && url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
+}

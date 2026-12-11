@@ -1,0 +1,242 @@
+import { MAIN_SITE_API, SLICER_BACKEND_URL } from "@/lib/forkAiConfig";
+
+/**
+ * 3DnaKlik fork: the AI panel's API client for the main site's /api/editor/* (the contract's section 1). Every call
+ * sends the visitor's session cookie (`credentials: 'include'`) and JSON; an error answer is `{ error: <code> }`, read
+ * once. Nothing here runs at import time.
+ */
+
+export type ToolResult = {
+  toolUseId: string;
+  ok: boolean;
+  content: string;
+  image?: { mediaType: "image/jpeg" | "image/png"; data: string };
+};
+
+export type BuildBalances = { free_gpu: number; paid: number };
+
+export type BuildTurn = {
+  buildId: string;
+  seq: number;
+  text: string;
+  toolCalls: { id: string; name: string; input: Record<string, unknown> }[];
+  done: boolean;
+  stopReason: "tool_use" | "end_turn" | "build_limit" | "refusal" | "error";
+  status?: "done" | "cancelled" | "failed";
+  charged?: boolean;
+  balances?: BuildBalances;
+};
+
+export type FinishAnswer = { buildId: string; status: "done" | "cancelled" | "failed"; charged: boolean; balances: BuildBalances };
+export type RouteAnswer = { route: "cad" | "mesh"; reason: string; refinedPrompt: string };
+export type DownloadFormat = "glb" | "stl" | "obj" | "fbx" | "3mf" | "mtl" | "textures";
+
+/** A failed call: `code` is the server's word (`unauthorized`, `insufficient_credits`, `stale_seq`, ...) or `network`. */
+export class AiApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly body: unknown;
+  constructor(code: string, status = 0, body: unknown = null) {
+    super(code);
+    this.name = "AiApiError";
+    this.code = code;
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/** The poll cadence and error backoff of the main site's studio. */
+export const GENERATION_POLL_MS = { queued: 2000, running: 3000, error: 5000 } as const;
+const MAX_POLL_ERRORS = 3;
+/** The proxy's body limit is 4.5 MB on Vercel; the main site's client keeps photos at 4 MB. */
+export const UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
+const UPLOAD_STEPS = [2048, 1600, 1280];
+const TURN_RETRY_MS = [1000, 2000, 4000];
+
+export function apiUrl(path: string): string {
+  return `${MAIN_SITE_API}/api/editor/${path}`;
+}
+
+/** Reads the answer once and throws AiApiError for an error status. */
+export async function readAnswer<T>(response: Response): Promise<T> {
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  if (!response.ok) {
+    const code = body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string" ? (body as { error: string }).error : `http_${response.status}`;
+    throw new AiApiError(code, response.status, body);
+  }
+  return (body ?? {}) as T;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, fetchFn: typeof fetch = fetch): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetchFn(apiUrl(path), { ...init, credentials: "include", headers: { accept: "application/json", ...(init.headers ?? {}) } });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
+    throw new AiApiError("network", 0, null);
+  }
+  return readAnswer<T>(response);
+}
+
+function post<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
+}
+
+export const getPricing = () => request<unknown>("pricing");
+export const routePrompt = (prompt: string, locale: "sl" | "en") => post<RouteAnswer>("editor-builds/route", { prompt, locale });
+export const startBuild = (input: { toolset: string; prompt: string; locale: "sl" | "en"; scene: unknown }) => post<BuildTurn>("editor-builds", input);
+/** Idempotent: a finished build answers with its final state. */
+export const finishBuild = (id: string, outcome: "cancelled" | "failed") => post<FinishAnswer>(`editor-builds/${id}/finish`, { outcome });
+export const textImage = (body: Record<string, unknown>) => post<unknown>("text-image", body);
+export const createGeneration = (body: Record<string, unknown>) => post<unknown>("generations", { ...body, source: "editor" });
+export const getGeneration = (id: string) => request<GenerationLike>(`generations/${id}`);
+export const cancelGeneration = (id: string) => post<unknown>(`generations/${id}/cancel`, {});
+export const printGeneration = (id: string) => post<{ fileId: string; quoteUrl: string }>(`generations/${id}/print`, {});
+
+export type GenerationLike = { id: string; status: "queued" | "running" | "done" | "failed" | "cancelled"; [key: string]: unknown };
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new DOMException("aborted", "AbortError"));
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(new DOMException("aborted", "AbortError"));
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+const retryable = (error: unknown) => error instanceof AiApiError && (error.code === "network" || [502, 503, 504].includes(error.status));
+const inProgress = (error: unknown) => error instanceof AiApiError && error.status === 409 && error.code === "turn_in_progress";
+/** The server is still computing the same turn (a dropped connection, a slow Claude): wait this long, this long in all. */
+export const TURN_IN_PROGRESS_MS = 3000;
+export const TURN_IN_PROGRESS_MAX_MS = 5 * 60 * 1000;
+
+/**
+ * One answer of the tool results of BuildTurn `seq`. A dropped connection, 502, 503 or 504 is retried up to three
+ * times (1 s, 2 s, 4 s) with the same `seq`: the server answers a repeated seq with the stored turn. 409
+ * `turn_in_progress` (the server still computes this turn) is retried every 3 s for up to 5 minutes. `stale_seq` and
+ * `build_finished` are thrown as they are. `signal` only ends the waiting before a retry; a request already in flight
+ * is never aborted, or the build would be left unknown.
+ */
+export async function sendTurn(id: string, body: { seq: number; toolResults: ToolResult[] }, signal?: AbortSignal): Promise<BuildTurn> {
+  let failures = 0;
+  let waited = 0;
+  for (;;) {
+    try {
+      return await post<BuildTurn>(`editor-builds/${id}/turn`, body);
+    } catch (error) {
+      if (inProgress(error)) {
+        if (waited >= TURN_IN_PROGRESS_MAX_MS) throw error;
+        waited += TURN_IN_PROGRESS_MS;
+        await abortableSleep(TURN_IN_PROGRESS_MS, signal);
+      } else if (retryable(error) && failures < TURN_RETRY_MS.length) {
+        await abortableSleep(TURN_RETRY_MS[failures], signal);
+        failures += 1;
+      } else {
+        throw error;
+      }
+    }
+  }
+}
+
+export function pollGeneration(id: string, onUpdate: (generation: GenerationLike) => void, signal?: AbortSignal): Promise<GenerationLike> {
+  return (async () => {
+    let errors = 0;
+    for (;;) {
+      if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+      let generation: GenerationLike;
+      try {
+        generation = await getGeneration(id);
+        errors = 0;
+      } catch (error) {
+        if (signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
+        if (error instanceof AiApiError && (error.status === 404 || error.status === 400)) throw error;
+        errors += 1;
+        if (errors >= MAX_POLL_ERRORS) throw error;
+        await abortableSleep(GENERATION_POLL_MS.error, signal);
+        continue;
+      }
+      onUpdate(generation);
+      if (["done", "failed", "cancelled"].includes(generation.status)) return generation;
+      await abortableSleep(generation.status === "running" ? GENERATION_POLL_MS.running : GENERATION_POLL_MS.queued, signal);
+    }
+  })();
+}
+
+/** Re-encodes `file` as JPEG with its longest side at most `maxPx`; the default draws on a canvas, tests inject one. */
+export type PhotoEncoder = (file: File, maxPx: number) => Promise<File>;
+
+export const canvasPhotoEncoder: PhotoEncoder = async (file, maxPx) => {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const scale = Math.min(1, maxPx / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("canvas_unavailable");
+    // White matte: a transparent PNG would flatten to black otherwise.
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, width, height);
+    context.drawImage(bitmap, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+    if (!blob) throw new Error("encode_failed");
+    return new File([blob], "photo.jpg", { type: "image/jpeg" });
+  } finally {
+    bitmap.close();
+  }
+};
+
+/** A photo of 4 MB or less goes up as it is; a larger one is re-encoded from the original at 2048, 1600, then 1280 px. */
+export async function fitPhotoForUpload(file: File, encode: PhotoEncoder = canvasPhotoEncoder): Promise<File> {
+  if (file.size <= UPLOAD_MAX_BYTES) return file;
+  let smallest = file;
+  for (const maxPx of UPLOAD_STEPS) {
+    const candidate = await encode(file, maxPx);
+    if (candidate.size < smallest.size) smallest = candidate;
+    if (candidate.size <= UPLOAD_MAX_BYTES) return candidate;
+  }
+  throw new AiApiError("image_too_large", 413, { error: "image_too_large", bytes: smallest.size, limit: UPLOAD_MAX_BYTES });
+}
+
+/** Photo to 3D: the same fields and answer as the main site's `/api/app/upload`. */
+export async function uploadPhoto(file: File, fields: Record<string, string> = {}, encode?: PhotoEncoder): Promise<unknown> {
+  const fitted = await fitPhotoForUpload(file, encode);
+  const form = new FormData();
+  form.append("image", fitted, fitted.name || "photo.jpg");
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
+  return request<unknown>("upload", { method: "POST", body: form });
+}
+
+/** The address a signed download link names: an absolute one as it is, a relative `/api/...` one on the backend. */
+export function resolveDownloadUrl(url: string): string {
+  return /^https?:\/\//i.test(url) ? url : `${SLICER_BACKEND_URL}${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+/** The file of a finished generation: a signed link, fetched without the cookies (the backend's CORS allows this site). */
+export async function downloadGenerationFile(id: string, format: DownloadFormat, fetchFn: typeof fetch = fetch): Promise<{ bytes: ArrayBuffer; fileName: string }> {
+  const answer = await post<{ url?: unknown }>(`generations/${id}/download-url`, { format });
+  if (typeof answer.url !== "string" || answer.url === "") throw new AiApiError("download_url_missing", 502, answer);
+  let response: Response;
+  try {
+    response = await fetchFn(resolveDownloadUrl(answer.url), { credentials: "omit" });
+  } catch {
+    throw new AiApiError("network", 0, null);
+  }
+  if (!response.ok) throw new AiApiError(`http_${response.status}`, response.status, null);
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const named = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition)?.[1];
+  return { bytes: await response.arrayBuffer(), fileName: named ? decodeURIComponent(named) : `${id}.${format}` };
+}
