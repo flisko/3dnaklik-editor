@@ -1,4 +1,5 @@
 import { aiPanelName } from "@/lib/forkAiConfig";
+import { aiLang, ENGINE_LABELS, ENGINE_LEGEND, PHOTO_ONLY_IMAGES, PRIVACY, privacyUrl, type AiLang } from "@/lib/forkAiFrontDoorText";
 
 /**
  * 3DnaKlik fork: the words of the AI panel (components/ForkAi*.tsx), in English and Slovenian like forkFooter.ts; every
@@ -6,12 +7,9 @@ import { aiPanelName } from "@/lib/forkAiConfig";
  * tool step of a build, a sentence and a next action per error code, and the print check's findings.
  */
 
-export type AiLang = "en" | "sl";
-
-/** The panel's language: Slovenian for Slovenian, English for every other interface language (as the footer does). */
-export function aiLang(language: string): AiLang {
-  return language === "sl" ? "sl" : "en";
-}
+// The language, the engine names, the privacy line and the photo check are written once, in forkAiFrontDoorText.ts: the
+// front door's small chunk imports that file instead of this one. The panel's code keeps importing them from here.
+export { aiLang, privacyUrl, type AiLang };
 
 /** The Slovenian form for a count, by its last two digits: one (1), two (2), few (3, 4), other. */
 function slPlural(n: number, [one, two, few, other]: readonly [string, string, string, string]): string {
@@ -23,12 +21,6 @@ function slPlural(n: number, [one, two, few, other]: readonly [string, string, s
 export function credits(n: number, lang: AiLang): string {
   if (lang === "en") return `${n} ${n === 1 ? "credit" : "credits"}`;
   return `${n} ${slPlural(n, ["kredit", "kredita", "krediti", "kreditov"])}`;
-}
-
-/** The privacy policy in the panel's language: the configured page, its /sl/ swapped for /en/ in English. */
-export function privacyUrl(lang: AiLang, configured: string | undefined = process.env.NEXT_PUBLIC_PRIVACY_URL): string {
-  const url = configured?.trim() ?? "";
-  return lang === "en" ? url.replace("/sl/", "/en/") : url;
 }
 
 const TEXT = {
@@ -68,23 +60,23 @@ const TEXT = {
       expired: "This code has expired. Send a new one.",
       resend: "Send a new code",
     },
-    privacyBefore: "AI requests are processed by Anthropic (Claude) and Meshy (3D models). ",
-    privacyLink: "Privacy policy",
+    privacyBefore: PRIVACY.en.before,
+    privacyLink: PRIVACY.en.link,
     signedInAs: "Signed in as",
     balance: "Balance",
     balanceDetail: (free: string, paid: string) => `${free} free (for editable parts), ${paid} bought`,
     buyCredits: "Buy credits",
-    engine: "Engine",
+    engine: ENGINE_LEGEND.en,
     engines: {
-      auto: ["Auto", "Picks the way that fits your description"],
-      cad: ["Editable part", "Claude (Anthropic) builds it with the editor's shapes"],
-      mesh: ["Sculpted shape", "Meshy makes a 3D mesh"],
+      auto: [ENGINE_LABELS.en.auto, "Picks the way that fits your description"],
+      cad: [ENGINE_LABELS.en.cad, "Claude (Anthropic) builds it with the editor's shapes"],
+      mesh: [ENGINE_LABELS.en.mesh, "Meshy makes a 3D mesh"],
     },
     prompt: "Describe what to make",
     count: (used: number, max: number) => `${used} / ${max}`,
     photo: "Photo",
     photoHint: "JPG, PNG or WebP. Meshy makes a 3D model of it.",
-    photoOnlyImages: "Choose a picture file (JPG, PNG or WebP).",
+    photoOnlyImages: PHOTO_ONLY_IMAGES.en,
     removePhoto: "Remove the photo",
     continue: "Continue",
     routing: "Reading your description…",
@@ -191,23 +183,23 @@ const TEXT = {
       expired: "Koda je potekla. Pošlji novo.",
       resend: "Pošlji novo kodo",
     },
-    privacyBefore: "Zahteve AI obdelujeta Anthropic (Claude) in Meshy (3D modeli). ",
-    privacyLink: "Politika zasebnosti",
+    privacyBefore: PRIVACY.sl.before,
+    privacyLink: PRIVACY.sl.link,
     signedInAs: "Tvoj račun:",
     balance: "Stanje",
     balanceDetail: (free: string, paid: string) => `brezplačni: ${free} (za urejljive dele), kupljeni: ${paid}`,
     buyCredits: "Kupi kredite",
-    engine: "Način",
+    engine: ENGINE_LEGEND.sl,
     engines: {
-      auto: ["Samodejno", "Izbere pot, ki ustreza tvojemu opisu"],
-      cad: ["Urejljiv del", "Claude (Anthropic) ga zgradi iz oblik urejevalnika"],
-      mesh: ["Oblikovan model", "Meshy naredi 3D mrežo"],
+      auto: [ENGINE_LABELS.sl.auto, "Izbere pot, ki ustreza tvojemu opisu"],
+      cad: [ENGINE_LABELS.sl.cad, "Claude (Anthropic) ga zgradi iz oblik urejevalnika"],
+      mesh: [ENGINE_LABELS.sl.mesh, "Meshy naredi 3D mrežo"],
     },
     prompt: "Opiši, kaj naj nastane",
     count: (used: number, max: number) => `${used} / ${max}`,
     photo: "Fotografija",
     photoHint: "JPG, PNG ali WebP. Meshy iz nje naredi 3D model.",
-    photoOnlyImages: "Izberi slikovno datoteko (JPG, PNG ali WebP).",
+    photoOnlyImages: PHOTO_ONLY_IMAGES.sl,
     removePhoto: "Odstrani fotografijo",
     continue: "Naprej",
     routing: "Berem tvoj opis …",

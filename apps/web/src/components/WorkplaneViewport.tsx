@@ -67,7 +67,8 @@ import { highestTapeIdNumber, readTape, readTapeWholeEdges, savedTape, writeTape
 import { tapeAddAfterClick, tapeMenuOpensMeasuring } from "@/lib/tapeMenu";
 import { rememberCameraView, useDesignViews } from "@/components/workplane/cameraViews";
 import { timedCameraDamping } from "@/lib/cameraInertia";
-import { FIT_VIEW_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel
+import forkDynamic from "next/dynamic"; // 3DnaKlik fork: the AI front door, in a chunk of its own
+import { aiPanelEnabled, FIT_VIEW_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel and its front door
 import { fitCameraDepthRange, frameBounds, panCameraTo, resetCamera, selectionBounds, startViewOf, setCameraOntoPlane, setCameraToViewDirection, setCameraToViewFace, setViewCubeKeepsTurn, stepCameraTurn, syncViewCube, toggleCameraProjection, zoomCameraBy } from "@/components/workplane/cameraRig";
 import { disposeCutPreviewResources, renderFrame } from "@/components/workplane/renderFrame";
 import { DIMENSION_FORMULA_FIELDS, formulaMatchesMillimeters, formulaToRemember, withFieldFormula } from "@/lib/fieldFormulas";
@@ -157,6 +158,9 @@ export type { LayFlatPick } from "@/components/workplane/viewportPicking";
 import { MIN_ELEVATION, MAX_ELEVATION, ResizeSigns, ResizeAnchorMemory, TransformDragState, TransformDragItem, ResizeSnapSide, cornerKeepsBothSides, heightDragHasNewHeight, snapResizeSides, snapValue, selectionWorldYBounds, resizeSignsForHandle, resizeAnchorPointForFrame, resizeCenterFromAnchor, resizeSignsForDimension, patchKeepingWorldCenter, patchWithResizeAnchor, patchWithUniformHeightScale, resizeShapeFromFrameHandle, resizeShapeAlongFrameNormal, resizeSelectionFromHandle, scaleSelectionItems } from "./workplane/viewportResize";
 import { pulleySizedPatch } from "@/lib/pulleyGeometry";
 import { setPickRayFromCamera } from "@/lib/cameraRay";
+
+// 3DnaKlik fork: the AI front door (ForkAiFrontDoor.tsx), a small chunk loaded only on an empty design while NEXT_PUBLIC_AI_PANEL is on.
+const ForkAiFrontDoor = forkDynamic(() => import("@/components/ForkAiFrontDoor").then((loaded) => loaded.ForkAiFrontDoor), { ssr: false });
 
 const WORKSPACE_DEFAULTS_STORAGE_PREFIX = "layerling.workspaceDefault.";
 const CORNER_RULER_DEFAULT_ARM_X = 100;
@@ -10808,6 +10812,8 @@ export function WorkplaneViewport({
       {viewScrollbarsOn && !pickOnly ? <ViewScrollbars threeRef={threeRef} /> : null}
       {/* An empty design says where to start, and that a tool can be found by its name (31.10.2026). */}
       {shapes.length === 0 && !pickOnly ? <p className="workplane-empty-hint">{t("editor.emptyHint")}</p> : null}
+      {/* 3DnaKlik fork: an empty design asks what to make (ForkAiFrontDoor.tsx); the hint above stays. */}
+      {shapes.length === 0 && !pickOnly && aiPanelEnabled() ? <ForkAiFrontDoor projectId={projectId} /> : null}
       {secondViewWindow ? <SecondViewWindow popup={secondViewWindow} showHoverHints={workspace.showHoverHints} hoverHintsOffOnWorkplaneOnly={workspace.hoverHintsOffOnWorkplaneOnly} threeRef={threeRef} projectId={projectId} getSelectedIds={getSelectedIds} onClosed={closeSecondView} /> : null}
 
       {viewBars.viewBar ? (

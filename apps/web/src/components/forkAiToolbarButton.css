@@ -1,0 +1,53 @@
+/*
+ * 3DnaKlik fork: the "✦ Build with AI" pill (components/ForkAiToolbarButton.tsx) in the title row and in the focus
+ * mode bar. Imported by the component, which the editor's main code loads, so it is here from the first paint. The
+ * accent is the editor's own (--primary, cyan in the brand theme), with the mockup's AI cyan where no theme sets it;
+ * text on it is the brand's dark ink (white on cyan fails WCAG).
+ */
+
+.fork-ai-toolbar-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  color: #06060f;
+  background: var(--primary, #22b8d8);
+  border: 0;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fork-ai-toolbar-pill:hover {
+  background: color-mix(in srgb, var(--primary, #22b8d8) 84%, white);
+}
+
+.fork-ai-toolbar-pill:focus-visible {
+  outline: 2px solid #a78bfa;
+  outline-offset: 2px;
+}
+
+.fork-ai-toolbar-pill-short {
+  display: none;
+}
+
+/* A narrow title row (the editor's own break, where the claim and the theme's name give way too): "✦ AI". */
+@media (max-width: 1100px) {
+  .fork-ai-toolbar-pill-long {
+    display: none;
+  }
+
+  .fork-ai-toolbar-pill-short {
+    display: inline;
+  }
+
+  .fork-ai-toolbar-pill {
+    padding: 0 10px;
+  }
+}

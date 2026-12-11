@@ -1,0 +1,370 @@
+/*
+ * 3DnaKlik fork: the front door on an empty design (components/ForkAiFrontDoor.tsx), centred over the canvas as in
+ * screen 1 of docs/superpowers/specs/2026-12-11-ai-ux-polish-mockup.html.
+ *
+ * Imported by the component, so it loads with the front door's chunk; the brand theme generator only reads the sheets
+ * layout.tsx imports, so these colours are the brand's own already (3dnaklik.si tokens, as forkAiPanel.css). The accent
+ * is the editor's own (--primary, cyan in the brand theme), with the mockup's AI cyan where no theme sets it.
+ *
+ * Manual CAD comes first: the overlay lets every pointer through to the canvas and the ribbon; only the card takes it.
+ * It sits at the empty hint's level (z-index 2), under the view cube, the camera bars and the editor's windows; only on
+ * a phone, where those bars cover most of the plate, does the card go over them (below).
+ */
+
+.fork-ai-front-door {
+  --fd-text: #e8e6f5;
+  --fd-strong: #f5f4fc;
+  --fd-soft: #c4c2dc;
+  --fd-muted: #9d9bba;
+  --fd-line: #3d3e56;
+  --fd-field: #39426a;
+  --fd-card: rgba(21, 26, 44, 0.94);
+  --fd-chip: #121730;
+  --fd-hover: #262744;
+  --fd-accent: var(--primary, #22b8d8);
+  --fd-ink: #06060f;
+  --fd-red: #ff8a70;
+  --fd-focus: #a78bfa;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  /* One cell the size of the plate, so the card's max-height has something to hold to where it scrolls (below). */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  /* A little above the middle, as in the mockup, and clear of the empty hint at the bottom. */
+  padding: 16px 16px 76px;
+  pointer-events: none;
+  container: fork-ai-front-door / inline-size;
+}
+
+.fork-ai-front-door-card {
+  width: min(560px, 100%);
+  max-height: 100%;
+  pointer-events: auto;
+  color: var(--fd-text);
+  text-align: left;
+  animation: fork-ai-front-door-in 240ms ease-out both;
+}
+
+@keyframes fork-ai-front-door-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.fork-ai-front-door :where(a, button, input, textarea):focus-visible {
+  outline: 2px solid var(--fd-focus);
+  outline-offset: 2px;
+}
+
+.fork-ai-front-door-heading {
+  margin: 0 0 4px;
+  color: var(--fd-strong);
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  /* The grid of the plate runs under the words. */
+  text-shadow: 0 1px 14px rgba(6, 6, 15, 0.9);
+}
+
+.fork-ai-front-door-subtitle {
+  margin: 0 0 14px;
+  color: var(--fd-soft);
+  font-size: 14px;
+  line-height: 1.45;
+  text-shadow: 0 1px 10px rgba(6, 6, 15, 0.9);
+}
+
+/* ---------- the composer ---------- */
+
+.fork-ai-front-door-composer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  background: var(--fd-card);
+  border: 1px solid var(--fd-field);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.53);
+}
+
+.fork-ai-front-door-composer:focus-within {
+  border-color: var(--fd-accent);
+}
+
+.fork-ai-front-door-composer:has(textarea:focus-visible) {
+  outline: 2px solid var(--fd-focus);
+  outline-offset: 2px;
+}
+
+.fork-ai-front-door-composer textarea {
+  width: 100%;
+  min-height: 52px;
+  max-height: 160px;
+  padding: 2px 0;
+  resize: none;
+  field-sizing: content;
+  color: var(--fd-strong);
+  background: transparent;
+  border: 0;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.fork-ai-front-door-composer textarea::placeholder {
+  color: var(--fd-muted);
+}
+
+/* The composer shows the focus (above): the field's own ring would sit inside it. */
+.fork-ai-front-door .fork-ai-front-door-composer textarea:focus-visible {
+  outline: none;
+}
+
+.fork-ai-front-door-error {
+  margin: 0;
+  color: var(--fd-red);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.fork-ai-front-door-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fork-ai-front-door-engines {
+  display: inline-flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--fd-line);
+  border-radius: 8px;
+}
+
+.fork-ai-front-door-engine {
+  position: relative;
+  padding: 5px 9px;
+  color: var(--fd-muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The radios stay in the page for the keyboard and screen readers; the label is what shows. */
+.fork-ai-front-door-engine input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.fork-ai-front-door-engine + .fork-ai-front-door-engine {
+  border-left: 1px solid var(--fd-line);
+}
+
+.fork-ai-front-door-engine:hover {
+  color: var(--fd-strong);
+  background: var(--fd-hover);
+}
+
+.fork-ai-front-door-engine.active {
+  color: #95e6ff;
+  background: #212943;
+}
+
+.fork-ai-front-door-engine:has(input:focus-visible) {
+  outline: 2px solid var(--fd-focus);
+  outline-offset: -2px;
+}
+
+.fork-ai-front-door-photo,
+.fork-ai-front-door-build {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fork-ai-front-door-photo {
+  padding: 0 10px;
+  color: var(--fd-soft);
+  background: transparent;
+  border: 1px solid var(--fd-line);
+  font-size: 12px;
+}
+
+.fork-ai-front-door-photo:hover {
+  color: var(--fd-strong);
+  background: var(--fd-hover);
+}
+
+.fork-ai-front-door-build {
+  margin-left: auto;
+  padding: 0 14px;
+  color: var(--fd-ink);
+  background: var(--fd-accent);
+  border: 0;
+}
+
+.fork-ai-front-door-build:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fd-accent) 84%, white);
+}
+
+.fork-ai-front-door-build:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.fork-ai-front-door-privacy {
+  margin: 8px 2px 0;
+  color: var(--fd-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-shadow: 0 1px 8px rgba(6, 6, 15, 0.9);
+}
+
+.fork-ai-front-door-privacy a {
+  color: var(--fd-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---------- the examples, and starting empty ---------- */
+
+.fork-ai-front-door-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fork-ai-front-door-chip {
+  padding: 5px 11px;
+  color: #cfd3e6;
+  background: var(--fd-chip);
+  border: 1px solid var(--fd-line);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.fork-ai-front-door-chip:hover {
+  color: var(--fd-strong);
+  border-color: var(--fd-accent);
+}
+
+.fork-ai-front-door-skip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 12px;
+}
+
+.fork-ai-front-door-link {
+  padding: 2px 0;
+  color: var(--fd-text);
+  background: transparent;
+  border: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-shadow: 0 1px 8px rgba(6, 6, 15, 0.9);
+  cursor: pointer;
+}
+
+.fork-ai-front-door-link:hover {
+  color: var(--fd-strong);
+}
+
+.fork-ai-front-door-off {
+  color: var(--fd-muted);
+}
+
+/* ---------- narrow: a phone, or a window shared with the editor's panels ---------- */
+
+@container fork-ai-front-door (max-width: 520px) {
+  .fork-ai-front-door-heading {
+    font-size: 21px;
+  }
+
+  .fork-ai-front-door-subtitle {
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+
+  /* The engine switch on a line of its own, Photo and Build below it. */
+  .fork-ai-front-door-engines {
+    display: flex;
+    flex: 1 1 100%;
+  }
+
+  .fork-ai-front-door-engine {
+    flex: 1 1 auto;
+    padding-inline: 6px;
+  }
+
+  /* A phone does not zoom into a field whose text is 16 px or more. */
+  .fork-ai-front-door-composer textarea {
+    font-size: 16px;
+  }
+}
+
+/* Where the plate may be too short for it, the card scrolls; it clips then, so the focus rings get room inside it and
+   the composer's shadow goes. Elsewhere it does not clip, and the shadow and rings show whole, as in the mockup. */
+@media (max-width: 600px), (max-height: 640px) {
+  .fork-ai-front-door-card {
+    padding: 6px;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .fork-ai-front-door-composer {
+    box-shadow: none;
+  }
+}
+
+/* A phone: the view bar and the cube cover most of the plate, and the hint takes several lines. The card goes over
+   them, from the top, on a ground of its own; beside it the pointer still goes through. */
+@media (max-width: 600px) {
+  .fork-ai-front-door {
+    z-index: 12;
+    place-items: start center;
+    padding: 8px;
+  }
+
+  .fork-ai-front-door-card {
+    padding: 14px 12px 12px;
+    background: #0d0d1a;
+    border: 1px solid var(--fd-line);
+    border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fork-ai-front-door-card {
+    animation: none;
+  }
+
+  .fork-ai-front-door-chip {
+    transition: none;
+  }
+}
