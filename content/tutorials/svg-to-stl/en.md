@@ -64,31 +64,9 @@ Keep heights at whole multiples of your layer height, so the slicer does not rou
 - **A stencil:** place a {{ui:shape.box}} 1 mm high, move the logo over it, make the logo a {{ui:inspector.hole}} and set its {{ui:prop.positionZ}} to 0, so it reaches through. Select both, click {{ui:stencilBridges.title}} in the {{ui:editor.section.splitShape}} group, set {{ui:stencilBridges.width}} and {{ui:stencilBridges.count}}, then {{ui:stencilBridges.apply}}: bridges keep the middles of letters from falling out.
 - **A cookie cutter:** select the logo, click {{ui:editor.tool.cookieCutter}} in the same group, then {{ui:cookieCutter.apply}}. You get a 1.2 mm wall 15 mm high with a cutting edge and a flat rim, mirrored so the logo comes out the right way round on the dough. [How to make a custom cookie cutter](/tutorials/custom-cookie-cutter-3d-print.html) covers its settings and printing.
 
-## How do you make a 3D model from a picture?
+## What about a PNG or JPG picture?
 
-The editor turns a PNG or JPG into a flat outline with height: a sign, a badge, a cookie cutter.
-
-**Quick:** import the picture like an SVG. It is traced into a sketch body 50 mm wide, unless you type a width. Whatever is not background becomes the shape: the background is the part, dark or light, that covers more of the picture's edge, and transparent pixels never count. A few hundred pixels or more give a smooth edge.
-
-**With control,** in sketch mode:
-
-1. At the top, switch from {{ui:editor.modeGeometry}} to {{ui:editor.modeSketch}} and click {{ui:sketch.extrude}}.
-2. Click {{ui:sketch.addImage}}, choose the picture and drag its corners to the size the part should have, or use {{ui:sketch.calibrateImage}} with a distance you know.
-3. In the picture's settings, click {{ui:sketch.traceImage}}. The outline shows in red.
-4. Under {{ui:sketch.tracePart}}, pick {{ui:sketch.traceDark}}, {{ui:sketch.traceLight}} or, for a photo of a thing on a plain background, {{ui:sketch.traceObject}}.
-5. Adjust the settings below until the red outline matches.
-6. Click {{ui:sketch.traceApply}}, then {{ui:sketch.finishSketch}}. The body stands 10 mm high; set its {{ui:prop.height}}.
-
-The settings:
-
-- **{{ui:sketch.traceThreshold}}** (2 to 98 %) sets where dark turns light; it starts where the picture splits.
-- **{{ui:sketch.tracePoints}}:** fewer give smoother curves, more follow the picture closely.
-- **{{ui:sketch.traceCorners}}** (10° to 180°, starting at 45°): a sharper turn becomes a corner.
-- **{{ui:sketch.traceSpeck}}** sets, in mm, how small a speck is dropped; **{{ui:sketch.traceHoles}}** keeps the middle of an A.
-- **{{ui:sketch.tracePickAreas}}** cuts out a window or an eye you click; {{ui:sketch.traceAreaTolerance}} (1 to 50 %, starting at 12 %) sets how alike its colours must be.
-- **{{ui:sketch.traceLasso}}** catches a shape before a busy background: click roughly along its edge.
-
-Clear contrast traces best. More in [A picture as template](/guide/sketches.html#a-picture-as-template). For a full 3D model from a photo, such as a figure or a pet, the [3DnaKlik AI studio](https://3dnaklik.si/en/blog/iz-fotografije-do-3d-tiska-ai-studio) does that.
+A PNG or JPG imports the same way: it is traced into an outline and comes in as a sketch body at the width you type. Which pictures trace cleanly and how to clean up a trace in sketch mode is explained in [Image to STL](/tutorials/image-to-stl.html), which also says where to turn for a lithophane or a 3D model from a photo.
 
 ## Common problems and fixes
 

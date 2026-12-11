@@ -64,31 +64,9 @@ Višine naj bodo celi večkratniki višine plasti, da jih rezalnik ne zaokroži.
 - **Šablona:** postavi {{ui:shape.box}}, visok 1 mm, premakni logotip nadenj, ga nastavi kot {{ui:inspector.hole}} in polje {{ui:prop.positionZ}} nastavi na 0, da seže skozi ploščo. Izberi oba, v skupini {{ui:editor.section.splitShape}} klikni {{ui:stencilBridges.title}}, nastavi {{ui:stencilBridges.width}} in {{ui:stencilBridges.count}} ter klikni {{ui:stencilBridges.apply}}: mostički držijo sredine črk, da ne izpadejo.
 - **Modelček za piškote:** izberi logotip, v isti skupini klikni {{ui:editor.tool.cookieCutter}} in nato {{ui:cookieCutter.apply}}. Dobiš 1,2 mm debelo in 15 mm visoko steno z rezilom ter ravnim robom za pritiskanje. Obris je prezrcaljen, zato se logotip v testu odtisne pravilno. Nastavitve in tisk opisuje vodič [Kako narediti modelček za piškote s 3D tiskalnikom](/vodici/modelcki-za-piskote-3d-tisk.html).
 
-## Kako narediš 3D model iz slike?
+## Kaj pa slika PNG ali JPG?
 
-Urejevalnik iz slike PNG ali JPG naredi ploščat obris z višino: tablo, značko ali modelček za piškote.
-
-**Hitro:** sliko uvozi kot SVG. Obriše se v skicirano telo, široko 50 mm, če ne vpišeš druge širine. Oblika postane vse, kar ni ozadje: ozadje je tisti del, temni ali svetli, ki zavzame več roba slike, prozorne slikovne pike pa nikoli ne štejejo. Slika z nekaj sto slikovnimi pikami ali več da gladek rob.
-
-**Z nadzorom,** v skicirnem načinu:
-
-1. Zgoraj preklopi s {{ui:editor.modeGeometry}} na {{ui:editor.modeSketch}} in klikni {{ui:sketch.extrude}}.
-2. Klikni {{ui:sketch.addImage}}, izberi sliko in jo za vogale povleci na velikost, ki naj jo ima del, ali pa uporabi {{ui:sketch.calibrateImage}} z razdaljo, ki jo poznaš.
-3. V nastavitvah slike klikni {{ui:sketch.traceImage}}. Obris se pokaže v rdečem.
-4. Pod {{ui:sketch.tracePart}} izberi {{ui:sketch.traceDark}}, {{ui:sketch.traceLight}} ali, za fotografijo predmeta na enotnem ozadju, {{ui:sketch.traceObject}}.
-5. Nastavitve spodaj spreminjaj, dokler se rdeči obris ne ujema s sliko.
-6. Klikni {{ui:sketch.traceApply}} in nato {{ui:sketch.finishSketch}}. Telo je visoko 10 mm; to spremeniš v polju {{ui:prop.height}}.
-
-Nastavitve:
-
-- **{{ui:sketch.traceThreshold}}** (2 do 98 %) določa, kje temno preide v svetlo; začne tam, kjer se slika razdeli na temni in svetli del.
-- **{{ui:sketch.tracePoints}}:** manj točk da bolj gladke krivulje, več jih natančneje sledi sliki.
-- **{{ui:sketch.traceCorners}}** (10° do 180°, na začetku 45°): ostrejši prelom postane oglišče.
-- **{{ui:sketch.traceSpeck}}** določa, do katere velikosti v milimetrih madeži odpadejo, **{{ui:sketch.traceHoles}}** pa ohrani sredino črke A.
-- **{{ui:sketch.tracePickAreas}}** izreže okno ali oko, na katero klikneš; {{ui:sketch.traceAreaTolerance}} (1 do 50 %, na začetku 12 %) določa, kako podobne morajo biti barve.
-- **{{ui:sketch.traceLasso}}** ujame obliko pred razgibanim ozadjem: klikaj približno ob njenem robu.
-
-Najbolje se obriše slika z jasnim kontrastom. Več v poglavju [Slika kot predloga](/navodila/skice.html#slika-kot-predloga). Za pravi 3D model iz fotografije, na primer figurico ali hišnega ljubljenčka, uporabi [AI studio 3DnaKlik](https://3dnaklik.si/sl/blog/iz-fotografije-do-3d-tiska-ai-studio).
+Slika PNG ali JPG se uvozi na enak način: urejevalnik jo obriše v obris in uvozi kot skicirano telo v širini, ki jo vpišeš. Katere slike se lepo obrišejo in kako obris počistiš v skici, razloži vodič [Slika v STL](/vodici/slika-v-stl-3d-model-iz-slike.html), ki pove tudi, kje iz fotografije narediš litofanijo ali 3D model.
 
 ## Pogoste težave in rešitve
 

@@ -1,13 +1,13 @@
 ---
 slug: custom-gridfinity-bins
-title: How to design custom Gridfinity bins and baseplates
+title: "Gridfinity generator: custom bins and baseplates in your browser"
 description: Use the free 3DnaKlik 3D Editor as a Gridfinity bin generator in your browser: custom bins and baseplates with dividers, labels and magnet holes.
 summary: Bins, baseplates and trays from the built-in Gridfinity shape, with dividers, labels, magnet holes and a plate sized to your drawer.
-updated: 2026-12-10
+updated: 2026-12-11
 time: 8 min
 level: beginner
 ---
-To design custom Gridfinity bins and baseplates, open the free 3DnaKlik 3D Editor in your browser, with no account needed, and add its built-in Gridfinity shape. Choose bin, baseplate or tray, type the size in 42 mm grid units, and add dividers, label shelves or magnet holes in the properties. Then export STL or 3MF and print without supports.
+The free 3DnaKlik 3D Editor works as a Gridfinity generator in your browser: open it, with no account needed, and add its built-in Gridfinity shape. Choose bin, baseplate or tray, type the size in 42 mm grid units, and add dividers, label shelves or magnet holes in the properties. Then export STL or 3MF and print without supports.
 
 Gridfinity is the open storage system by Zack Freedman: bins on a 42 mm grid that stand in a baseplate and stack on one another. The editor follows the published Gridfinity specification, so its bins fit baseplates from other generators, and the other way round. It is based on the open-source editor layerling and is not part of the Gridfinity project.
 

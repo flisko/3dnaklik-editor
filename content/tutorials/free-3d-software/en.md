@@ -1,6 +1,6 @@
 ---
 slug: free-3d-modeling-software-for-3d-printing
-title: "Free 3D modeling software for 3D printing: 7 programs compared"
+title: "Free 3D modeling and CAD software for 3D printing: 7 compared"
 description: Free 3D modeling software for 3D printing compared: browser or install, account, free-plan terms, STL, 3MF and STEP export, and which to pick.
 summary: Seven free 3D programs side by side: where they run, what the free plan allows, what they export for printing and which one suits your project.
 updated: 2026-12-11
