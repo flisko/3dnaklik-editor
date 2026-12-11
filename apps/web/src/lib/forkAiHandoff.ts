@@ -38,6 +38,22 @@ export function storePendingRequest(storage: Pick<Storage, "setItem"> | null, re
   }
 }
 
+function parsePending(raw: string | null, now: number): { prompt: string; engine: Engine } | null {
+  if (!raw) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object") return null;
+  const { prompt, engine, at } = value as Record<string, unknown>;
+  if (typeof prompt !== "string" || !isEngine(engine) || typeof at !== "number" || !Number.isFinite(at)) return null;
+  if (at > now || now - at > PENDING_MAX_AGE_MS) return null;
+  if (prompt.trim().length < PROMPT_MIN || prompt.length > PROMPT_MAX) return null;
+  return { prompt, engine };
+}
+
 /**
  * The pending request, once: the key is removed before anything is read from it, so a dock mounted again never takes
  * it twice. Null when there is none, or it is malformed, stale, from the future, of an unknown engine, or of a length
@@ -52,19 +68,17 @@ export function takePendingRequest(storage: Pick<Storage, "getItem" | "removeIte
   } catch {
     return null;
   }
-  if (!raw) return null;
-  let value: unknown;
+  return parsePending(raw, now);
+}
+
+/** Whether a request the dock would take is waiting, without taking it (the front door stays shut for it). */
+export function hasPendingRequest(storage: Pick<Storage, "getItem"> | null, now = Date.now()): boolean {
+  if (!storage) return false;
   try {
-    value = JSON.parse(raw);
+    return parsePending(storage.getItem(PENDING_KEY), now) !== null;
   } catch {
-    return null;
+    return false;
   }
-  if (!value || typeof value !== "object") return null;
-  const { prompt, engine, at } = value as Record<string, unknown>;
-  if (typeof prompt !== "string" || !isEngine(engine) || typeof at !== "number" || !Number.isFinite(at)) return null;
-  if (at > now || now - at > PENDING_MAX_AGE_MS) return null;
-  if (prompt.trim().length < PROMPT_MIN || prompt.length > PROMPT_MAX) return null;
-  return { prompt, engine };
 }
 
 export type AiDockState = { open: boolean; building: boolean };

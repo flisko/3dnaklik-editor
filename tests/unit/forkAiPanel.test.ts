@@ -754,6 +754,22 @@ describe("the AI panel", () => {
     expect(runBuild).toHaveBeenCalledTimes(1);
   });
 
+  it("a landing hand-off puts the caret in the composer, after the words; a plain open does not", async () => {
+    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ prompt: "wall hook for a 2 kg bag", engine: "cad", at: Date.now() }));
+    act(() => root!.render(createElement(ForkAiPanel)));
+    await flush();
+    expect(document.activeElement).toBe(composer());
+    expect(composer()!.selectionStart).toBe("wall hook for a 2 kg bag".length);
+    expect(composer()!.selectionEnd).toBe("wall hook for a 2 kg bag".length);
+    act(() => root!.unmount());
+    document.body.innerHTML = "";
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await openPanel();
+    expect(document.activeElement).not.toBe(composer());
+  });
+
   it("a build shows every picture Claude took", async () => {
     vi.mocked(runBuild).mockImplementation(({ onEvent }) => {
       for (const [id, data] of [["p1", "AAAA"], ["p2", "BBBB"]]) {

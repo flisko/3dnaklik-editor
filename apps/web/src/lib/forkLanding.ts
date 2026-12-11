@@ -96,6 +96,10 @@ export type LandingCopy = {
   heroTitle: string;
   heroLead: string;
   startDesign: string;
+  /** The hero's prompt: its visible label, its example and its button. */
+  promptLabel: string;
+  promptPlaceholder: string;
+  promptBuild: string;
   openFile: string;
   openFileHint: string;
   /** For a visitor with designs stored here: the last one by name, all of them, and the two ways to start. */
@@ -130,6 +134,9 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     heroLead:
       "Put shapes on the workplane, cut holes, round the edges, add threads and text. No account and nothing to install. When your part is ready, export STL, 3MF or STEP, or send it to 3DnaKlik for an instant print price.",
     startDesign: "Start a new design",
+    promptLabel: "Describe a part and AI builds it in the editor.",
+    promptPlaceholder: "e.g. a wall hook for a 2 kg bag",
+    promptBuild: "Build",
     openFile: "Open a file",
     openFileHint: "STL, 3MF, OBJ, STEP, SVG or DXF, or a design you saved before",
     continueDesign: "Continue",
@@ -258,6 +265,9 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     heroLead:
       "Postavi oblike na delovno ravnino, izreži luknje, zaobli robove, dodaj navoje in napise. Brez prijave in brez namestitve. Ko je model pripravljen, ga izvozi v STL, 3MF ali STEP ali pa ga pošlji v 3DnaKlik in takoj izveš ceno tiska.",
     startDesign: "Začni nov model",
+    promptLabel: "Opiši del in AI ga zgradi v urejevalniku.",
+    promptPlaceholder: "npr. stenski kavelj za torbo do 2 kg",
+    promptBuild: "Zgradi",
     openFile: "Odpri datoteko",
     openFileHint: "STL, 3MF, OBJ, STEP, SVG ali DXF ali že shranjen model",
     continueDesign: "Nadaljuj",

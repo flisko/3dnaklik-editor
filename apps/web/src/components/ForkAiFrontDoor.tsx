@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { ENGINES, PROMPT_MAX, PROMPT_MIN, readEngine, storeEngine, type Engine } from "@/lib/forkAiChoices";
 import { aiPanelEnabled } from "@/lib/forkAiConfig";
 import { aiLang, ENGINE_LABELS, ENGINE_LEGEND, FRONT_DOOR_EXAMPLES, FRONT_DOOR_TEXT, PHOTO_ONLY_IMAGES, PRIVACY, privacyUrl } from "@/lib/forkAiFrontDoorText";
-import { aiDockStore, openAiPanel } from "@/lib/forkAiHandoff";
+import { aiDockStore, hasPendingRequest, openAiPanel } from "@/lib/forkAiHandoff";
 import { useLanguage } from "@/lib/useLanguage";
 import "./forkAiFrontDoor.css";
 
@@ -89,6 +89,12 @@ export function ForkAiFrontDoor({ projectId, empty }: { projectId: string | null
   const lang = aiLang(useLanguage());
   const text = FRONT_DOOR_TEXT[lang];
   const dock = useSyncExternalStore(aiDockStore.subscribe, aiDockStore.get, aiDockStore.get);
+  // A request from the landing waits in sessionStorage until the dock opens with it: the door stays shut meanwhile,
+  // so it does not flash for a frame on the empty design the landing opened.
+  const [landingWaits, setLandingWaits] = useState(() => hasPendingRequest(storage("sessionStorage")));
+  useEffect(() => {
+    if (dock.open) setLandingWaits(false);
+  }, [dock.open]);
   const id = useId();
   const headingId = `${id}-heading`;
   const promptRef = useRef<HTMLTextAreaElement>(null);
@@ -148,7 +154,7 @@ export function ForkAiFrontDoor({ projectId, empty }: { projectId: string | null
   const session = storage("sessionStorage");
   const local = storage("localStorage");
   const shut = dismissed.includes(projectId) || hadShape.includes(projectId) || frontDoorDismissed(session, projectId);
-  if (!empty || !aiPanelEnabled() || dock.open || off || shut || frontDoorOff(local)) return null;
+  if (!empty || !aiPanelEnabled() || dock.open || landingWaits || off || shut || frontDoorOff(local)) return null;
 
   const ready = prompt.trim().length >= PROMPT_MIN;
   const build = () => {

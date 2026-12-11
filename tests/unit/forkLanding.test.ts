@@ -319,3 +319,24 @@ describe("the tutorials (3DnaKlik fork)", async () => {
     expect(entries.length).toBe(tutorials.reduce((sum, tutorial) => sum + Object.keys(tutorial.versions).length, 0) + 2);
   });
 });
+
+describe("the landing's prompt (3DnaKlik fork)", () => {
+  const hero = (language: "en" | "sl") => renderToStaticMarkup(createElement(ForkLandingHero, { language }));
+  const text = (html: string, selector: RegExp) => html.match(selector)?.[1]?.replace(/<[^>]*>/g, "");
+
+  it("keeps the hero's H1 and lead unchanged", () => {
+    for (const language of ["en", "sl"] as const) {
+      const html = hero(language);
+      expect(text(html, /<h1[^>]*>(.*?)<\/h1>/)).toBe(LANDING_COPY[language].heroTitle);
+      expect(text(html, /<p class="fl-hero-lead">(.*?)<\/p>/)).toBe(LANDING_COPY[language].heroLead);
+    }
+  });
+
+  it("makes no network request and imports no AI panel code", () => {
+    const forbidden = /ForkAiPanel|forkAiClient|forkAccount|forkAiStrings/;
+    const source = read("apps/web/src/components/ForkLanding.tsx");
+    const imports = [...source.matchAll(/^import\s[^;]*?["']([^"']+)["']/gm)].map((match) => match[1]);
+    for (const from of imports) expect(from, `ForkLanding.tsx imports ${from}`).not.toMatch(forbidden);
+    expect(source).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|new WebSocket/);
+  });
+});

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROMPT_MAX } from "@/lib/forkAiChoices";
 import { OPEN_AI_EVENT } from "@/lib/forkAiConfig";
-import { aiDockStore, aiRequestOf, openAiPanel, PENDING_KEY, PENDING_MAX_AGE_MS, storePendingRequest, takePendingRequest } from "@/lib/forkAiHandoff";
+import { aiDockStore, aiRequestOf, openAiPanel, PENDING_KEY, PENDING_MAX_AGE_MS, hasPendingRequest, storePendingRequest, takePendingRequest } from "@/lib/forkAiHandoff";
 
 function memory() {
   const map = new Map<string, string>();
@@ -125,5 +125,24 @@ describe("the hand-off to the AI dock", () => {
     const imports = [...source.matchAll(/^import\s+(type\s+)?[^;]*?from\s+"([^"]+)"/gm)].map((match) => ({ typeOnly: Boolean(match[1]), from: match[2] }));
     expect(imports.filter((entry) => !entry.typeOnly).map((entry) => entry.from).sort()).toEqual(["@/lib/forkAiChoices", "@/lib/forkAiConfig"]);
     expect(source).not.toMatch(/from\s+"react"|forkAiClient|forkAccount|fetch\(/);
+  });
+});
+
+describe("peeking at the landing's request", () => {
+  const store = (value: string | null) => {
+    const removed: string[] = [];
+    return { removed, getItem: () => value, removeItem: (key: string) => void removed.push(key) };
+  };
+  it("sees a request the dock would take, without taking it", () => {
+    const fresh = store(JSON.stringify({ prompt: "wall hook for a bag", engine: "cad", at: Date.now() }));
+    expect(hasPendingRequest(fresh)).toBe(true);
+    expect(fresh.removed).toEqual([]);
+  });
+  it("sees none when there is none, or it is stale, malformed or too short", () => {
+    expect(hasPendingRequest(null)).toBe(false);
+    expect(hasPendingRequest(store(null))).toBe(false);
+    expect(hasPendingRequest(store("{"))).toBe(false);
+    expect(hasPendingRequest(store(JSON.stringify({ prompt: "hook", engine: "cad", at: 1 })))).toBe(false);
+    expect(hasPendingRequest(store(JSON.stringify({ prompt: "x", engine: "cad", at: Date.now() })))).toBe(false);
   });
 });

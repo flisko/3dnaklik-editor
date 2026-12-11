@@ -131,6 +131,8 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
     if (pending) {
       setDraft(pending.prompt);
       setEngine(pending.engine);
+      // The visitor submitted on the landing: Enter (or Build) goes on from the composer, the caret after their words.
+      focusComposer.current = true;
     }
     if (takeAiResume(window) || pending) setOpen(true);
     return () => window.removeEventListener(OPEN_AI_EVENT, show);
@@ -282,6 +284,8 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
     if (!focusComposer.current || !composerRef.current) return;
     focusComposer.current = false;
     composerRef.current.focus();
+    const end = composerRef.current.value.length;
+    composerRef.current.setSelectionRange(end, end);
   });
 
   /** Back (the request returns to the composer, unless something new is typed there) or New request (all cleared). */

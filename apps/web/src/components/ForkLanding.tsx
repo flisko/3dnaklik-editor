@@ -1,7 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, type MouseEvent, type ReactNode } from "react";
-import { BookOpen, Box, Check, Code, FileUp, FolderOpen, History, Keyboard, LayoutGrid, PenTool, Plus, Printer, Spline, Wrench, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useEffect, useId, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { BookOpen, Box, Check, Code, FileUp, FolderOpen, History, Keyboard, LayoutGrid, PenTool, Plus, Printer, Sparkles, Spline, Wrench, type LucideIcon } from "lucide-react";
+import { PROMPT_MAX, PROMPT_MIN, readEngine } from "@/lib/forkAiChoices";
+import { aiPanelEnabled } from "@/lib/forkAiConfig";
+import { storePendingRequest } from "@/lib/forkAiHandoff";
 import { orderPrintUrl } from "@/lib/forkFooter";
 import {
   GUIDE_PATH,
@@ -66,6 +69,69 @@ function inPage(action: (() => void) | undefined) {
   };
 }
 
+/** The browser's storage, or null where it is blocked. */
+function browserStorage(kind: "localStorage" | "sessionStorage"): Storage | null {
+  try {
+    return window[kind];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The hero's prompt: describing a part opens a new design with the AI dock filled in, not sent (the visitor presses
+ * the priced Build there). It contacts nobody: the request waits in sessionStorage (lib/forkAiHandoff.ts), never in
+ * the address, and nothing of the AI panel is imported. A form to "/" with the hidden editor=1 is the same address as
+ * the "new design" link, so it also works before the page is hydrated; the submit handler stores the request first.
+ */
+function LandingPrompt({ copy, onCreate }: { copy: { promptLabel: string; promptPlaceholder: string; promptBuild: string }; onCreate?: () => void }) {
+  const id = useId();
+  const [prompt, setPrompt] = useState("");
+  if (!aiPanelEnabled()) return null;
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    const length = prompt.trim().length;
+    if (length < PROMPT_MIN || prompt.length > PROMPT_MAX) {
+      event.preventDefault();
+      return;
+    }
+    storePendingRequest(browserStorage("sessionStorage"), { prompt, engine: readEngine(browserStorage("localStorage")) });
+    // In the app the start page's own action opens the design; on the static pages the form goes to /?editor=1.
+    if (onCreate) {
+      event.preventDefault();
+      onCreate();
+    }
+  };
+  return (
+    <form className="fl-prompt" action="/" method="get" onSubmit={submit}>
+      <input type="hidden" name="editor" value="1" />
+      <label className="fl-prompt-label" htmlFor={id}>
+        {copy.promptLabel}
+      </label>
+      <div className="fl-prompt-row">
+        <textarea
+          id={id}
+          className="fl-prompt-input"
+          rows={1}
+          value={prompt}
+          maxLength={PROMPT_MAX}
+          placeholder={copy.promptPlaceholder}
+          onChange={(event) => setPrompt(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            // Enter builds, Shift+Enter is a new line; a word still being composed (Japanese, Chinese, Korean) is not sent.
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }}
+        />
+        <button className="fl-button fl-button-primary fl-prompt-build" type="submit">
+          <Sparkles size={18} strokeWidth={2.4} aria-hidden="true" />
+          <span>{copy.promptBuild}</span>
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** A design stored in this browser, as the landing names it. */
 export type LandingDesign = { name: string; updatedAt: number };
 
@@ -108,6 +174,7 @@ export function ForkLandingHero({
             {copy.heroTitle}
           </h1>
           <p className="fl-hero-lead">{copy.heroLead}</p>
+          <LandingPrompt copy={copy} onCreate={inApp ? onCreate : undefined} />
           {latest ? (
             <>
               <div className="fl-hero-actions">

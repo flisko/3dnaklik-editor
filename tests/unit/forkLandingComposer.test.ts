@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/forkAiConfig", async (original) => ({
+  ...(await original<typeof import("@/lib/forkAiConfig")>()),
+  aiPanelEnabled: vi.fn(() => true),
+}));
+
+import { ForkLandingHero } from "@/components/ForkLanding";
+import { ENGINE_STORAGE_KEY, PROMPT_MAX } from "@/lib/forkAiChoices";
+import { aiPanelEnabled } from "@/lib/forkAiConfig";
+import { PENDING_KEY } from "@/lib/forkAiHandoff";
+import { LANDING_COPY } from "@/lib/forkLanding";
+
+/* 3DnaKlik fork: the landing's prompt hands a request to the editor's AI dock (components/ForkLanding.tsx). */
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let host: HTMLElement;
+beforeEach(() => {
+  vi.mocked(aiPanelEnabled).mockReset().mockReturnValue(true);
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
+
+const form = () => host.querySelector<HTMLFormElement>("form.fl-prompt");
+const input = () => host.querySelector<HTMLTextAreaElement>("form.fl-prompt textarea")!;
+function type(value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input(), value);
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+const submit = () => act(() => void form()!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+
+describe("the landing's prompt (3DnaKlik fork)", () => {
+  it("hands the prompt over and starts a design", () => {
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "mesh");
+    const onCreate = vi.fn();
+    act(() => root!.render(createElement(ForkLandingHero, { onCreate })));
+    type("a wall hook for a 2 kg bag");
+    submit();
+    const stored = JSON.parse(window.sessionStorage.getItem(PENDING_KEY)!);
+    expect(stored).toEqual({ prompt: "a wall hook for a 2 kg bag", engine: "mesh", at: expect.any(Number) });
+    expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not submit a prompt that is too short or too long", () => {
+    const onCreate = vi.fn();
+    act(() => root!.render(createElement(ForkLandingHero, { onCreate })));
+    type("hi");
+    submit();
+    type("x".repeat(PROMPT_MAX + 1).slice(0, PROMPT_MAX));
+    expect(input().maxLength).toBe(PROMPT_MAX);
+    expect(window.sessionStorage.getItem(PENDING_KEY)).toBeNull();
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it("never puts the prompt in the address", () => {
+    act(() => root!.render(createElement(ForkLandingHero, { onCreate: vi.fn() })));
+    const f = form()!;
+    expect(f.getAttribute("action")).toBe("/");
+    expect(f.method).toBe("get");
+    expect(input().getAttribute("name")).toBeNull();
+    const fields = [...f.querySelectorAll<HTMLInputElement>("input, textarea, select")].filter((field) => field.getAttribute("name"));
+    expect(fields.map((field) => [field.getAttribute("name"), field.value, field.type])).toEqual([["editor", "1", "hidden"]]);
+  });
+
+  it("labels the field, in both languages, with the copy", () => {
+    for (const language of ["en", "sl"] as const) {
+      const html = renderToStaticMarkup(createElement(ForkLandingHero, { language }));
+      const copy = LANDING_COPY[language];
+      expect(html).toContain(copy.promptLabel);
+      expect(html).toContain(copy.promptPlaceholder);
+      expect(html).toContain(copy.promptBuild);
+      expect(html).toMatch(/<label[^>]*for="([^"]+)"[^>]*>/);
+    }
+    expect(LANDING_COPY.en.promptLabel).toBe("Describe a part and AI builds it in the editor.");
+    expect(LANDING_COPY.en.promptPlaceholder).toBe("e.g. a wall hook for a 2 kg bag");
+    expect(LANDING_COPY.en.promptBuild).toBe("Build");
+    expect(LANDING_COPY.sl.promptLabel).toBe("Opiši del in AI ga zgradi v urejevalniku.");
+    expect(LANDING_COPY.sl.promptPlaceholder).toBe("npr. stenski kavelj za torbo do 2 kg");
+    expect(LANDING_COPY.sl.promptBuild).toBe("Zgradi");
+  });
+
+  it("is not shown while the AI panel is off", () => {
+    vi.mocked(aiPanelEnabled).mockReturnValue(false);
+    act(() => root!.render(createElement(ForkLandingHero, { onCreate: vi.fn() })));
+    expect(form()).toBeNull();
+    expect(host.querySelector(".fl-hero-actions")).not.toBeNull();
+  });
+});

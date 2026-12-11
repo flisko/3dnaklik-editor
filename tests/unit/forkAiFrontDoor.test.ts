@@ -22,7 +22,7 @@ import { isTypingTarget } from "@/lib/editorKeyTargets";
 import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
 import { aiPanelEnabled, OPEN_AI_EVENT } from "@/lib/forkAiConfig";
 import { ENGINE_LABELS, ENGINE_LEGEND, FRONT_DOOR_EXAMPLES, FRONT_DOOR_TEXT, PHOTO_ONLY_IMAGES, PRIVACY } from "@/lib/forkAiFrontDoorText";
-import { aiDockStore, openAiPanel } from "@/lib/forkAiHandoff";
+import { aiDockStore, openAiPanel, PENDING_KEY } from "@/lib/forkAiHandoff";
 import { aiText } from "@/lib/forkAiStrings";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -365,6 +365,22 @@ describe("the front door on an empty design", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
     open.mockRestore();
+  });
+
+  it("stays shut while the landing's request waits for the dock, and is not left shut by one the dock would refuse", () => {
+    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ prompt: "wall hook for a bag", engine: "cad", at: Date.now() }));
+    render();
+    expect(door()).toBeNull();
+    // Peeking does not take it: the dock does.
+    expect(window.sessionStorage.getItem(PENDING_KEY)).not.toBeNull();
+    act(() => aiDockStore.set({ open: true }));
+    act(() => aiDockStore.set({ open: false }));
+    expect(door()).toBeTruthy();
+    act(() => root!.unmount());
+    root = createRoot(host);
+    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify({ prompt: "hi", engine: "cad", at: Date.now() }));
+    render();
+    expect(door()).toBeTruthy();
   });
 
   it("does not import the panel chunk", () => {
