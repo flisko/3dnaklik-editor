@@ -122,3 +122,28 @@ export const aiDockStore = {
     for (const listener of [...dockListeners]) listener();
   },
 };
+
+let frontDoorShown = false;
+const frontDoorListeners = new Set<() => void>();
+
+/**
+ * Whether the front door (components/ForkAiFrontDoor.tsx) is on screen, for useSyncExternalStore: on a narrow screen
+ * the toolbar's pill floats over the canvas, and gives way to it (components/ForkAiToolbarButton.tsx). The front door
+ * sets it.
+ */
+export const aiFrontDoorStore = {
+  subscribe(listener: () => void): () => void {
+    frontDoorListeners.add(listener);
+    return () => {
+      frontDoorListeners.delete(listener);
+    };
+  },
+  get(): boolean {
+    return frontDoorShown;
+  },
+  set(shown: boolean): void {
+    if (shown === frontDoorShown) return;
+    frontDoorShown = shown;
+    for (const listener of [...frontDoorListeners]) listener();
+  },
+};

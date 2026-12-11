@@ -22,7 +22,7 @@ import { isTypingTarget } from "@/lib/editorKeyTargets";
 import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
 import { aiPanelEnabled, OPEN_AI_EVENT } from "@/lib/forkAiConfig";
 import { ENGINE_LABELS, ENGINE_LEGEND, FRONT_DOOR_EXAMPLES, FRONT_DOOR_TEXT, PHOTO_ONLY_IMAGES, PRIVACY } from "@/lib/forkAiFrontDoorText";
-import { aiDockStore, openAiPanel, PENDING_KEY } from "@/lib/forkAiHandoff";
+import { aiDockStore, aiFrontDoorStore, openAiPanel, PENDING_KEY } from "@/lib/forkAiHandoff";
 import { aiText } from "@/lib/forkAiStrings";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,6 +48,7 @@ afterEach(() => {
   root = null;
   document.body.innerHTML = "";
   aiDockStore.set({ open: false, building: false });
+  aiFrontDoorStore.set(false);
   vi.unstubAllGlobals();
 });
 
@@ -537,6 +538,65 @@ describe("the toolbar's Build with AI button", () => {
     expect(opened).toHaveBeenCalledTimes(1);
     const css = readFileSync("apps/web/src/components/forkAiToolbarButton.css", "utf8");
     expect(css).toMatch(/@media \(max-width: 1100px\) \{[^}]*\.fork-ai-toolbar-pill-long \{\s*display: none;/);
+  });
+
+  it("stays in reach on a narrow screen: it floats at the bottom right as a 44 px target, and gives way to the dock, its tab and the front door", () => {
+    act(() => root!.render(createElement(ForkAiToolbarButton)));
+    const button = pill()!;
+    expect(button.getAttribute("type")).toBe("button");
+    expect(button.getAttribute("aria-label")).toBe("Build with AI");
+    // Nothing else on screen leads to AI: the pill shows at every width.
+    expect(button.hasAttribute("data-ai-elsewhere")).toBe(false);
+    // The dock, open or folded into its tab, is the way in while it is there.
+    act(() => aiDockStore.set({ open: true }));
+    expect(pill()!.hasAttribute("data-ai-elsewhere")).toBe(true);
+    act(() => aiDockStore.set({ open: false }));
+    expect(pill()!.hasAttribute("data-ai-elsewhere")).toBe(false);
+    // So is the front door, while it is on screen.
+    act(() => aiFrontDoorStore.set(true));
+    expect(pill()!.hasAttribute("data-ai-elsewhere")).toBe(true);
+    act(() => aiFrontDoorStore.set(false));
+    expect(pill()!.hasAttribute("data-ai-elsewhere")).toBe(false);
+
+    const css = readFileSync("apps/web/src/components/forkAiToolbarButton.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const narrow = css.match(/@media \(max-width: 900px\) \{([\s\S]*?)\n\}/)![1];
+    const floating = narrow.match(/\n  \.fork-ai-toolbar-pill \{([^}]*)\}/)![1];
+    expect(floating).toMatch(/position: fixed;/);
+    expect(floating).toMatch(/bottom: calc\(var\(--editor-footer-height\) \+ \d+px \+ env\(safe-area-inset-bottom, 0px\)\);/);
+    expect(floating).toMatch(/right: calc\(\d+px \+ env\(safe-area-inset-right, 0px\)\);/);
+    expect(floating).toMatch(/min-width: 44px;/);
+    expect(floating).toMatch(/height: 44px;/);
+    expect(narrow).toMatch(/\.fork-ai-toolbar-pill\[data-ai-elsewhere\] \{\s*display: none;\s*\}/);
+    // A shape's panel fills the right side down to the footer there: the pill gives way to it, in a rule of its own.
+    expect(narrow).toMatch(/\n  \.layerling-editor:has\(\.shape-inspector:not\(\.minimized\)\) \.fork-ai-toolbar-pill \{\s*display: none;\s*\}/);
+    // Wide, it stays in the row whatever else is on screen.
+    expect(css.replace(narrow, "")).not.toContain("data-ai-elsewhere");
+    // The floating rule comes after the 1100 px one, so its padding wins; its break is the dock's bottom sheet's.
+    expect(css.indexOf("@media (max-width: 900px)")).toBeGreaterThan(css.indexOf("@media (max-width: 1100px)"));
+    expect(readFileSync("apps/web/src/components/forkAiPanel.css", "utf8")).toMatch(/@media \(max-width: 900px\) \{\s*\.fork-ai-dock \{/);
+  });
+
+  it("knows the front door is on screen from the front door itself, and stays clear of the panel's code", () => {
+    render();
+    expect(door()).toBeTruthy();
+    expect(aiFrontDoorStore.get()).toBe(true);
+    act(() => buttonNamed("Or start with an empty design")!.click());
+    expect(door()).toBeNull();
+    expect(aiFrontDoorStore.get()).toBe(false);
+    act(() => root!.unmount());
+    root = createRoot(host);
+    render("p2");
+    expect(aiFrontDoorStore.get()).toBe(true);
+    // A shape: the door goes, and says so.
+    render("p2", false);
+    expect(aiFrontDoorStore.get()).toBe(false);
+    render("p3");
+    expect(aiFrontDoorStore.get()).toBe(true);
+    act(() => root!.unmount());
+    root = null;
+    expect(aiFrontDoorStore.get()).toBe(false);
+    const imports = [...readFileSync("apps/web/src/components/ForkAiToolbarButton.tsx", "utf8").matchAll(/^import\s[^;]*?["']([^"']+)["']/gm)].map((match) => match[1]);
+    for (const from of imports) expect(from).not.toMatch(/ForkAiPanel|ForkAiDock|forkAiClient|forkAccount|forkAiStrings/);
   });
 
   it("says it in Slovenian, and is not there while the build switches the panel off", () => {

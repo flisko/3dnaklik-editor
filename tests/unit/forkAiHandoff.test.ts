@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROMPT_MAX } from "@/lib/forkAiChoices";
 import { OPEN_AI_EVENT } from "@/lib/forkAiConfig";
-import { aiDockStore, aiRequestOf, openAiPanel, PENDING_KEY, PENDING_MAX_AGE_MS, hasPendingRequest, storePendingRequest, takePendingRequest, takeQueuedRequest } from "@/lib/forkAiHandoff";
+import { aiDockStore, aiFrontDoorStore, aiRequestOf, openAiPanel, PENDING_KEY, PENDING_MAX_AGE_MS, hasPendingRequest, storePendingRequest, takePendingRequest, takeQueuedRequest } from "@/lib/forkAiHandoff";
 
 function memory() {
   const map = new Map<string, string>();
@@ -17,6 +17,7 @@ function memory() {
 
 afterEach(() => {
   aiDockStore.set({ open: false, building: false });
+  aiFrontDoorStore.set(false);
 });
 
 describe("the hand-off to the AI dock", () => {
@@ -130,6 +131,20 @@ describe("the hand-off to the AI dock", () => {
     unsubscribe();
     aiDockStore.set({ open: false });
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("the front door store says whether the front door is on screen, and notifies on a change only", () => {
+    const listener = vi.fn();
+    const unsubscribe = aiFrontDoorStore.subscribe(listener);
+    expect(aiFrontDoorStore.get()).toBe(false);
+    aiFrontDoorStore.set(true);
+    aiFrontDoorStore.set(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(aiFrontDoorStore.get()).toBe(true);
+    unsubscribe();
+    aiFrontDoorStore.set(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(aiFrontDoorStore.get()).toBe(false);
   });
 
   it("stays free of React and of any network code, for the landing and the front door", () => {

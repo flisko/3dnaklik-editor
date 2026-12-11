@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { ENGINES, PROMPT_MAX, PROMPT_MIN, readEngine, storeEngine, type Engine } from "@/lib/forkAiChoices";
 import { aiPanelEnabled } from "@/lib/forkAiConfig";
 import { aiLang, ENGINE_LABELS, ENGINE_LEGEND, FRONT_DOOR_EXAMPLES, FRONT_DOOR_TEXT, PHOTO_ONLY_IMAGES, PRIVACY, privacyUrl } from "@/lib/forkAiFrontDoorText";
-import { aiDockStore, hasPendingRequest, openAiPanel } from "@/lib/forkAiHandoff";
+import { aiDockStore, aiFrontDoorStore, hasPendingRequest, openAiPanel } from "@/lib/forkAiHandoff";
 import { useLanguage } from "@/lib/useLanguage";
 import "./forkAiFrontDoor.css";
 
@@ -154,7 +154,13 @@ export function ForkAiFrontDoor({ projectId, empty }: { projectId: string | null
   const session = storage("sessionStorage");
   const local = storage("localStorage");
   const shut = dismissed.includes(projectId) || hadShape.includes(projectId) || frontDoorDismissed(session, projectId);
-  if (!empty || !aiPanelEnabled() || dock.open || landingWaits || off || shut || frontDoorOff(local)) return null;
+  const shown = empty && aiPanelEnabled() && !dock.open && !landingWaits && !off && !shut && !frontDoorOff(local);
+  // On a narrow screen the toolbar's pill floats over the canvas: it gives way while this is on screen.
+  useEffect(() => {
+    aiFrontDoorStore.set(shown);
+  }, [shown]);
+  useEffect(() => () => aiFrontDoorStore.set(false), []);
+  if (!shown) return null;
 
   const ready = prompt.trim().length >= PROMPT_MIN;
   const build = () => {
