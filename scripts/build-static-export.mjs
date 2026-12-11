@@ -30,6 +30,8 @@ run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/build-japanese-t
 run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/build-guide.mjs"]);
 // 3DnaKlik fork: the tutorials, after the guide, whose sitemap they join (scripts/build-tutorials.mjs).
 run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/build-tutorials.mjs"]);
+// 3DnaKlik fork: the AI toolset the 3dnaklik.si backend sends to Claude (scripts/fork-ai-toolset.mjs).
+run(["scripts/fork-ai-toolset.mjs"]);
 run(["scripts/generate-graphite-theme.mjs"]);
 run(["scripts/generate-3dnaklik-theme.mjs"]);
 // Next.js 16 builds with Turbopack unless told otherwise. The CAD worker is
