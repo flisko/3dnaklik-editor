@@ -70,18 +70,33 @@ describe("sendTurn", () => {
   // Ruling 23: the main site's limiter answers a sentence, not a code, with Retry-After in seconds.
   const limited = (retryAfter?: string) => json({ error: "Too many requests. Please slow down and try again shortly." }, 429, retryAfter ? { "Retry-After": retryAfter } : {});
 
-  it("retries a 429 with the same seq after its Retry-After, or after 3 s without one", async () => {
-    fetchMock.mockResolvedValueOnce(limited("7")).mockResolvedValueOnce(limited()).mockResolvedValueOnce(json(turn));
+  it("retries a 429 that carries Retry-After (the proxy's limiter) with the same seq, after that wait", async () => {
+    fetchMock.mockResolvedValueOnce(limited("7")).mockResolvedValueOnce(limited("2")).mockResolvedValueOnce(json(turn));
     const done = sendTurn("b", body);
     await vi.advanceTimersByTimeAsync(6999);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(2999);
+    await vi.advanceTimersByTimeAsync(1999);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(await done).toEqual(turn);
     expect(bodies().map((b) => b.seq)).toEqual([1, 1, 1]);
+  });
+
+  it("throws a 429 without Retry-After at once: the backend's hourly turn cap and daily_limit are final", async () => {
+    for (const [answer, code] of [
+      [json({ error: "rate_limited", resetAt: "2026-12-11T15:00:00Z" }, 429), "rate_limited"],
+      [json({ error: "daily_limit" }, 429), "daily_limit"],
+      [limited(), "rate_limited"],
+    ] as const) {
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValue(answer);
+      const failing = sendTurn("b", body).catch((e) => e);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await failing).toMatchObject({ code, status: 429 });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("waits out 429 and turn_in_progress in one 5-minute window, the last wait cut to what is left", async () => {
