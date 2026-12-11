@@ -102,8 +102,26 @@ describe("runBuild", () => {
       finishBuild: vi.fn(async () => ({ buildId: "b1", status: "done" as const, charged: true, balances })),
     });
     await runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: s.run, onEvent: s.onEvent });
-    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "failed");
+    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "failed", { seq: 1, toolResults: [expect.objectContaining({ toolUseId: "c1-0", ok: true })] });
     expect(s.events.at(-1)).toEqual({ type: "error", code: "network", charged: true, balances });
+  });
+
+  it("a local failure sends the results of the calls that ran, as Stop does, so built geometry is charged", async () => {
+    // Turn 1 is answered; turn 2's two calls run, then its sendTurn fails for good (503 mid-build, 429, network).
+    const s = setup([turn(1, ["list_objects"]), turn(2, ["create_shape", "update_object"])]);
+    s.api.sendTurn
+      .mockImplementationOnce(async () => turn(2, ["create_shape", "update_object"]))
+      .mockImplementationOnce(async () => { throw new AiApiError("editor_ai_off", 503); });
+    s.api.finishBuild.mockImplementation(async () => ({ buildId: "b1", status: "done" as const, charged: true, balances }));
+    await runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: s.run, onEvent: s.onEvent });
+    expect(s.api.finishBuild).toHaveBeenCalledTimes(1);
+    const [id, outcome, partial] = s.api.finishBuild.mock.calls[0];
+    expect([id, outcome]).toEqual(["b1", "failed"]);
+    // Turn 2's results, both of them, in order: never turn 1's, which the server already has.
+    expect(partial.seq).toBe(2);
+    expect(partial.toolResults.map((r: { toolUseId: string }) => r.toolUseId)).toEqual(["c2-0", "c2-1"]);
+    expect(partial.toolResults.every((r: object) => !("mutated" in r))).toBe(true);
+    expect(s.events.at(-1)).toEqual({ type: "error", code: "editor_ai_off", charged: true, balances });
   });
 
   it("finishes as failed, best effort, when a later API call fails, and never rejects", async () => {
@@ -112,7 +130,7 @@ describe("runBuild", () => {
       finishBuild: vi.fn(async () => { throw new AiApiError("network"); }),
     });
     await expect(runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: s.run, onEvent: s.onEvent })).resolves.toBeUndefined();
-    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "failed");
+    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "failed", { seq: 1, toolResults: [expect.objectContaining({ toolUseId: "c1-0" })] });
     expect(s.events.at(-1)).toEqual({ type: "error", code: "network" });
   });
 
@@ -157,36 +175,14 @@ describe("runBuild", () => {
     expect(s.events.at(-1)).toMatchObject({ type: "done", status: "done", charged: true });
   });
 
-  it("retries a failed cancel up to three times and never falls back to failed", async () => {
-    vi.useFakeTimers();
-    try {
-      const controller = new AbortController();
-      controller.abort();
-      const finish = vi.fn()
-        .mockRejectedValueOnce(new AiApiError("network"))
-        .mockRejectedValueOnce(new AiApiError("network"))
-        .mockResolvedValueOnce({ buildId: "b1", status: "cancelled", charged: false, balances });
-      const s = setup([turn(1, ["list_objects"])], { finishBuild: finish });
-      // aborted only after the build started: abort in startBuild
-      s.api.startBuild.mockImplementation(async () => turn(1, ["list_objects"]));
-      const fresh = new AbortController();
-      const done = runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: async (a: string) => { if (a !== "get_scene") fresh.abort(); return {}; }, onEvent: s.onEvent, signal: fresh.signal });
-      await vi.advanceTimersByTimeAsync(10000);
-      await done;
-      expect(finish.mock.calls.map((c) => c[1])).toEqual(["cancelled", "cancelled", "cancelled"]);
-      expect(s.events.at(-1)).toMatchObject({ type: "done", status: "cancelled" });
-
-      const always = vi.fn(async () => { throw new AiApiError("network"); });
-      const t = setup([turn(1, ["list_objects"])], { finishBuild: always });
-      const again = new AbortController();
-      const done2 = runBuild({ prompt: "p", locale: "en", api: t.api, runtime, run: async (a: string) => { if (a !== "get_scene") again.abort(); return {}; }, onEvent: t.onEvent, signal: again.signal });
-      await vi.advanceTimersByTimeAsync(10000);
-      await done2;
-      expect(always).toHaveBeenCalledTimes(4);
-      expect(always.mock.calls.every((c) => c[1] === "cancelled")).toBe(true);
-      expect(t.events.at(-1)).toEqual({ type: "error", code: "network" });
-    } finally {
-      vi.useRealTimers();
-    }
+  it("a cancel that still fails after the client's retries is reported as it is, never as failed", async () => {
+    const always = vi.fn(async () => { throw new AiApiError("network"); });
+    const t = setup([turn(1, ["list_objects"])], { finishBuild: always });
+    const again = new AbortController();
+    await runBuild({ prompt: "p", locale: "en", api: t.api, runtime, run: async (a: string) => { if (a !== "get_scene") again.abort(); return {}; }, onEvent: t.onEvent, signal: again.signal });
+    // finishBuild does the retrying (forkAiClient); the loop asks once.
+    expect(always).toHaveBeenCalledTimes(1);
+    expect(always.mock.calls[0][1]).toBe("cancelled");
+    expect(t.events.at(-1)).toEqual({ type: "error", code: "network" });
   });
 });

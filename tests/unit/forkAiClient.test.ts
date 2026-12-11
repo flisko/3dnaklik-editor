@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { downloadGenerationFile, fitPhotoForUpload, pollGeneration, resolveDownloadUrl, sendTurn, uploadPhoto, UPLOAD_MAX_BYTES } from "@/lib/forkAiClient";
-import { finishBuild } from "@/lib/forkAiClient";
+import { finishBuild, readAnswer } from "@/lib/forkAiClient";
 import { SLICER_BACKEND_URL } from "@/lib/forkAiConfig";
 import { json } from "./forkAiSupport";
 
@@ -67,6 +67,38 @@ describe("sendTurn", () => {
     expect(fetchMock.mock.calls.length).toBeGreaterThan(90);
   });
 
+  // Ruling 23: the main site's limiter answers a sentence, not a code, with Retry-After in seconds.
+  const limited = (retryAfter?: string) => json({ error: "Too many requests. Please slow down and try again shortly." }, 429, retryAfter ? { "Retry-After": retryAfter } : {});
+
+  it("retries a 429 with the same seq after its Retry-After, or after 3 s without one", async () => {
+    fetchMock.mockResolvedValueOnce(limited("7")).mockResolvedValueOnce(limited()).mockResolvedValueOnce(json(turn));
+    const done = sendTurn("b", body);
+    await vi.advanceTimersByTimeAsync(6999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await done).toEqual(turn);
+    expect(bodies().map((b) => b.seq)).toEqual([1, 1, 1]);
+  });
+
+  it("waits out 429 and turn_in_progress in one 5-minute window, the last wait cut to what is left", async () => {
+    // 3 s, then 120 s, 120 s and the 57 s left: the fifth try is at exactly 5 minutes, and the next 429 is thrown.
+    fetchMock.mockResolvedValueOnce(json({ error: "turn_in_progress" }, 409)).mockImplementation(async () => limited("120"));
+    const stuck = sendTurn("b", body).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(3000 + 120_000 + 120_000);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(56_999);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+    expect(await stuck).toMatchObject({ code: "rate_limited", status: 429, retryAfterMs: 120_000 });
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
   it("an abort ends the waiting before a retry but never a request in flight", async () => {
     const controller = new AbortController();
     fetchMock.mockRejectedValueOnce(new TypeError("offline"));
@@ -92,6 +124,53 @@ describe("sendTurn", () => {
     fetchMock.mockResolvedValueOnce(response);
     await expect(finishBuild("b", "failed")).rejects.toMatchObject({ code: "x" });
     expect(text).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries finishBuild on a dropped connection, 429 or 5xx up to three times, at 1, 2 and 4 s", async () => {
+    const answer = { buildId: "b", status: "cancelled", charged: false, balances: { free_gpu: 0, paid: 0 } };
+    const partial = { seq: 3, toolResults: [{ toolUseId: "u1", ok: true, content: "{}" }] };
+    fetchMock.mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(limited("30")).mockResolvedValueOnce(json({ error: "x" }, 500)).mockResolvedValueOnce(json(answer));
+    const done = finishBuild("b", "cancelled", partial);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await done).toEqual(answer);
+    expect(bodies()).toEqual(Array(4).fill({ outcome: "cancelled", ...partial }));
+
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => json({ error: "bad_gateway" }, 502));
+    const failing = finishBuild("b", "failed").catch((e) => e);
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(await failing).toMatchObject({ code: "bad_gateway", status: 502 });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not retry a 4xx finish other than 429", async () => {
+    for (const [status, code] of [[404, "not_found"], [409, "build_finished"], [401, "unauthorized"]] as const) {
+      fetchMock.mockReset();
+      fetchMock.mockResolvedValueOnce(json({ error: code }, status));
+      await expect(finishBuild("b", "failed")).rejects.toMatchObject({ code, status });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
+describe("readAnswer", () => {
+  it("reads the limiter's 429 sentence as rate_limited, with its Retry-After in ms", async () => {
+    await expect(readAnswer(json({ error: "Too many requests. Please slow down and try again shortly." }, 429, { "Retry-After": "12" }))).rejects.toMatchObject({ code: "rate_limited", status: 429, retryAfterMs: 12_000 });
+    // A 429 with a code word keeps it; an unreadable Retry-After is no wait at all.
+    const daily = await readAnswer(json({ error: "daily_limit" }, 429, { "Retry-After": "soon" })).catch((e) => e);
+    expect(daily).toMatchObject({ code: "daily_limit", status: 429 });
+    expect(daily.retryAfterMs).toBeUndefined();
+    const zero = await readAnswer(json({}, 429, { "Retry-After": "0" })).catch((e) => e);
+    expect(zero).toMatchObject({ code: "rate_limited" });
+    expect(zero.retryAfterMs).toBeUndefined();
+    // Other statuses are as they were.
+    await expect(readAnswer(json({ error: "Not this" }, 400))).rejects.toMatchObject({ code: "Not this", status: 400 });
   });
 });
 

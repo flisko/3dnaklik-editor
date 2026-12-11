@@ -31,17 +31,22 @@ export type FinishAnswer = { buildId: string; status: "done" | "cancelled" | "fa
 export type RouteAnswer = { route: "cad" | "mesh" | null; reason: string; refinedPrompt: string };
 export type DownloadFormat = "glb" | "stl" | "obj" | "fbx" | "3mf" | "mtl" | "textures";
 
-/** A failed call: `code` is the server's word (`unauthorized`, `insufficient_credits`, `stale_seq`, ...) or `network`. */
+/**
+ * A failed call: `code` is the server's word (`unauthorized`, `insufficient_credits`, `stale_seq`, ...) or `network`.
+ * `retryAfterMs`: the answer's Retry-After, in milliseconds, when it named a number of seconds (the rate limiter's 429).
+ */
 export class AiApiError extends Error {
   readonly code: string;
   readonly status: number;
   readonly body: unknown;
-  constructor(code: string, status = 0, body: unknown = null) {
+  readonly retryAfterMs?: number;
+  constructor(code: string, status = 0, body: unknown = null, retryAfterMs?: number) {
     super(code);
     this.name = "AiApiError";
     this.code = code;
     this.status = status;
     this.body = body;
+    if (retryAfterMs !== undefined) this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -52,12 +57,23 @@ const MAX_POLL_ERRORS = 3;
 export const UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
 const UPLOAD_STEPS = [2048, 1600, 1280];
 const TURN_RETRY_MS = [1000, 2000, 4000];
+const FINISH_RETRY_MS = [1000, 2000, 4000];
 
 export function apiUrl(path: string): string {
   return `${MAIN_SITE_API}/api/editor/${path}`;
 }
 
-/** Reads the answer once and throws AiApiError for an error status. */
+/** Retry-After as milliseconds when it is a positive number of seconds (the form the main site's limiter sends). */
+function retryAfter(response: Response): number | undefined {
+  const raw = response.headers.get("retry-after");
+  const seconds = raw === null ? Number.NaN : Number(raw.trim());
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
+}
+
+/**
+ * Reads the answer once and throws AiApiError for an error status. The main site's rate limiter answers 429 with a
+ * sentence, not a code: any 429 without a code word reads as `rate_limited`, the contract's code for it.
+ */
 export async function readAnswer<T>(response: Response): Promise<T> {
   let body: unknown = null;
   try {
@@ -66,8 +82,10 @@ export async function readAnswer<T>(response: Response): Promise<T> {
     body = null;
   }
   if (!response.ok) {
-    const code = body && typeof body === "object" && typeof (body as { error?: unknown }).error === "string" ? (body as { error: string }).error : `http_${response.status}`;
-    throw new AiApiError(code, response.status, body);
+    const word = body && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+    let code = typeof word === "string" ? word : `http_${response.status}`;
+    if (response.status === 429 && !(typeof word === "string" && /^[a-z][a-z0-9_]*$/.test(word))) code = "rate_limited";
+    throw new AiApiError(code, response.status, body, retryAfter(response));
   }
   return (body ?? {}) as T;
 }
@@ -90,9 +108,24 @@ function post<T>(path: string, body: unknown): Promise<T> {
 export const getPricing = () => request<unknown>("pricing");
 export const routePrompt = (prompt: string, locale: "sl" | "en") => post<RouteAnswer>("editor-builds/route", { prompt, locale });
 export const startBuild = (input: { toolset: string; prompt: string; locale: "sl" | "en"; scene: unknown }) => post<BuildTurn>("editor-builds", input);
-/** Idempotent: a finished build answers with its final state. On Stop, `partial` holds the results of the calls of turn `seq` that ran (a prefix, in order). */
-export const finishBuild = (id: string, outcome: "cancelled" | "failed", partial?: { seq: number; toolResults: ToolResult[] }) =>
-  post<FinishAnswer>(`editor-builds/${id}/finish`, partial && partial.toolResults.length > 0 ? { outcome, seq: partial.seq, toolResults: partial.toolResults } : { outcome });
+/**
+ * Ends a build the client stopped (`cancelled`) or could not go on with (`failed`). `partial` holds the results of the
+ * calls of turn `seq` that ran (a prefix, in order); the server ignores them when `seq` is not its current one. It is
+ * idempotent (a finished build answers with its final state), so a dropped connection, 429 or 5xx is tried again up
+ * to three times, at 1, 2 and 4 s: a finish that never arrives leaves the build open until the server's idle close.
+ */
+export async function finishBuild(id: string, outcome: "cancelled" | "failed", partial?: { seq: number; toolResults: ToolResult[] }): Promise<FinishAnswer> {
+  const body = partial && partial.toolResults.length > 0 ? { outcome, seq: partial.seq, toolResults: partial.toolResults } : { outcome };
+  for (let failures = 0; ; failures += 1) {
+    try {
+      return await post<FinishAnswer>(`editor-builds/${id}/finish`, body);
+    } catch (error) {
+      const again = error instanceof AiApiError && (error.code === "network" || error.status === 429 || error.status >= 500);
+      if (!again || failures >= FINISH_RETRY_MS.length) throw error;
+      await abortableSleep(FINISH_RETRY_MS[failures]);
+    }
+  }
+}
 export const textImage = (body: Record<string, unknown>) => post<unknown>("text-image", body);
 export const createGeneration = (body: Record<string, unknown>) => post<unknown>("generations", { ...body, source: "editor" });
 export const getGeneration = (id: string) => request<GenerationLike>(`generations/${id}`);
@@ -118,6 +151,7 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 const retryable = (error: unknown) => error instanceof AiApiError && (error.code === "network" || [502, 503, 504].includes(error.status));
 const inProgress = (error: unknown) => error instanceof AiApiError && error.status === 409 && error.code === "turn_in_progress";
+const rateLimited = (error: unknown): error is AiApiError => error instanceof AiApiError && error.status === 429;
 /** The server is still computing the same turn (a dropped connection, a slow Claude): wait this long, this long in all. */
 export const TURN_IN_PROGRESS_MS = 3000;
 export const TURN_IN_PROGRESS_MAX_MS = 5 * 60 * 1000;
@@ -125,9 +159,10 @@ export const TURN_IN_PROGRESS_MAX_MS = 5 * 60 * 1000;
 /**
  * One answer of the tool results of BuildTurn `seq`. A dropped connection, 502, 503 or 504 is retried up to three
  * times (1 s, 2 s, 4 s) with the same `seq`: the server answers a repeated seq with the stored turn. 409
- * `turn_in_progress` (the server still computes this turn) is retried every 3 s for up to 5 minutes. `stale_seq` and
- * `build_finished` are thrown as they are. `signal` only ends the waiting before a retry; a request already in flight
- * is never aborted, or the build would be left unknown.
+ * `turn_in_progress` (the server still computes this turn) is retried every 3 s, and a 429 (ruling 23) after its
+ * Retry-After or 3 s, both within one window of 5 minutes of waiting, the last wait cut to what is left of it.
+ * `stale_seq` and `build_finished` are thrown as they are. `signal` only ends the waiting before a retry; a request
+ * already in flight is never aborted, or the build would be left unknown.
  */
 export async function sendTurn(id: string, body: { seq: number; toolResults: ToolResult[] }, signal?: AbortSignal): Promise<BuildTurn> {
   let failures = 0;
@@ -136,10 +171,12 @@ export async function sendTurn(id: string, body: { seq: number; toolResults: Too
     try {
       return await post<BuildTurn>(`editor-builds/${id}/turn`, body);
     } catch (error) {
-      if (inProgress(error)) {
-        if (waited >= TURN_IN_PROGRESS_MAX_MS) throw error;
-        waited += TURN_IN_PROGRESS_MS;
-        await abortableSleep(TURN_IN_PROGRESS_MS, signal);
+      if (inProgress(error) || rateLimited(error)) {
+        const left = TURN_IN_PROGRESS_MAX_MS - waited;
+        if (left <= 0) throw error;
+        const wait = Math.min(rateLimited(error) ? (error.retryAfterMs ?? TURN_IN_PROGRESS_MS) : TURN_IN_PROGRESS_MS, left);
+        waited += wait;
+        await abortableSleep(wait, signal);
       } else if (retryable(error) && failures < TURN_RETRY_MS.length) {
         await abortableSleep(TURN_RETRY_MS[failures], signal);
         failures += 1;
