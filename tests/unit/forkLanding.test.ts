@@ -220,7 +220,7 @@ describe("the start page for search engines (3DnaKlik fork)", () => {
     const types = data["@graph"].map((node) => node["@type"]);
     expect(types).toEqual(["WebApplication", "WebPage", "WebSite", "Organization"]);
     const app = data["@graph"][0] as Record<string, unknown>;
-    expect(app).toMatchObject({ url: "https://tools.3dnaklik.si/sl/", inLanguage: "sl", isAccessibleForFree: true, publisher: { "@id": "https://3dnaklik.si/#organization" } });
+    expect(app).toMatchObject({ url: "https://tools.3dnaklik.si/sl/", inLanguage: "sl", isAccessibleForFree: true, publisher: { "@id": "https://3dnaklik.si/#business" } });
     expect(JSON.stringify(data)).not.toContain("FAQPage");
   });
 

@@ -16,7 +16,8 @@ export const LANDING_LANGUAGES: readonly LandingLanguage[] = ["en", "sl"];
 
 export const SITE_ORIGIN = "https://tools.3dnaklik.si";
 export const MAIN_SITE_URL = "https://3dnaklik.si/";
-export const ORGANIZATION_ID = "https://3dnaklik.si/#organization";
+/** The main site's own LocalBusiness (3dnaklik.si, `@id` …/#business): one entity on both sites, its details there. */
+export const ORGANIZATION_ID = "https://3dnaklik.si/#business";
 export const SOURCE_URL = "https://github.com/flisko/3dnaklik-editor";
 export const UPSTREAM_URL = "https://github.com/henmedia/layerling";
 export const SOCIAL_CARD_PATH = "/assets/layerling/layerling-social.png";
