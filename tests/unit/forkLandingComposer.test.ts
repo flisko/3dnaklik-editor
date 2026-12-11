@@ -80,6 +80,29 @@ describe("the landing's prompt (3DnaKlik fork)", () => {
     expect(onCreate).toHaveBeenCalledTimes(1);
   });
 
+  it("Enter builds, also where the browser has no requestSubmit (Safari before 16): it clicks Build instead", () => {
+    const onCreate = vi.fn();
+    act(() => root!.render(createElement(ForkLandingHero, { onCreate })));
+    type("a wall hook for a 2 kg bag");
+    const enter = () => {
+      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+      act(() => void input().dispatchEvent(event));
+      return event;
+    };
+    expect(enter().defaultPrevented).toBe(true);
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    const original = Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, "requestSubmit")!;
+    Object.defineProperty(HTMLFormElement.prototype, "requestSubmit", { value: undefined, configurable: true, writable: true });
+    try {
+      window.sessionStorage.clear();
+      expect(enter().defaultPrevented).toBe(true);
+      expect(onCreate).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(stored()!).prompt).toBe("a wall hook for a 2 kg bag");
+    } finally {
+      Object.defineProperty(HTMLFormElement.prototype, "requestSubmit", original);
+    }
+  });
+
   it("opens an empty design for a blank prompt, storing nothing", () => {
     const onCreate = vi.fn();
     act(() => root!.render(createElement(ForkLandingHero, { onCreate })));

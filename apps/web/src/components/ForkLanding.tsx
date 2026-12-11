@@ -134,7 +134,11 @@ function LandingPrompt({ copy, onCreate }: { copy: { promptLabel: string; prompt
             // Enter builds, Shift+Enter is a new line; a word still being composed (Japanese, Chinese, Korean) is not sent.
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
             event.preventDefault();
-            event.currentTarget.form?.requestSubmit();
+            // Safari before 16 has no requestSubmit: a click on Build submits the same way (validation and onSubmit).
+            const form = event.currentTarget.form;
+            if (!form) return;
+            if (form.requestSubmit) form.requestSubmit();
+            else form.querySelector<HTMLElement>("[type=submit]")?.click();
           }}
         />
         <button className="fl-button fl-button-primary fl-prompt-build" type="submit">
