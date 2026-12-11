@@ -39,11 +39,19 @@
 }
 
 .fork-ai-front-door-card {
-  width: min(560px, 100%);
+  /* The mockup's 560 px of words, inside the card's padding. */
+  width: min(600px, 100%);
   max-height: 100%;
+  padding: 20px 20px 16px;
   pointer-events: auto;
   color: var(--fd-text);
   text-align: left;
+  /* A ground of its own at every width: the heading, the subtitle, the privacy line and the links read the same on any
+     canvas, the light "Classic look" and a background the visitor picked included (WCAG AA). */
+  background: #0d0d1a;
+  border: 1px solid var(--fd-line);
+  border-radius: 14px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.53);
   /* No fill: once it has played, the card's own opacity counts again (it steps back during a drag, below). */
   animation: fork-ai-front-door-in 240ms ease-out;
 }
@@ -73,8 +81,6 @@
   font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.2;
-  /* The grid of the plate runs under the words. */
-  text-shadow: 0 1px 14px rgba(6, 6, 15, 0.9);
 }
 
 .fork-ai-front-door-subtitle {
@@ -82,7 +88,6 @@
   color: var(--fd-soft);
   font-size: 14px;
   line-height: 1.45;
-  text-shadow: 0 1px 10px rgba(6, 6, 15, 0.9);
 }
 
 /* ---------- the composer ---------- */
@@ -94,7 +99,6 @@
   background: var(--fd-card);
   border: 1px solid var(--fd-field);
   border-radius: 14px;
-  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.53);
 }
 
 .fork-ai-front-door-composer:focus-within {
@@ -240,7 +244,6 @@
   color: var(--fd-muted);
   font-size: 11.5px;
   line-height: 1.4;
-  text-shadow: 0 1px 8px rgba(6, 6, 15, 0.9);
 }
 
 .fork-ai-front-door-privacy a {
@@ -293,7 +296,6 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-shadow: 0 1px 8px rgba(6, 6, 15, 0.9);
   cursor: pointer;
 }
 
@@ -334,22 +336,18 @@
   }
 }
 
-/* Where the plate may be too short for it, the card scrolls; it clips then, so the focus rings get room inside it and
-   the composer's shadow goes. Elsewhere it does not clip, and the shadow and rings show whole, as in the mockup. */
+/* Where the plate may be too short for it, the card scrolls (it clips its content then; its padding leaves the focus
+   rings room). Elsewhere it does not clip. */
 @media (max-width: 600px), (max-height: 640px) {
   .fork-ai-front-door-card {
-    padding: 6px;
+    padding: 14px 12px 12px;
     overflow: auto;
     overscroll-behavior: contain;
-  }
-
-  .fork-ai-front-door-composer {
-    box-shadow: none;
   }
 }
 
 /* A phone: the view bar and the cube cover most of the plate, and the hint takes several lines. The card goes over
-   them, from the top, on a ground of its own; beside it the pointer still goes through. */
+   them, from the top; beside it the pointer still goes through. */
 @media (max-width: 600px) {
   .fork-ai-front-door {
     z-index: 12;
@@ -358,10 +356,6 @@
   }
 
   .fork-ai-front-door-card {
-    padding: 14px 12px 12px;
-    background: #0d0d1a;
-    border: 1px solid var(--fd-line);
-    border-radius: 14px;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
   }
 }

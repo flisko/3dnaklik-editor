@@ -420,6 +420,33 @@ describe("the front door on an empty design", () => {
     expect(css).toMatch(/\.fork-ai-front-door-card \{[^}]*pointer-events: auto;/);
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
   });
+
+  it("stands on a solid ground of its own at every width, so its words read on a light canvas too (WCAG AA)", () => {
+    const css = readFileSync("apps/web/src/components/forkAiFrontDoor.css", "utf8");
+    // The card's own rule, outside any media query (those are indented).
+    const card = css.match(/\n\.fork-ai-front-door-card \{([^}]*)\}/)![1];
+    expect(card).toMatch(/background: #0d0d1a;/);
+    expect(card).toMatch(/border: 1px solid var\(--fd-line\);/);
+    expect(card).toMatch(/border-radius: 14px;/);
+    expect(card).toMatch(/pointer-events: auto;/);
+    // The words on that ground: the heading, the subtitle, the privacy line and its link, both links.
+    const colours = Object.fromEntries([...css.matchAll(/--fd-([a-z]+): (#[0-9a-f]{6});/g)].map((match) => [match[1], match[2]]));
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (light + 0.05) / (dark + 0.05);
+    };
+    for (const name of ["strong", "text", "soft", "muted"]) expect(contrast(colours[name], "#0d0d1a")).toBeGreaterThanOrEqual(4.5);
+    for (const selector of ["heading", "subtitle", "privacy", "link", "off"]) {
+      const rule = css.match(new RegExp(`\\n\\.fork-ai-front-door-${selector} \\{([^}]*)\\}`))![1];
+      expect(rule).toMatch(/color: var\(--fd-(strong|text|soft|muted)\);/);
+    }
+    // While something is dragged over it, the card still lets it through to the 3D view.
+    expect(css).toMatch(/\.fork-ai-front-door-card\.fork-ai-front-door-drag-through \{[^}]*pointer-events: none;/);
+  });
 });
 
 describe("the front door's memory", () => {
