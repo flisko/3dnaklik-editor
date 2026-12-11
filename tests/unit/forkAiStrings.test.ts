@@ -31,6 +31,23 @@ describe("AI panel strings", () => {
     expect(credits(111, "sl")).toBe("111 kreditov");
   });
 
+  // Ruling 25: Meshy's refine adds detail; its colour stays in AI Studio, since the editor imports the shape only.
+  it("offers the refine as detail, not colour, and names AI Studio for the colour and a lost paid model", () => {
+    expect(`${aiText("en").refine} · ${credits(15, "en")}`).toBe("Add detail · 15 credits");
+    expect(`${aiText("sl").refine} · ${credits(2, "sl")}`).toBe("Dodaj podrobnosti · 2 kredita");
+    expect(`${aiText("sl").refine} · ${credits(15, "sl")}`).toBe("Dodaj podrobnosti · 15 kreditov");
+    expect(aiText("en").refineNote).toBe("Meshy refines the shape. The coloured version stays in AI Studio on 3dnaklik.si: the editor imports the shape only.");
+    expect(aiText("sl").refineNote).toBe("Meshy izboljša obliko. Barvna različica ostane v AI Studiu na 3dnaklik.si: urejevalnik uvozi samo obliko.");
+    expect(aiText("en").pollLost).toMatch(/It will also appear in AI Studio on 3dnaklik\.si\.$/);
+    expect(aiText("sl").pollLost).toMatch(/Prikazal se bo tudi v AI Studiu na 3dnaklik\.si\.$/);
+    expect(aiText("en").meshPrices("4 credits", "19 credits")).toBe("4 credits for the preview, 19 credits with detail");
+    expect(aiText("sl").meshPrices("4 krediti", "19 kreditov")).toBe("predogled: 4 krediti, s podrobnostmi: 19 kreditov");
+    for (const key of ["refine", "previewReady", "meshProvider"] as const) {
+      expect(aiText("en")[key]).not.toMatch(/colou?r/i);
+      expect(aiText("sl")[key]).not.toMatch(/barv/i);
+    }
+  });
+
   it("links the privacy policy in the panel's language", () => {
     expect(privacyUrl("sl", "https://3dnaklik.si/sl/privacy")).toBe("https://3dnaklik.si/sl/privacy");
     expect(privacyUrl("en", "https://3dnaklik.si/sl/privacy")).toBe("https://3dnaklik.si/en/privacy");

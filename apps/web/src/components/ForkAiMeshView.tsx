@@ -12,9 +12,10 @@ import { localizedError } from "@/lib/userErrors";
 
 /**
  * 3DnaKlik fork: a mesh by Meshy, from a description or a photo, into the open design. A description makes a preview
- * first, which lands in the design to be looked at; then Meshy adds detail and colour (the refined model replaces the
- * preview), or the preview is kept. A photo is made into a model in one go. Every spend is a click that names its
- * price; a failed generation is refunded by the backend.
+ * first, which lands in the design to be looked at; then Meshy adds detail (the refined model replaces the preview), or
+ * the preview is kept. The editor imports the shape only: the coloured refine stays in AI Studio on 3dnaklik.si, as the
+ * panel says (ruling 25). A photo is made into a model in one go. Every spend is a click that names its price; a failed
+ * generation is refunded by the backend.
  */
 
 /** Which Meshy job runs: the preview of a description, its refine, or a photo. */
@@ -309,6 +310,7 @@ export function ForkAiMeshView({ lang, state, session, refinePrice, onRefine, on
             {refinePrice !== null ? `${text.refine} · ${credits(refinePrice, lang)}` : text.refine}
           </button>
           <button type="button" onClick={onKeep}>{text.useThis}</button>
+          <p className="fork-ai-note">{text.refineNote}</p>
           {refinePrice !== null && !canRefine ? (
             <p className="fork-ai-note">
               {text.notEnough}. {text.meshPaidOnly} <BuyCreditsLink lang={lang} />

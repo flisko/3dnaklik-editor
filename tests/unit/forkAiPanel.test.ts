@@ -24,7 +24,7 @@ vi.mock("@/lib/forkAiAgent", () => ({ runBuild: vi.fn() }));
 vi.mock("@/lib/forkEditorCommands", () => ({ runEditorCommand: vi.fn(), registerCommandRunner: vi.fn() }));
 
 import { ForkAiPanel } from "@/components/ForkAiPanel";
-import { useAiMesh } from "@/components/ForkAiMeshView";
+import { ForkAiMeshView, useAiMesh, type MeshState } from "@/components/ForkAiMeshView";
 import { fetchSession, watchSession } from "@/lib/forkAccount";
 import { runBuild } from "@/lib/forkAiAgent";
 import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
@@ -254,7 +254,7 @@ describe("the AI panel", () => {
     expect(button("Make a preview · 4 credits")).toBeTruthy();
   });
 
-  it("makes a Meshy preview, then adds detail and colour for its named price, the refined model replacing the preview", async () => {
+  it("makes a Meshy preview, then adds detail for its named price, the refined model replacing the preview", async () => {
     vi.mocked(fetchSession).mockResolvedValue({ ...SESSION, balances: { free_gpu: 15, paid: 30 } });
     vi.mocked(createGeneration)
       .mockResolvedValueOnce({ generation: { id: "g1", status: "queued" }, balances: { free_gpu: 15, paid: 26 } })
@@ -272,7 +272,10 @@ describe("the AI panel", () => {
     expect(panel().textContent).toContain("The preview is in your design.");
     expect(panel().textContent).toContain("26 credits");
     expect(button("Use this one")).toBeTruthy();
-    await click(button("Add detail and colour · 15 credits"));
+    // Ruling 25: no colour is promised, since the editor imports the shape only; the coloured model stays in AI Studio.
+    expect(panel().textContent).toContain("Meshy refines the shape. The coloured version stays in AI Studio on 3dnaklik.si: the editor imports the shape only.");
+    expect(button(/colour/i)).toBeUndefined();
+    await click(button("Add detail · 15 credits"));
     await flush();
     expect(createGeneration).toHaveBeenLastCalledWith({ engine: "meshy", mode: "text_refine", parentId: "g1", prompt: "A small dragon figurine" });
     expect(runEditorCommand).toHaveBeenCalledWith("delete_objects", { ids: ["preview-body"] }, expect.anything());
@@ -348,16 +351,41 @@ describe("the AI panel", () => {
     await click(button("Continue"));
     await click(button("Make a preview · 4 credits"));
     await flush();
-    await click(button("Add detail and colour · 15 credits"));
+    await click(button("Add detail · 15 credits"));
     await flush();
     expect(panel().textContent).toContain("It is paid for and still being made");
-    expect(button(/Add detail and colour/)).toBeUndefined();
+    expect(panel().textContent).toContain("It will also appear in AI Studio on 3dnaklik.si.");
+    expect(button(/Add detail/)).toBeUndefined();
     await click(button("Try again"));
     await flush();
     expect(createGeneration).toHaveBeenCalledTimes(2);
     expect(vi.mocked(pollGeneration).mock.calls.map((call) => call[0])).toEqual(["g1", "g2", "g2"]);
     expect(runEditorCommand).toHaveBeenCalledWith("delete_objects", { ids: ["preview-body"] }, expect.anything());
     expect(panel().textContent).toContain("The model is in your design.");
+  });
+
+  it("speaks Slovenian on the preview and the lost connection: the refine with its plural, the note, AI Studio", () => {
+    const base: MeshState = {
+      phase: "preview", step: "preview", source: "Zmaj", prompt: "Zmaj", progress: null, queued: false, previewId: "g1",
+      previewBodies: ["b1"], resultId: "g1", pending: null, runningId: null, failure: null, order: { busy: false, url: null, code: null },
+    };
+    const props = {
+      lang: "sl" as const, session: { ...SESSION, balances: { free_gpu: 0, paid: 30 } }, onRefine: vi.fn(), onKeep: vi.fn(),
+      onRetryImport: vi.fn(), onResume: vi.fn(), onOrderPrint: vi.fn(), onNewRequest: vi.fn(), onBack: vi.fn(),
+    };
+    const view = () => document.querySelector<HTMLElement>(".fork-ai-mesh")!;
+    const labels = () => [...view().querySelectorAll("button")].map((element) => element.textContent?.trim());
+    for (const [price, label] of [[2, "Dodaj podrobnosti · 2 kredita"], [3, "Dodaj podrobnosti · 3 krediti"], [15, "Dodaj podrobnosti · 15 kreditov"]] as const) {
+      act(() => root!.render(createElement(ForkAiMeshView, { ...props, state: base, refinePrice: price })));
+      expect(labels()).toContain(label);
+    }
+    expect(view().textContent).toContain("Predogled je v vaši zasnovi. Obdržite ga ali naj Meshy doda podrobnosti.");
+    expect(view().textContent).toContain("Meshy izboljša obliko. Barvna različica ostane v AI Studiu na 3dnaklik.si: urejevalnik uvozi samo obliko.");
+    expect(view().textContent).not.toMatch(/barv[ea]\b/);
+    const lost: MeshState = { ...base, phase: "error", step: "refine", runningId: "g2", failure: { kind: "poll", detail: "network" } };
+    act(() => root!.render(createElement(ForkAiMeshView, { ...props, state: lost, refinePrice: 15 })));
+    expect(view().textContent).toContain("Model je plačan in se še izdeluje");
+    expect(view().textContent).toContain("Prikazal se bo tudi v AI Studiu na 3dnaklik.si.");
   });
 
   it("goes back to the preview's choice when the refine was refused, and nothing was spent", async () => {
@@ -372,10 +400,10 @@ describe("the AI panel", () => {
     await click(button("Continue"));
     await click(button("Make a preview · 4 credits"));
     await flush();
-    await click(button("Add detail and colour · 15 credits"));
+    await click(button("Add detail · 15 credits"));
     await flush();
     expect(panel().textContent).toContain("Meshy is paused right now.");
-    expect(button("Add detail and colour · 15 credits")).toBeTruthy();
+    expect(button("Add detail · 15 credits")).toBeTruthy();
     expect(button("Use this one")).toBeTruthy();
   });
 
@@ -396,7 +424,7 @@ describe("the AI panel", () => {
     expect(uploadPhoto).not.toHaveBeenCalled();
     expect(hook!.state.prompt).toBe("A dragon");
 
-    // A preview in the design: two clicks on Add detail and colour make one refine; its poll in flight refuses more.
+    // A preview in the design: two clicks on Add detail make one refine; its poll in flight refuses more.
     act(() => hook!.reset());
     vi.mocked(createGeneration).mockReset()
       .mockResolvedValueOnce({ generation: { id: "g1", status: "done", formats: ["stl"] } })
