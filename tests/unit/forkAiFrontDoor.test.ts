@@ -16,7 +16,7 @@ vi.mock("@/lib/forkAiHandoff", async (original) => ({
   openAiPanel: vi.fn(),
 }));
 
-import { dismissFrontDoor, ForkAiFrontDoor, frontDoorDismissed, frontDoorOff, turnFrontDoorOff } from "@/components/ForkAiFrontDoor";
+import { dismissFrontDoor, ForkAiFrontDoor, frontDoorDismissed, frontDoorDismissedBefore, frontDoorOff, noteFrontDoorDismissed, turnFrontDoorOff } from "@/components/ForkAiFrontDoor";
 import { ForkAiToolbarButton } from "@/components/ForkAiToolbarButton";
 import { isTypingTarget } from "@/lib/editorKeyTargets";
 import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
@@ -51,7 +51,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const render = (projectId: string | null = "p1") => act(() => root!.render(createElement(ForkAiFrontDoor, { projectId })));
+const render = (projectId: string | null = "p1", empty = true) => act(() => root!.render(createElement(ForkAiFrontDoor, { projectId, empty })));
 const door = () => host.querySelector<HTMLElement>("section.fork-ai-front-door-card");
 const prompt = () => door()!.querySelector<HTMLTextAreaElement>("textarea")!;
 const buttonNamed = (name: string) =>
@@ -222,6 +222,47 @@ describe("the front door on an empty design", () => {
     expect(door()).toBeNull();
   });
 
+  // Ruling R13, the spec's anti-goal: it never comes back once the design had a shape, not even when every shape is gone.
+  it("never comes back for a design once it had a shape, even when it is empty again", () => {
+    render("p1");
+    expect(door()).toBeTruthy();
+    render("p1", false);
+    expect(door()).toBeNull();
+    expect(window.sessionStorage.getItem(dismissedKey("p1"))).toBe("1");
+    render("p1", true);
+    expect(door()).toBeNull();
+    // Another design still has it, and a shape is no dismissal: no offer to turn it off for good.
+    render("p2", true);
+    expect(door()).toBeTruthy();
+    expect(buttonNamed("Don't show this again")).toBeUndefined();
+    expect(window.localStorage.getItem(ONCE_KEY)).toBeNull();
+    // Mounted again (back from the sketch, or the start page), the session still says so.
+    act(() => root!.unmount());
+    root = createRoot(host);
+    render("p1", true);
+    expect(host.innerHTML).toBe("");
+  });
+
+  it("a design opened with its shapes never shows it, nor after they are all deleted", () => {
+    render("p3", false);
+    expect(host.innerHTML).toBe("");
+    expect(window.sessionStorage.getItem(dismissedKey("p3"))).toBe("1");
+    render("p3", true);
+    expect(host.innerHTML).toBe("");
+  });
+
+  it("keeps it shut for a design that had a shape where storage refuses", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+    render("p1", false);
+    render("p1", true);
+    expect(door()).toBeNull();
+    render("p2", true);
+    expect(door()).toBeTruthy();
+    vi.mocked(Storage.prototype.setItem).mockRestore();
+  });
+
   it("Don't show this again turns it off for good", () => {
     render("p1");
     expect(buttonNamed("Don't show this again")).toBeUndefined();
@@ -307,7 +348,7 @@ describe("the front door on an empty design", () => {
   it("is mounted on an empty design only, in a chunk of its own, and the editor's own hint stays", () => {
     const viewport = readFileSync("apps/web/src/components/WorkplaneViewport.tsx", "utf8");
     expect(viewport).toContain('const ForkAiFrontDoor = forkDynamic(() => import("@/components/ForkAiFrontDoor").then((loaded) => loaded.ForkAiFrontDoor), { ssr: false });');
-    expect(viewport).toContain("{shapes.length === 0 && !pickOnly && aiPanelEnabled() ? <ForkAiFrontDoor projectId={projectId} /> : null}");
+    expect(viewport).toContain("{!pickOnly && aiPanelEnabled() ? <ForkAiFrontDoor projectId={projectId} empty={shapes.length === 0} /> : null}");
     expect(viewport).toContain('{shapes.length === 0 && !pickOnly ? <p className="workplane-empty-hint">{t("editor.emptyHint")}</p> : null}');
     const css = readFileSync("apps/web/src/components/forkAiFrontDoor.css", "utf8");
     expect(css).toMatch(/\.fork-ai-front-door \{[^}]*pointer-events: none;/);
@@ -321,9 +362,12 @@ describe("the front door's memory", () => {
     const session = memoryStorage();
     const local = memoryStorage();
     expect(frontDoorDismissed(session, "a")).toBe(false);
-    dismissFrontDoor({ session, local }, "a");
+    dismissFrontDoor(session, "a");
     expect(session.getItem(dismissedKey("a"))).toBe("1");
+    expect(frontDoorDismissedBefore(local)).toBe(false);
+    noteFrontDoorDismissed(local);
     expect(local.getItem(ONCE_KEY)).toBe("1");
+    expect(frontDoorDismissedBefore(local)).toBe(true);
     expect(frontDoorDismissed(session, "a")).toBe(true);
     expect(frontDoorDismissed(session, "b")).toBe(false);
     expect(frontDoorOff(local)).toBe(false);
@@ -334,7 +378,10 @@ describe("the front door's memory", () => {
 
   it("works without storage, or with one that refuses", () => {
     const refusing = memoryStorage(true);
-    expect(() => dismissFrontDoor({ session: refusing, local: null }, "a")).not.toThrow();
+    expect(() => dismissFrontDoor(refusing, "a")).not.toThrow();
+    expect(() => dismissFrontDoor(null, "a")).not.toThrow();
+    expect(() => noteFrontDoorDismissed(refusing)).not.toThrow();
+    expect(frontDoorDismissedBefore(refusing)).toBe(false);
     expect(() => turnFrontDoorOff(refusing)).not.toThrow();
     expect(frontDoorOff(refusing)).toBe(false);
     expect(frontDoorOff(null)).toBe(false);

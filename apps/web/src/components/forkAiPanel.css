@@ -789,7 +789,11 @@
   outline-offset: 3px;
 }
 
-.fork-ai-signin-code:has(input[aria-busy="true"]) .fork-ai-signin-box,
+/* Two rules, not one list: a browser without :has() (Firefox before 121) drops the whole list it stands in (#1761). */
+.fork-ai-signin-code:has(input[aria-busy="true"]) .fork-ai-signin-box {
+  opacity: 0.6;
+}
+
 .fork-ai-signin-code.expired .fork-ai-signin-box {
   opacity: 0.6;
 }

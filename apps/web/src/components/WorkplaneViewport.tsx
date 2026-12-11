@@ -159,7 +159,7 @@ import { MIN_ELEVATION, MAX_ELEVATION, ResizeSigns, ResizeAnchorMemory, Transfor
 import { pulleySizedPatch } from "@/lib/pulleyGeometry";
 import { setPickRayFromCamera } from "@/lib/cameraRay";
 
-// 3DnaKlik fork: the AI front door (ForkAiFrontDoor.tsx), a small chunk loaded only on an empty design while NEXT_PUBLIC_AI_PANEL is on.
+// 3DnaKlik fork: the AI front door (ForkAiFrontDoor.tsx), a small chunk loaded only while NEXT_PUBLIC_AI_PANEL is on.
 const ForkAiFrontDoor = forkDynamic(() => import("@/components/ForkAiFrontDoor").then((loaded) => loaded.ForkAiFrontDoor), { ssr: false });
 
 const WORKSPACE_DEFAULTS_STORAGE_PREFIX = "layerling.workspaceDefault.";
@@ -10812,8 +10812,8 @@ export function WorkplaneViewport({
       {viewScrollbarsOn && !pickOnly ? <ViewScrollbars threeRef={threeRef} /> : null}
       {/* An empty design says where to start, and that a tool can be found by its name (31.10.2026). */}
       {shapes.length === 0 && !pickOnly ? <p className="workplane-empty-hint">{t("editor.emptyHint")}</p> : null}
-      {/* 3DnaKlik fork: an empty design asks what to make (ForkAiFrontDoor.tsx); the hint above stays. */}
-      {shapes.length === 0 && !pickOnly && aiPanelEnabled() ? <ForkAiFrontDoor projectId={projectId} /> : null}
+      {/* 3DnaKlik fork: an empty design asks what to make (ForkAiFrontDoor.tsx), never again once it had a shape; the hint above stays. */}
+      {!pickOnly && aiPanelEnabled() ? <ForkAiFrontDoor projectId={projectId} empty={shapes.length === 0} /> : null}
       {secondViewWindow ? <SecondViewWindow popup={secondViewWindow} showHoverHints={workspace.showHoverHints} hoverHintsOffOnWorkplaneOnly={workspace.hoverHintsOffOnWorkplaneOnly} threeRef={threeRef} projectId={projectId} getSelectedIds={getSelectedIds} onClosed={closeSecondView} /> : null}
 
       {viewBars.viewBar ? (

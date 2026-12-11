@@ -10,9 +10,12 @@ import { useLanguage } from "@/lib/useLanguage";
 import "./forkAiFrontDoor.css";
 
 /**
- * 3DnaKlik fork: the front door, drawn over the canvas of an empty design (WorkplaneViewport.tsx mounts it, in a chunk
- * of its own, only while the design has no objects and the build switches the AI panel on). It asks what to make: a
- * field, the engine switch the dock shares, a photo, Build, four examples, and a way to start empty instead.
+ * 3DnaKlik fork: the front door, drawn over the canvas of an empty design. WorkplaneViewport.tsx mounts it, in a chunk
+ * of its own, wherever the build switches the AI panel on, and says whether the design is empty. It asks what to make:
+ * a field, the engine switch the dock shares, a photo, Build, four examples, and a way to start empty instead.
+ *
+ * Once the design has a shape it never comes back for that design in this session, even when every shape is deleted
+ * again (the spec's anti-goal, ruling R13): a shape latches the same per-design key as "start with an empty design".
  *
  * It stays out of manual CAD's way: only its card takes the pointer, it never takes the focus, its field keeps its
  * keys from the editor's shortcuts (a textarea is a typing target, lib/editorKeyTargets.ts), and it can be dismissed
@@ -44,18 +47,22 @@ function write(storage: Store, key: string, value: string): void {
   }
 }
 
-/** Whether "start with an empty design" was chosen for this design in this session (sessionStorage). */
+/** Whether the front door is shut for this design in this session: started empty, or the design had a shape. */
 export function frontDoorDismissed(session: Store, projectId: string | null): boolean {
   return read(session, dismissedKey(projectId)) === "1";
 }
 
-/** Dismisses the front door for this design in this session; the browser remembers that it was once dismissed. */
-export function dismissFrontDoor(storage: { session: Store; local: Store }, projectId: string | null): void {
-  write(storage.session, dismissedKey(projectId), "1");
-  write(storage.local, DISMISSED_ONCE_KEY, "1");
+/** Shuts the front door for this design in this session (sessionStorage). */
+export function dismissFrontDoor(session: Store, projectId: string | null): void {
+  write(session, dismissedKey(projectId), "1");
 }
 
-/** Whether it was dismissed before in this browser: then it offers to stay away for good. */
+/** "Start with an empty design" was chosen once in this browser (localStorage): from then on it offers to stay away. */
+export function noteFrontDoorDismissed(local: Store): void {
+  write(local, DISMISSED_ONCE_KEY, "1");
+}
+
+/** Whether it was started empty before in this browser: then it offers to stay away for good. */
 export function frontDoorDismissedBefore(local: Store): boolean {
   return read(local, DISMISSED_ONCE_KEY) === "1";
 }
@@ -77,7 +84,7 @@ const storage = (kind: "localStorage" | "sessionStorage"): Storage | null => {
   }
 };
 
-export function ForkAiFrontDoor({ projectId }: { projectId: string | null }) {
+export function ForkAiFrontDoor({ projectId, empty }: { projectId: string | null; empty: boolean }) {
   const lang = aiLang(useLanguage());
   const text = FRONT_DOOR_TEXT[lang];
   const dock = useSyncExternalStore(aiDockStore.subscribe, aiDockStore.get, aiDockStore.get);
@@ -88,9 +95,17 @@ export function ForkAiFrontDoor({ projectId }: { projectId: string | null }) {
   const [prompt, setPrompt] = useState("");
   const [engine, setEngine] = useState<Engine>(() => readEngine(storage("localStorage")));
   const [photoError, setPhotoError] = useState(false);
-  // What this visit decided, also where storage refuses: the designs dismissed, and off for good.
+  // What this visit decided, also where storage refuses: the designs started empty, those that had a shape, off for good.
   const [dismissed, setDismissed] = useState<readonly (string | null)[]>([]);
+  const [hadShape, setHadShape] = useState<readonly (string | null)[]>([]);
   const [off, setOff] = useState(false);
+
+  // A shape latches the door shut for this design (it renders nothing from the first render without one, below).
+  useEffect(() => {
+    if (empty) return;
+    dismissFrontDoor(storage("sessionStorage"), projectId);
+    setHadShape((list) => (list.includes(projectId) ? list : [...list, projectId]));
+  }, [empty, projectId]);
 
   // The dock may have changed the stored engine while it was open: the switch shows the choice they share.
   useEffect(() => {
@@ -99,9 +114,8 @@ export function ForkAiFrontDoor({ projectId }: { projectId: string | null }) {
 
   const session = storage("sessionStorage");
   const local = storage("localStorage");
-  if (!aiPanelEnabled() || dock.open || off || frontDoorOff(local) || dismissed.includes(projectId) || frontDoorDismissed(session, projectId)) {
-    return null;
-  }
+  const shut = dismissed.includes(projectId) || hadShape.includes(projectId) || frontDoorDismissed(session, projectId);
+  if (!empty || !aiPanelEnabled() || dock.open || off || shut || frontDoorOff(local)) return null;
 
   const ready = prompt.trim().length >= PROMPT_MIN;
   const build = () => {
@@ -118,7 +132,8 @@ export function ForkAiFrontDoor({ projectId }: { projectId: string | null }) {
     if (image) openAiPanel({ prompt, engine, photo: file });
   };
   const startEmpty = () => {
-    dismissFrontDoor({ session, local }, projectId);
+    dismissFrontDoor(session, projectId);
+    noteFrontDoorDismissed(local);
     setDismissed((list) => [...list, projectId]);
   };
   const turnOff = () => {
