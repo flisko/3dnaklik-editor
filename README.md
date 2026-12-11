@@ -131,7 +131,7 @@ with the two addresses set to `http://localhost:3000/...` in the environment.
 `forkAccount.ts`, `forkEditorCommands.ts`; the panel itself comes later). `NEXT_PUBLIC_MAIN_SITE_API` is the main site the
 browser calls with the visitor's session cookie, and only after the visitor opens the panel (nothing runs at import
 time); `NEXT_PUBLIC_SLICER_BACKEND_URL` is where signed download links of a finished generation point;
-`NEXT_PUBLIC_AI_PANEL=0` is the static kill switch and stays 0 until launch (`aiPanelEnabled()` also wants an https main
+`NEXT_PUBLIC_AI_PANEL` is the static kill switch: 1 since the launch (11 December 2026), 0 hides the panel (`aiPanelEnabled()` also wants an https main
 site, or `http://localhost` in development). Local testing: put `NEXT_PUBLIC_AI_PANEL=1` and
 `NEXT_PUBLIC_MAIN_SITE_API=http://localhost:3001` in `apps/web/.env.development.local` (git-ignored). The tool list Claude
 works with is built by `npm run guide` into `apps/web/public/ai/` (git-ignored, `scripts/fork-ai-toolset.mjs`).
