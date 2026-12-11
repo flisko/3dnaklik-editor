@@ -44,7 +44,14 @@
   pointer-events: auto;
   color: var(--fd-text);
   text-align: left;
-  animation: fork-ai-front-door-in 240ms ease-out both;
+  /* No fill: once it has played, the card's own opacity counts again (it steps back during a drag, below). */
+  animation: fork-ai-front-door-in 240ms ease-out;
+}
+
+/* While something is dragged, the card lets it through to the 3D view under it (ForkAiFrontDoor.tsx), and steps back. */
+.fork-ai-front-door-card.fork-ai-front-door-drag-through {
+  pointer-events: none;
+  opacity: 0.55;
 }
 
 @keyframes fork-ai-front-door-in {

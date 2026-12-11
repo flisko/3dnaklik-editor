@@ -17,10 +17,11 @@ import "./forkAiFrontDoor.css";
  * Once the design has a shape it never comes back for that design in this session, even when every shape is deleted
  * again (the spec's anti-goal, ruling R13): a shape latches the same per-design key as "start with an empty design".
  *
- * It stays out of manual CAD's way: only its card takes the pointer, it never takes the focus, its field keeps its
- * keys from the editor's shortcuts (a textarea is a typing target, lib/editorKeyTargets.ts), and it can be dismissed
- * for the design or turned off for good. It contacts nobody: Build hands the request to the dock (lib/forkAiHandoff.ts),
- * which sends it, and the dock's own code and words stay in their chunk.
+ * It stays out of manual CAD's way: only its card takes the pointer, and not even that during a drag (a file or a
+ * library shape dropped on the card reaches the editor's own drop under it); it never takes the focus, its field keeps
+ * its keys from the editor's shortcuts (a textarea is a typing target, lib/editorKeyTargets.ts), and it can be
+ * dismissed for the design or turned off for good. It contacts nobody: Build hands the request to the dock
+ * (lib/forkAiHandoff.ts), which sends it, and the dock's own code and words stay in their chunk.
  */
 
 type Store = Pick<Storage, "getItem" | "setItem"> | null | undefined;
@@ -107,6 +108,38 @@ export function ForkAiFrontDoor({ projectId, empty }: { projectId: string | null
     setHadShape((list) => (list.includes(projectId) ? list : [...list, projectId]));
   }, [empty, projectId]);
 
+  // While something is dragged the card lets it through: the editor's 3D view under it takes drops (an import, a shape
+  // from the library), and over the card, with nobody taking the drop, the browser would open a dropped image or PDF in
+  // place of the editor. Listened for on the window in the capture phase, so a handler that stops a drop cannot keep
+  // the card see-through. A dragover sets it again (some browsers send every dragleave without its relatedTarget), and
+  // the first pointer move ends it after a drag that ended unseen (a browser sends no pointer moves during a drag).
+  const [dragging, setDragging] = useState(false);
+  const draggingRef = useRef(false);
+  useEffect(() => {
+    const set = (value: boolean) => {
+      if (draggingRef.current === value) return;
+      draggingRef.current = value;
+      setDragging(value);
+    };
+    const start = () => set(true);
+    const stop = () => set(false);
+    const leave = (event: Event) => {
+      if (!(event as DragEvent).relatedTarget) set(false);
+    };
+    const listeners: [string, (event: Event) => void][] = [
+      ["dragenter", start],
+      ["dragover", start],
+      ["dragleave", leave],
+      ["drop", stop],
+      ["dragend", stop],
+      ["pointermove", stop],
+    ];
+    for (const [type, listener] of listeners) window.addEventListener(type, listener, true);
+    return () => {
+      for (const [type, listener] of listeners) window.removeEventListener(type, listener, true);
+    };
+  }, []);
+
   // The dock may have changed the stored engine while it was open: the switch shows the choice they share.
   useEffect(() => {
     if (!dock.open) setEngine(readEngine(storage("localStorage")));
@@ -144,7 +177,7 @@ export function ForkAiFrontDoor({ projectId, empty }: { projectId: string | null
 
   return (
     <div className="fork-ai-front-door">
-      <section className="fork-ai-front-door-card" aria-labelledby={headingId}>
+      <section className={`fork-ai-front-door-card${dragging ? " fork-ai-front-door-drag-through" : ""}`} aria-labelledby={headingId}>
         <h2 id={headingId} className="fork-ai-front-door-heading">{text.heading}</h2>
         <p className="fork-ai-front-door-subtitle">{text.subtitle}</p>
         <form

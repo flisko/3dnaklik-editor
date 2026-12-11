@@ -304,6 +304,55 @@ describe("the front door on an empty design", () => {
     expect(buttonNamed("Tega ne prikazuj več")).toBeTruthy();
   });
 
+  // A drag over the plate goes to the editor's own drop (import, shapes from the library), never to the card: over the
+  // card, with nobody taking it, the browser would open a dropped image or PDF in place of the editor.
+  it("lets a drag through to the editor while it lasts", () => {
+    render();
+    const card = () => door()!;
+    const through = () => card().classList.contains("fork-ai-front-door-drag-through");
+    const fire = (type: string, init: MouseEventInit = {}) =>
+      act(() => {
+        window.dispatchEvent(new MouseEvent(type, { bubbles: true, ...init }));
+      });
+    expect(through()).toBe(false);
+    fire("dragenter");
+    expect(through()).toBe(true);
+    fire("drop");
+    expect(through()).toBe(false);
+
+    fire("dragenter");
+    expect(through()).toBe(true);
+    fire("dragend");
+    expect(through()).toBe(false);
+
+    // Moving between elements inside the page keeps it; leaving the window ends it.
+    fire("dragenter");
+    fire("dragleave", { relatedTarget: document.body });
+    expect(through()).toBe(true);
+    fire("dragleave");
+    expect(through()).toBe(false);
+
+    // A dragover sets it again (a browser that reports every dragleave without its relatedTarget), and the first
+    // pointer move after a drag that ended unseen clears it (no pointer moves are sent during a drag).
+    fire("dragover");
+    expect(through()).toBe(true);
+    fire("pointermove");
+    expect(through()).toBe(false);
+
+    const css = readFileSync("apps/web/src/components/forkAiFrontDoor.css", "utf8");
+    expect(css).toMatch(/\.fork-ai-front-door-card\.fork-ai-front-door-drag-through \{[^}]*pointer-events: none;/);
+  });
+
+  it("takes its drag listeners away when it goes", () => {
+    const removed = vi.spyOn(window, "removeEventListener");
+    render();
+    act(() => root!.unmount());
+    root = null;
+    const types = removed.mock.calls.map(([type]) => type);
+    for (const type of ["dragenter", "dragover", "dragleave", "drop", "dragend", "pointermove"]) expect(types).toContain(type);
+    removed.mockRestore();
+  });
+
   it("makes no network request", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
