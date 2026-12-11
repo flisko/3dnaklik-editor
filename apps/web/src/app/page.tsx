@@ -1111,6 +1111,8 @@ export default function Home() {
   const [editorLoading, setEditorLoading] = useState(false);
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [bareEditorStart, setBareEditorStart] = useState(false);
+  // 3DnaKlik fork: a language other than English arrives a moment after the first render (it is fetched).
+  const startLanguageRef = useRef<Promise<void>>(Promise.resolve());
   const [projects, setProjects] = useState<DashboardProject[]>([]);
   // Folders for the designs of this browser (#496), and the one that is open on the start page.
   const [designFolders, setDesignFolders] = useState<DesignFolder[]>([]);
@@ -1471,7 +1473,8 @@ export default function Home() {
     migrateLegacyStorageKeys(window.localStorage);
     // Die erste Darstellung ist immer englisch, damit sie zum ausgelieferten
     // HTML passt; die gespeicherte oder erkannte Sprache greift direkt danach.
-    setLanguage(detectLanguage(), false);
+    // 3DnaKlik fork: kept, so a design made at once (a bare /?editor=1) is named in this language, not in English.
+    startLanguageRef.current = setLanguage(detectLanguage(), false);
     // Left behind by the retired Challenges tutorials; nothing reads it now.
     window.localStorage.removeItem("layerling.activeChallengeTutorial");
     // The design name stays in the toolbar; the old switch is gone.
@@ -2196,7 +2199,8 @@ export default function Home() {
     if (!bareEditorStart || !mounted) return;
     setBareEditorStart(false);
     // What else the address carried (the screenshot script's guide mark, diagnose, test cases) stays on it.
-    createAndOpenProject(undefined, { keepQuery: true });
+    // 3DnaKlik fork: once the language is in, or "Untitled design 1" greets a visitor who reads Slovenian.
+    void startLanguageRef.current.then(() => createAndOpenProject(undefined, { keepQuery: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bareEditorStart, mounted]);
 
