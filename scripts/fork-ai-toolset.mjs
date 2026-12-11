@@ -10,7 +10,9 @@
  *   apps/web/public/ai/toolset.json          {"hash":"<hash>"}, the pointer the editor reads
  *
  * apps/web/public/ai/runtime-<hash2>.json carries what the browser needs to run tool calls without loading the tools
- * module (timeouts, read-only tools, shape settings); the pointer then reads {"hash","runtime"}.
+ * module (the toolset's tool names, timeouts, read-only tools, shape settings); the pointer then reads
+ * {"hash","runtime"}. The browser refuses a tool call whose name is not on that list (ruling 24), so EXCLUDED_TOOLS
+ * below is not the only guard: an editor command no tool names can never be run by Claude.
  * Older toolset-*.json and runtime-*.json files are removed. The output folder is generated, not kept in Git. The timeouts are read from
  * scripts/layerling-mcp-server.mjs callTool, so a change there reaches the toolset without a second table.
  */
@@ -137,12 +139,16 @@ export function buildToolset({ tools = mcpTools, system, serverSource }) {
   return { toolset, bytes, hash };
 }
 
-/** The browser's runtime file: bytes and the first 16 hex of their sha256 (contract section 3). */
+/**
+ * The browser's runtime file: bytes and the first 16 hex of their sha256 (contract section 3). `tools` names every tool
+ * of the toolset, deferred ones included, sorted: the only names the browser runs (ruling 24).
+ */
 export function buildRuntime({ toolset, hash, tools = mcpTools, schema = lookupSettingSchema, kinds = creatableShapeKinds }) {
   const properties = (name) => tools.find((tool) => tool.name === `${PREFIX}${name}`).inputSchema.properties;
   const runtime = {
     version: 1,
     toolset: hash,
+    tools: toolset.tools.map((tool) => tool.name).sort(),
     timeouts: toolset.timeouts,
     readOnlyTools: toolset.readOnlyTools,
     settings: { schema, kinds, toolProperties: { create_shape: properties("create_shape"), update_object: properties("update_object") } },

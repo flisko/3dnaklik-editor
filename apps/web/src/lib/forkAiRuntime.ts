@@ -2,12 +2,14 @@ import { AiApiError } from "@/lib/forkAiClient";
 
 /**
  * 3DnaKlik fork: the runtime file the browser needs to run Claude's tool calls (contract section 3): the toolset's
- * hash, timeouts, read-only tools and the shape settings. `npm run guide` writes it into public/ai/.
+ * hash, its tool names, timeouts, read-only tools and the shape settings. `npm run guide` writes it into public/ai/.
  */
 
 export type Runtime = {
   version: 1;
   toolset: string;
+  /** Every tool name of the toolset, deferred ones included: the browser runs no other (ruling 24). */
+  tools: string[];
   timeouts: Record<string, number>;
   readOnlyTools: string[];
   settings: {
@@ -34,6 +36,8 @@ export function loadRuntime(): Promise<Runtime> {
         if (typeof pointer.hash !== "string" || typeof pointer.runtime !== "string" || !/^[\w.-]+$/.test(pointer.runtime)) throw new Error("bad pointer");
         const runtime = (await fetchJson(`/ai/${pointer.runtime}`)) as Runtime;
         if (runtime.version !== 1 || runtime.toolset !== pointer.hash) throw new Error("runtime does not match the toolset");
+        // Without the list every call would be refused: a runtime that lacks it is unusable, so the page reloads.
+        if (!Array.isArray(runtime.tools) || !runtime.tools.every((name) => typeof name === "string")) throw new Error("runtime has no tool list");
         return runtime;
       } catch (error) {
         throw new AiApiError("toolset_unavailable", 0, error instanceof Error ? error.message : null);

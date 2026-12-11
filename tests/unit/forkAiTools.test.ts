@@ -68,6 +68,27 @@ describe("executeToolCall", () => {
     expect(result.mutated).toBe(false);
   });
 
+  it("refuses a name that is not a tool of the toolset and runs nothing (ruling 24)", async () => {
+    const run = vi.fn(async () => ({ ok: 1 }));
+    // Editor commands Claude must never reach, an excluded tool, a raw command name and a made-up one.
+    for (const name of ["clear_history", "open_project", "open_backup", "import_file", "remove_attachment", "get_scene", "paint_object", "nonsense"]) {
+      const result = await executeToolCall(call(name), runtime, run);
+      expect(result).toEqual({ toolUseId: `u-${name}`, ok: false, content: "This tool is not available.", mutated: false });
+    }
+    expect(run).not.toHaveBeenCalled();
+    // A deferred tool on the list still runs.
+    expect(runtime.tools).toContain("make_lid");
+    expect((await executeToolCall(call("make_lid"), runtime, run)).ok).toBe(true);
+    expect(run.mock.calls.map((c: unknown[]) => c[0])).toEqual(["make_lid"]);
+  });
+
+  it("answers shape_settings locally even with a list that leaves it out", async () => {
+    const run = vi.fn();
+    const result = await executeToolCall(call("shape_settings", { kind: "box" }), { ...runtime, tools: [] }, run);
+    expect(result.ok).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("trims long answers and turns errors and timeouts into ok:false", async () => {
     const long = await executeToolCall(call("list_objects"), runtime, async () => ({ text: "x".repeat(30000) }));
     expect(long.content.length).toBeLessThanOrEqual(20000);

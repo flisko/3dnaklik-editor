@@ -58,7 +58,7 @@ describe("editor commands", () => {
 });
 
 describe("runtime", () => {
-  const runtime = { version: 1, toolset: "aaaaaaaaaaaaaaaa", timeouts: {}, readOnlyTools: [], settings: {} };
+  const runtime = { version: 1, toolset: "aaaaaaaaaaaaaaaa", tools: ["read_scene"], timeouts: {}, readOnlyTools: [], settings: {} };
   const serve = (pointer: unknown, file: unknown) => {
     const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith("toolset.json") ? pointer : file)));
     vi.stubGlobal("fetch", fetchMock);
@@ -80,5 +80,11 @@ describe("runtime", () => {
     await expect(loadRuntime()).rejects.toMatchObject({ code: "toolset_unavailable" });
     serve({ hash: "aaaaaaaaaaaaaaaa", runtime: "runtime-1.json" }, runtime);
     expect(await loadRuntime()).toEqual(runtime);
+  });
+
+  it("is toolset_unavailable for a runtime without its tool list, which would refuse every call", async () => {
+    const { tools: _tools, ...listless } = runtime;
+    serve({ hash: "aaaaaaaaaaaaaaaa", runtime: "runtime-1.json" }, listless);
+    await expect(loadRuntime()).rejects.toMatchObject({ code: "toolset_unavailable" });
   });
 });

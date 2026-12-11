@@ -5,7 +5,8 @@ import type { Runtime } from "@/lib/forkAiRuntime";
 
 /**
  * 3DnaKlik fork: runs one tool call of Claude in the open design (contract sections 2 and 4). Never throws: a failure
- * is a result with `ok: false` that Claude reads.
+ * is a result with `ok: false` that Claude reads. Only the toolset's own tools run (the runtime's `tools`, ruling 24):
+ * the editor also answers commands such as clear_history or open_project, which no tool of the toolset names.
  */
 
 export type ToolCall = { id: string; name: string; input: Record<string, unknown> };
@@ -15,6 +16,7 @@ export type RunCommand = (action: string, params: Record<string, unknown>, optio
 export type ImageScaler = (dataUrl: string, maxPx: number) => Promise<{ mediaType: "image/jpeg"; data: string }>;
 
 const COMMAND_NAMES: Record<string, string> = { read_scene: "get_scene", paint: "paint_object" };
+export const UNAVAILABLE_TOOL = "This tool is not available.";
 const DEFAULT_TIMEOUT_MS = 15000;
 const MAX_CONTENT = 20000;
 const MAX_IMAGE = 1_500_000;
@@ -90,6 +92,10 @@ async function answerFor(call: ToolCall, runtime: Runtime, run: RunCommand, scal
 }
 
 export async function executeToolCall(call: ToolCall, runtime: Runtime, run: RunCommand = runEditorCommand, scale: ImageScaler = canvasImageScaler): Promise<ToolOutcome> {
+  // shape_settings is answered here in the browser, never by the editor, so it needs no place on the list.
+  if (call.name !== "shape_settings" && !runtime.tools.includes(call.name)) {
+    return { toolUseId: call.id, ok: false, content: UNAVAILABLE_TOOL, mutated: false };
+  }
   try {
     const { answer, image } = await answerFor(call, runtime, run, scale);
     const ok = true;

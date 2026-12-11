@@ -119,6 +119,7 @@ describe("fork AI toolset", () => {
     const runtime = JSON.parse(a.bytes.toString("utf8"));
     expect(runtime.version).toBe(1);
     expect(runtime.toolset).toBe(hash);
+    expect(runtime.tools).toEqual((toolset.tools as Tool[]).map((tool) => tool.name).sort());
     expect(runtime.timeouts).toEqual(toolset.timeouts);
     expect(runtime.readOnlyTools).toEqual(toolset.readOnlyTools);
     expect(runtime.settings.kinds).toEqual(creatableShapeKinds);
@@ -126,6 +127,31 @@ describe("fork AI toolset", () => {
     const props = (name: string) => mcpTools.find((tool: { name: string }) => tool.name === `layerling_${name}`).inputSchema.properties;
     expect(runtime.settings.toolProperties.create_shape).toEqual(props("create_shape"));
     expect(runtime.settings.toolProperties.update_object).toEqual(props("update_object"));
+  });
+
+  // Ruling 24: the browser runs only these names. A tool added by an upstream sync of the MCP tool list fails here
+  // until it is reviewed and added on purpose (or put in EXCLUDED_TOOLS); deferred tools count too.
+  it("includes exactly the reviewed tools, and the runtime lists the same names", () => {
+    const { toolset, hash } = build();
+    const included = (toolset.tools as Tool[]).map((tool) => tool.name).sort();
+    expect(included).toEqual([
+      "add_reference_points", "add_to_group", "align_objects", "apply_edge_treatment", "array_objects", "boolean_cut",
+      "build_plates", "bundle_objects", "capture_image", "change_edge_treatment", "check_clearance", "check_layers",
+      "check_print", "close_group", "cookie_cutter", "create_fan", "create_folding_handle", "create_qr_code",
+      "create_sbc_board", "create_shape", "create_tool_insert", "cut_out", "delete_faces", "delete_objects",
+      "estimate_print", "flexi_joints", "group_objects", "hide_others", "hollow_object", "hull_objects", "inspect_errors",
+      "intersect_objects", "lay_flat", "layer_icon", "layer_text", "list_edges", "list_faces", "list_objects",
+      "list_reference_points", "loft_sketches", "magnet_pocket", "make_cable_channel", "make_exact", "make_lid",
+      "make_mold", "mate_faces", "measure_angle", "measure_section", "measurements", "move_object", "offset_object",
+      "open_group", "paint", "perforate_face", "place_on_face", "printer_play", "punch", "push_face", "read_scene",
+      "reference_image", "remove_reference_points", "scale_objects", "select_objects", "separate_parts",
+      "set_section_view", "set_workplane", "shape_settings", "show_overhangs", "show_workplane", "simplify_mesh",
+      "sketch_from_face", "sketch_from_outline", "sketch_from_section", "split_bolt", "split_objects", "stencil_bridges",
+      "support_rib", "sweep_sketch", "take_out_of_group", "take_rotation_as_zero", "text_block", "texture_surface",
+      "thread_insert", "ungroup_objects", "update_object", "wrap_around_cylinder",
+    ]);
+    expect(buildRuntime({ toolset, hash }).runtime.tools).toEqual(included);
+    for (const name of EXCLUDED_TOOLS) expect(included).not.toContain(name);
   });
 
   it("writes the files, the pointer, and removes older files", async () => {
