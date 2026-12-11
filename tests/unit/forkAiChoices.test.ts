@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { affordable, choiceCard, choiceCost, ENGINE_STORAGE_KEY, meshFormat, needsRouting, PRICE_KEYS, promptFor, readEngine, readPrices, storeEngine } from "@/lib/forkAiChoices";
 import { bytesToBase64, createdGeneration, importGeneration, meshFileName, openPendingTab } from "@/lib/forkAiMesh";
-import { markSignInStarted, noteAiResume, resetAiResumeForTests, SIGN_IN_FRESH_MS, takeAiResume } from "@/lib/forkAiResume";
+import { noteAiResume, resetAiResumeForTests, SIGN_IN_FRESH_MS, SIGN_IN_KEY, takeAiResume } from "@/lib/forkAiResume";
 
 const book = { "claude.editor_build": 3, "meshy.text_preview": 4, "meshy.text_refine": 15, "meshy.image_to_3d": 20, "gpu.image_to_3d": 3, "gpu.text_image": 1, meshy: { available: true } };
 
@@ -124,6 +124,9 @@ describe("Meshy results into the design", () => {
 describe("back from signing in", () => {
   afterEach(() => resetAiResumeForTests());
 
+  // What the panel's old new-tab sign-in left in this browser (no code writes it any more; tabs opened before still come back).
+  const startedAt = (storage: ReturnType<typeof memoryStorage>, at: number) => storage.setItem(SIGN_IN_KEY, String(at));
+
   const win = (search: string, storage = memoryStorage()) => ({
     location: { search, pathname: "/", hash: "" },
     history: { state: { kept: true }, replaceState: vi.fn() },
@@ -132,7 +135,7 @@ describe("back from signing in", () => {
 
   it("opens the panel after a sign-in started here, and takes resume= out of the address", () => {
     const storage = memoryStorage();
-    markSignInStarted(storage, 1000);
+    startedAt(storage, 1000);
     const page = win("?editor=1&resume=1&lang=sl", storage);
     expect(takeAiResume(page, 2000)).toBe(true);
     expect(page.history.replaceState).toHaveBeenCalledWith({ kept: true }, "", "/?editor=1&lang=sl");
@@ -142,7 +145,7 @@ describe("back from signing in", () => {
 
   it("uses what page.tsx noted when the address was rewritten before the panel loaded", () => {
     const storage = memoryStorage();
-    markSignInStarted(storage, 1000);
+    startedAt(storage, 1000);
     noteAiResume("?editor=1&resume=1&lang=en");
     const page = win("?editor=1&project=p1", storage);
     expect(takeAiResume(page, 2000)).toBe(true);
@@ -152,10 +155,10 @@ describe("back from signing in", () => {
   it("stays closed for resume=1 from the main site's tool page, and for an old sign-in", () => {
     expect(takeAiResume(win("?editor=1&resume=1"), 2000)).toBe(false);
     const storage = memoryStorage();
-    markSignInStarted(storage, 1000);
+    startedAt(storage, 1000);
     expect(takeAiResume(win("?editor=1&resume=1", storage), 1000 + SIGN_IN_FRESH_MS + 1)).toBe(false);
     const fresh = memoryStorage();
-    markSignInStarted(fresh, 1000);
+    startedAt(fresh, 1000);
     expect(takeAiResume(win("?editor=1", fresh), 2000)).toBe(false);
   });
 });

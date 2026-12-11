@@ -1,17 +1,21 @@
 /**
- * 3DnaKlik fork: back from signing in. The panel's "Sign in or sign up" opens the main site's login in a new tab; its
- * return page leads back to `/?editor=1&resume=1&lang=…`, and the AI panel opens again there.
+ * 3DnaKlik fork: a six-hour bridge for sign-in tabs of the old kind. The panel now signs in without leaving the editor
+ * (ForkAiSignIn.tsx: a popup, or a code typed in the dock), and nothing starts a new-tab sign-in any more. Before that,
+ * the panel's "Sign in or sign up" opened the main site's login in a new tab and noted the time in this browser; the
+ * login's return page leads back to `/?editor=1&resume=1&lang=…`. A tab opened that way before the change, or a magic
+ * link from it opened a while later, still comes back: for SIGN_IN_FRESH_MS after the noted time the panel opens again.
+ * Once no such note is younger than that, this has nothing left to do.
  *
  * resume=1 is not the panel's alone: the main site's tool page and the receiving page link to the same address, so
- * that the design worked on last reopens (resumeParam.ts). The panel therefore opens by itself only when this browser
- * started a sign-in from the panel not long ago; any other resume=1 visit keeps the panel closed, and 3dnaklik.si is
- * not contacted until it is opened by hand.
+ * that the design worked on last reopens (resumeParam.ts). The panel therefore opens by itself only with such a note;
+ * any other resume=1 visit keeps the panel closed, and 3dnaklik.si is not contacted until it is opened by hand.
  *
  * page.tsx rewrites the address (dropping resume=) before the editor, and with it the panel, is loaded, so it notes
  * the parameter first with noteAiResume.
  */
 
-const SIGN_IN_KEY = "3dnaklik.ai.signInStarted";
+/** Where the old new-tab sign-in noted when it started (read and cleared here; no code writes it any more). */
+export const SIGN_IN_KEY = "3dnaklik.ai.signInStarted";
 /** How long a started sign-in counts: a magic link may be opened a while later. */
 export const SIGN_IN_FRESH_MS = 6 * 60 * 60 * 1000;
 
@@ -28,15 +32,6 @@ const asksResume = (search: string) => {
 /** page.tsx, before it rewrites the address. */
 export function noteAiResume(search: string): void {
   if (asksResume(search)) resumeNoted = true;
-}
-
-/** The panel's sign-in button: this browser is on its way to sign in. */
-export function markSignInStarted(storage: Pick<Storage, "setItem"> | null | undefined, now = Date.now()): void {
-  try {
-    storage?.setItem(SIGN_IN_KEY, String(now));
-  } catch {
-    // Without storage the panel is opened by hand after the return.
-  }
 }
 
 /** Signed in: the started sign-in is done. */

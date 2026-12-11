@@ -62,10 +62,6 @@
   color: var(--fa-muted);
 }
 
-.fork-ai-panel .top-action-body .fork-ai-small {
-  font-size: 11px;
-}
-
 .fork-ai-panel .top-action-body .fork-ai-note,
 .fork-ai-panel .top-action-body .fork-ai-privacy {
   color: var(--fa-muted);
