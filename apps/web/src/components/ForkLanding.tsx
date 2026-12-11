@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, type MouseEvent, type ReactNode } from "react";
-import { BookOpen, Box, Check, Code, FileUp, FolderOpen, Keyboard, PenTool, Plus, Printer, Spline, Wrench, type LucideIcon } from "lucide-react";
+import { BookOpen, Box, Check, Code, FileUp, FolderOpen, History, Keyboard, LayoutGrid, PenTool, Plus, Printer, Spline, Wrench, type LucideIcon } from "lucide-react";
 import { orderPrintUrl } from "@/lib/forkFooter";
 import {
   GUIDE_PATH,
@@ -16,6 +16,7 @@ import {
   type FeatureIcon,
   type LandingLanguage,
 } from "@/lib/forkLanding";
+import { showDesigns, useLeavingLandingShowsDesigns, useStartView } from "@/lib/forkStartView";
 import { useLanguage } from "@/lib/useLanguage";
 import "./forkLanding.css";
 
@@ -25,9 +26,12 @@ import "./forkLanding.css";
  * Three pieces, hooked into upstream's page.tsx with one line each:
  * - ForkStaticStart is what the exported HTML holds before the app runs (upstream drew nothing there but a hidden
  *   text for search engines). It is the same landing a first-time visitor then sees, in the language of the address.
- * - ForkLandingHero stands at the top of the start page while there are no designs, in place of upstream's welcome
- *   guide; its two buttons are the start page's own "new design" and "open a file".
- * - ForkLandingSections stand under the designs for everyone: how printing works, features, questions, links.
+ * - ForkLandingHero stands at the top of the start page while it shows the landing (lib/forkStartView.ts), in place
+ *   of upstream's welcome guide; its buttons are the start page's own "new design" and "open a file", and with
+ *   designs stored "Continue" (the last one) and "My designs". While it stands, forkLanding.css hides the rest of
+ *   upstream's start page (the tiles, the hints, the designs): a visit to / sees the website, not the workshop.
+ * - ForkLandingSections stand under it: how it works, features, printing, questions, links. Under the designs only
+ *   the printing and the links stay.
  */
 
 /** The language of the page that was exported (/ English, /sl/ Slovenian), for the render before the app runs. */
@@ -62,9 +66,40 @@ function inPage(action: (() => void) | undefined) {
   };
 }
 
-export function ForkLandingHero({ language, onCreate, onOpenFile }: { language?: LandingLanguage; onCreate?: () => void; onOpenFile?: () => void }) {
+/** A design stored in this browser, as the landing names it. */
+export type LandingDesign = { name: string; updatedAt: number };
+
+/**
+ * The landing's top. In the app it shows while the start page is on the landing (lib/forkStartView.ts) and leads a
+ * visitor with designs to them: "Continue" opens the last one, "My designs" shows the start page's designs.
+ */
+export function ForkLandingHero({
+  language,
+  onCreate,
+  onOpenFile,
+  designs,
+  onContinue,
+}: {
+  language?: LandingLanguage;
+  onCreate?: () => void;
+  onOpenFile?: () => void;
+  designs?: readonly LandingDesign[];
+  onContinue?: () => void;
+}) {
   const lang = useLandingLanguage(language);
   const copy = LANDING_COPY[lang];
+  const inApp = !language;
+  const view = useStartView();
+  useLeavingLandingShowsDesigns(inApp);
+  if (inApp && view === "designs") return null;
+
+  const latest = inApp && onContinue && designs?.length ? designs.reduce((last, design) => (design.updatedAt > last.updatedAt ? design : last)) : null;
+  const quoted = latest ? (lang === "sl" ? `„${latest.name}“` : `“${latest.name}”`) : "";
+  const openDesigns = () => {
+    showDesigns();
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <section className="fl-hero" aria-labelledby="fl-hero-title">
       <div className="fl-wrap fl-hero-grid">
@@ -73,20 +108,50 @@ export function ForkLandingHero({ language, onCreate, onOpenFile }: { language?:
             {copy.heroTitle}
           </h1>
           <p className="fl-hero-lead">{copy.heroLead}</p>
-          <div className="fl-hero-actions">
-            {/* A link as well as a button: before the app runs, and for a new tab, /?editor=1 starts a new design. */}
-            <a className="fl-button fl-button-primary" href="/?editor=1" onClick={inPage(onCreate)}>
-              <Plus size={20} strokeWidth={2.6} aria-hidden="true" />
-              <span>{copy.startDesign}</span>
-            </a>
-            <button className="fl-button fl-button-secondary" type="button" onClick={onOpenFile} aria-describedby="fl-open-hint">
-              <FolderOpen size={19} strokeWidth={2.2} aria-hidden="true" />
-              <span>{copy.openFile}</span>
-            </button>
-          </div>
-          <p className="fl-hero-hint" id="fl-open-hint">
-            {copy.openFileHint}
-          </p>
+          {latest ? (
+            <>
+              <div className="fl-hero-actions">
+                <button className="fl-button fl-button-primary fl-continue" type="button" onClick={onContinue} title={`${copy.continueDesign} ${quoted}`}>
+                  <History size={19} strokeWidth={2.4} aria-hidden="true" />
+                  <span>{copy.continueDesign}</span>
+                  <span className="fl-design-name">{quoted}</span>
+                </button>
+                <button className="fl-button fl-button-secondary" type="button" onClick={openDesigns}>
+                  <LayoutGrid size={19} strokeWidth={2.2} aria-hidden="true" />
+                  <span>{copy.myDesigns}</span>
+                  <span className="fl-count">{designs?.length}</span>
+                </button>
+              </div>
+              <p className="fl-hero-hint">
+                {copy.orStart[0]}
+                <a className="fl-text-button" href="/?editor=1" onClick={inPage(onCreate)}>
+                  {copy.orStart[1]}
+                </a>
+                {copy.orStart[2]}
+                <button className="fl-text-button" type="button" onClick={onOpenFile}>
+                  {copy.orStart[3]}
+                </button>
+                {copy.orStart[4]}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="fl-hero-actions">
+                {/* A link as well as a button: before the app runs, and for a new tab, /?editor=1 starts a new design. */}
+                <a className="fl-button fl-button-primary" href="/?editor=1" onClick={inPage(onCreate)}>
+                  <Plus size={20} strokeWidth={2.6} aria-hidden="true" />
+                  <span>{copy.startDesign}</span>
+                </a>
+                <button className="fl-button fl-button-secondary" type="button" onClick={onOpenFile} aria-describedby="fl-open-hint">
+                  <FolderOpen size={19} strokeWidth={2.2} aria-hidden="true" />
+                  <span>{copy.openFile}</span>
+                </button>
+              </div>
+              <p className="fl-hero-hint" id="fl-open-hint">
+                {copy.openFileHint}
+              </p>
+            </>
+          )}
           <ul className="fl-trust">
             {copy.trust.map((item) => (
               <li key={item}>
@@ -117,6 +182,8 @@ export function ForkLandingSections({ language }: { language?: LandingLanguage }
   const lang = useLandingLanguage(language);
   const live = useLanguage();
   const copy = LANDING_COPY[lang];
+  // The whole landing on the landing; under the designs (lib/forkStartView.ts) only the printing and the links.
+  const full = useStartView() === "landing" || Boolean(language);
 
   // The address follows the language on the start page: /sl/ for Slovenian, / for the rest. Upstream's page puts "/"
   // back whenever it returns from the editor, and the language menu changes the language in place; both pass here.
@@ -140,47 +207,51 @@ export function ForkLandingSections({ language }: { language?: LandingLanguage }
   return (
     // id="welcome": the footer's link back to upstream's welcome guide lands here, on the page's own introduction.
     <div className="fl-sections" id="welcome">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(landingStructuredData(lang)).replace(/</g, "\\u003c") }} />
+      {full ? (
+        <>
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(landingStructuredData(lang)).replace(/</g, "\\u003c") }} />
 
-      <section className="fl-section" aria-labelledby="fl-steps-title">
-        <div className="fl-wrap">
-          <h2 id="fl-steps-title" className="fl-h2">
-            {copy.stepsTitle}
-          </h2>
-          <ol className="fl-steps">
-            {copy.steps.map((step, index) => (
-              <li key={step.title} className="fl-step">
-                <span className="fl-step-number" aria-hidden="true">
-                  {index + 1}
-                </span>
-                <h3 className="fl-h3">{step.title}</h3>
-                <p>{step.body}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
+          <section className="fl-section" aria-labelledby="fl-steps-title">
+            <div className="fl-wrap">
+              <h2 id="fl-steps-title" className="fl-h2">
+                {copy.stepsTitle}
+              </h2>
+              <ol className="fl-steps">
+                {copy.steps.map((step, index) => (
+                  <li key={step.title} className="fl-step">
+                    <span className="fl-step-number" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <h3 className="fl-h3">{step.title}</h3>
+                    <p>{step.body}</p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
 
-      <section className="fl-section" aria-labelledby="fl-features-title">
-        <div className="fl-wrap">
-          <h2 id="fl-features-title" className="fl-h2">
-            {copy.featuresTitle}
-          </h2>
-          <p className="fl-section-lead">{copy.featuresLead}</p>
-          <ul className="fl-features">
-            {copy.features.map((feature) => {
-              const Icon = FEATURE_ICONS[feature.icon];
-              return (
-                <li key={feature.title} className="fl-feature">
-                  <Icon size={22} strokeWidth={2} aria-hidden="true" className="fl-feature-icon" />
-                  <h3 className="fl-h3">{feature.title}</h3>
-                  <p>{feature.body}</p>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </section>
+          <section className="fl-section" aria-labelledby="fl-features-title">
+            <div className="fl-wrap">
+              <h2 id="fl-features-title" className="fl-h2">
+                {copy.featuresTitle}
+              </h2>
+              <p className="fl-section-lead">{copy.featuresLead}</p>
+              <ul className="fl-features">
+                {copy.features.map((feature) => {
+                  const Icon = FEATURE_ICONS[feature.icon];
+                  return (
+                    <li key={feature.title} className="fl-feature">
+                      <Icon size={22} strokeWidth={2} aria-hidden="true" className="fl-feature-icon" />
+                      <h3 className="fl-h3">{feature.title}</h3>
+                      <p>{feature.body}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </section>
+        </>
+      ) : null}
 
       <section className="fl-section" aria-labelledby="fl-print-title">
         <div className="fl-wrap">
@@ -210,23 +281,25 @@ export function ForkLandingSections({ language }: { language?: LandingLanguage }
         </div>
       </section>
 
-      <section className="fl-section" aria-labelledby="fl-faq-title">
-        <div className="fl-wrap fl-faq-wrap">
-          <h2 id="fl-faq-title" className="fl-h2">
-            {copy.faqTitle}
-          </h2>
-          <div className="fl-faq">
-            {copy.faq.map((item) => (
-              <details key={item.q} className="fl-faq-item">
-                <summary>
-                  <h3 className="fl-faq-q">{item.q}</h3>
-                </summary>
-                <p>{item.a}</p>
-              </details>
-            ))}
+      {full ? (
+        <section className="fl-section" aria-labelledby="fl-faq-title">
+          <div className="fl-wrap fl-faq-wrap">
+            <h2 id="fl-faq-title" className="fl-h2">
+              {copy.faqTitle}
+            </h2>
+            <div className="fl-faq">
+              {copy.faq.map((item) => (
+                <details key={item.q} className="fl-faq-item">
+                  <summary>
+                    <h3 className="fl-faq-q">{item.q}</h3>
+                  </summary>
+                  <p>{item.a}</p>
+                </details>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : null}
 
       <section className="fl-section fl-learn-section" aria-labelledby="fl-learn-title">
         <div className="fl-wrap">

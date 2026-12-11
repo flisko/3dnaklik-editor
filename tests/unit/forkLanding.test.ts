@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { ForkStaticStart, PageLanguageProvider } from "@/components/ForkLanding";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ForkLandingHero, ForkStaticStart, PageLanguageProvider } from "@/components/ForkLanding";
 import { LANGUAGE_BOOT_SCRIPT, LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
 import {
   LANDING_COPY,
@@ -15,6 +15,7 @@ import {
   startPathFor,
 } from "@/lib/forkLanding";
 import { landingMetadata } from "@/lib/forkLandingMeta";
+import { START_VIEW_KEY, resetStartViewForTests, showDesigns, startView } from "@/lib/forkStartView";
 import { adoptLanguageParam, languageFromPath } from "@/lib/languageParam";
 import { guidePageIndexed, guideRobotsMeta, indexedAlternates, sitemapPages } from "../../scripts/guide-brand.mjs";
 import { readTutorials, renderTutorialList, renderTutorialPage, tutorialSitemapEntries, quoteLink } from "../../scripts/build-tutorials.mjs";
@@ -32,7 +33,21 @@ const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 type Attributes = Record<string, string>;
 
 /** Runs both head scripts as the browser would: the language first, then what the visit shows. */
-function boot({ href, stored = null, languages = ["en-US"], designs = null }: { href: string; stored?: string | null; languages?: string[]; designs?: string | null }) {
+function boot({
+  href,
+  stored = null,
+  languages = ["en-US"],
+  designs = null,
+  session = null,
+  standalone = false,
+}: {
+  href: string;
+  stored?: string | null;
+  languages?: string[];
+  designs?: string | null;
+  session?: string | null;
+  standalone?: boolean;
+}) {
   const attributes: Attributes = {};
   const documentElement = { lang: "en", setAttribute: (name: string, value: string) => (attributes[name] = value) };
   const saved: Record<string, string> = {};
@@ -40,13 +55,17 @@ function boot({ href, stored = null, languages = ["en-US"], designs = null }: { 
     getItem: (key: string) => (key in saved ? saved[key] : key === LANGUAGE_STORAGE_KEY ? stored : key === "layerling.projects" ? designs : null),
     setItem: (key: string, value: string) => (saved[key] = value),
   };
+  const sessionStorage = { getItem: (key: string) => (key === START_VIEW_KEY ? session : null) };
+  const matchMedia = (query: string) => ({ matches: standalone && query.includes("(display-mode: standalone)") });
   const url = new URL(href);
   let replacedWith: string | null = null;
   const location = { href: url.href, search: url.search, pathname: url.pathname, hash: url.hash, replace: (to: string) => (replacedWith = to) };
-  new Function("document", "navigator", "localStorage", "location", LANGUAGE_BOOT_SCRIPT + ";" + START_BOOT_SCRIPT)(
+  new Function("document", "navigator", "localStorage", "sessionStorage", "matchMedia", "location", LANGUAGE_BOOT_SCRIPT + ";" + START_BOOT_SCRIPT)(
     { documentElement },
     { languages, language: languages[0] },
     localStorage,
+    sessionStorage,
+    matchMedia,
     location,
   );
   return { lang: documentElement.lang, start: attributes["data-start"] ?? null, replacedWith, saved };
@@ -100,11 +119,71 @@ describe("the start page's addresses and language (3DnaKlik fork)", () => {
     expect(boot({ href: "https://tools.3dnaklik.si/?lang=en", stored: "sl", languages: ["sl-SI"] })).toMatchObject({ lang: "en", replacedWith: null });
   });
 
-  it("keeps the landing out of the way of an address that opens the editor, and of a visitor with designs", () => {
+  it("keeps the landing out of the way of an address that opens the editor, and of someone who asked for the designs", () => {
     expect(boot({ href: "https://tools.3dnaklik.si/?editor=1&resume=1&lang=sl" })).toMatchObject({ start: "app", replacedWith: null, lang: "sl" });
-    expect(boot({ href: "https://tools.3dnaklik.si/", designs: '[{"id":"a"}]' }).start).toBe("returning");
-    expect(boot({ href: "https://tools.3dnaklik.si/", designs: "[]" }).start).toBeNull();
-    expect(boot({ href: "https://tools.3dnaklik.si/", designs: "not json" }).start).toBeNull();
+    expect(boot({ href: "https://tools.3dnaklik.si/?designs" }).start).toBe("designs");
+    expect(boot({ href: "https://tools.3dnaklik.si/sl/?designs=1", languages: ["sl-SI"] }).start).toBe("designs");
+    expect(boot({ href: "https://tools.3dnaklik.si/", session: "designs" }).start).toBe("designs");
+    expect(boot({ href: "https://tools.3dnaklik.si/", standalone: true }).start).toBe("designs");
+  });
+
+  it("shows the landing on / and /sl/ to every visit to the website, designs stored or not", () => {
+    expect(boot({ href: "https://tools.3dnaklik.si/", designs: '[{"id":"a"}]' }).start).toBeNull();
+    expect(boot({ href: "https://tools.3dnaklik.si/sl/", designs: '[{"id":"a"}]', languages: ["sl-SI"] }).start).toBeNull();
+    expect(boot({ href: "https://tools.3dnaklik.si/" }).start).toBeNull();
+  });
+});
+
+describe("the start page's two views, the landing and the designs (3DnaKlik fork)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetStartViewForTests();
+  });
+
+  it("starts from the head script's verdict and keeps the designs for the rest of the tab's visit", () => {
+    const saved: Record<string, string> = {};
+    vi.stubGlobal("document", { documentElement: { getAttribute: () => null } });
+    vi.stubGlobal("sessionStorage", { setItem: (key: string, value: string) => (saved[key] = value) });
+    resetStartViewForTests();
+    expect(startView()).toBe("landing");
+    showDesigns();
+    expect(startView()).toBe("designs");
+    expect(saved[START_VIEW_KEY]).toBe("designs");
+
+    for (const start of ["designs", "app"]) {
+      vi.stubGlobal("document", { documentElement: { getAttribute: (name: string) => (name === "data-start" ? start : null) } });
+      resetStartViewForTests();
+      expect(startView()).toBe("designs");
+    }
+  });
+
+  it("reads the same session key in the head script as the store writes", () => {
+    expect(START_BOOT_SCRIPT).toContain(`sessionStorage.getItem("${START_VIEW_KEY}")==="designs"`);
+  });
+
+  it("leads a visitor with designs to the last one and to all of them", () => {
+    const designs = [
+      { name: "Old bracket", updatedAt: 1 },
+      { name: "Gear holder", updatedAt: 5 },
+    ];
+    const english = renderToStaticMarkup(createElement(ForkLandingHero, { designs, onContinue: () => {} }));
+    expect(english).toContain("“Gear holder”");
+    expect(english).toContain(LANDING_COPY.en.myDesigns);
+    expect(english).toContain('<span class="fl-count">2</span>');
+    expect(english).toContain(LANDING_COPY.en.orStart[1]);
+    expect(english).not.toContain(LANDING_COPY.en.openFileHint);
+    const first = renderToStaticMarkup(createElement(ForkLandingHero, { designs: [], onContinue: () => {} }));
+    expect(first).toContain(LANDING_COPY.en.startDesign);
+    expect(first).not.toContain(LANDING_COPY.en.myDesigns);
+  });
+
+  it("hides upstream's start page under the hero by class names upstream still uses", () => {
+    const css = read("apps/web/src/components/forkLanding.css");
+    expect(css).toContain(".dashboard-main:has(> .fl-hero) > :not(.fl-hero, .fl-sections, .dashboard-import-notice, .dashboard-legal)");
+    expect(css).toContain('html[data-start="designs"] .fl-static-main');
+    expect(read("apps/web/src/app/page.tsx")).toContain('className="dashboard-import-notice"');
+    expect(read("apps/web/src/app/page.tsx")).toContain('<section className={`dashboard-main${');
+    expect(read("apps/web/src/components/AppFooter.tsx")).toContain('"dashboard-legal"');
   });
 });
 
@@ -161,7 +240,7 @@ describe("the start page for search engines (3DnaKlik fork)", () => {
   it("is hooked into upstream's start page with a line each", () => {
     const page = read("apps/web/src/app/page.tsx");
     expect(page).toContain("return <ForkStaticStart />;");
-    expect(page).toContain("<ForkLandingHero onCreate={onCreate} onOpenFile={onImportFile} />");
+    expect(page).toContain("{simpleMode ? null : <ForkLandingHero onCreate={onCreate} onOpenFile={onImportFile} designs={localDesigns} onContinue={onWorkspace} />}");
     expect(page).toContain("{simpleMode ? null : <ForkLandingSections />}");
     expect(read("apps/web/src/app/sl/page.tsx")).toContain('<PageLanguageProvider language="sl">');
     expect(read("apps/web/src/app/layout.tsx")).toContain("__html: START_BOOT_SCRIPT");

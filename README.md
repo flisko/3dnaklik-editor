@@ -89,15 +89,22 @@ that runs no script reads is what a visitor sees) with WebApplication, WebPage, 
   `apps/web/src/components/ForkLanding.tsx` and `forkLanding.css` (hero, steps, features, print band, questions,
   learn links), `apps/web/src/app/sl/page.tsx`, `apps/web/public/assets/3dnaklik/landing/` (the hero picture,
   a screenshot of the editor), `scripts/fork-export-pages.mjs` (`<html lang="sl">` in the exported `sl/index.html`),
-  `tests/unit/forkLanding.test.ts`. In upstream's `page.tsx` five lines: the import, `<ForkStaticStart />` before the
-  app mounts (in place of upstream's hidden `StaticIntro`), `<ForkLandingHero>` in place of `DashboardWelcome` while
-  there are no designs, `<ForkLandingSections />` above the footer, and no `onShowWelcome` on the footer (the card it
-  brought back is gone).
-- Behaviour: the head script (`START_BOOT_SCRIPT`) decides before the first paint: an address that opens the editor
-  shows a spinner instead of the landing; a visitor with designs gets the dashboard with the sections under it; a
-  visitor whose language is Slovenian is sent from `/` to `/sl/` (search engines read `/` as it is). The first visit
-  hides the dashboard's empty list and tools; the hero's two buttons are its tiles. Switching the language on the
-  start page moves the address between `/` and `/sl/`; `languageParam.ts` reads `/sl/` as a choice of Slovenian.
+  `apps/web/src/lib/forkStartView.ts` (landing or designs), `tests/unit/forkLanding.test.ts`. In upstream's
+  `page.tsx` five lines: the import, `<ForkStaticStart />` before the app mounts (in place of upstream's hidden
+  `StaticIntro`), `<ForkLandingHero>` in place of `DashboardWelcome` (it gets the designs and "continue"),
+  `<ForkLandingSections />` above the footer, and no `onShowWelcome` on the footer (the card it brought back is gone).
+- Behaviour: `/` and `/sl/` show the landing to every visit, designs stored or not: the site's front page is not
+  the workshop. With designs stored, the hero offers "Continue" (the last design, by name) and "My designs" (with the
+  count) instead of its two start buttons, which move to a line under them. While the hero stands, `forkLanding.css`
+  hides the rest of upstream's start page (tiles, update and install cards, hints, the designs and their backup
+  notes). The designs (upstream's start page, with the print band and the links under it) show once asked for, and
+  for the rest of the tab's visit (`sessionStorage`): "My designs" or "Continue", a design started or opened from the
+  landing and closed again, an address with `?designs`, an address that opens the editor (`/?editor=1`, the main
+  site's link), and the installed app (`display-mode: standalone`). The head script (`START_BOOT_SCRIPT`) reads the
+  same before the first paint: `data-start="app"` (a spinner instead of the landing), `"designs"` (the landing's
+  HTML hidden), `"redirect"` (a Slovenian browser sent from `/` to `/sl/`; search engines read `/` as it is).
+  Switching the language on the start page moves the address between `/` and `/sl/`; `languageParam.ts` reads `/sl/`
+  as a choice of Slovenian.
 - Guide: English and Slovenian pages are indexed and name only each other as `hreflang`; other languages and
   English fallbacks are `noindex, follow`, and the print page stays `noindex, nofollow` as upstream has it
   (`guidePageIndexed` in `guide-brand.mjs`). The sitemap lists the two start pages, those guide pages and the tutorials.
