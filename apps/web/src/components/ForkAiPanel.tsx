@@ -277,6 +277,8 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
                   state={build.state}
                   price={prices?.build ?? null}
                   onStop={build.stop}
+                  onStopActive={() => void build.stopActive()}
+                  onRestart={build.restart}
                   onCheckPrint={() => void build.checkPrint()}
                   onOrderPrint={orderCadPrint}
                   onNewRequest={newRequest}

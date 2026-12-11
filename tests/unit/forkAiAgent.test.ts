@@ -86,6 +86,26 @@ describe("runBuild", () => {
     expect(s.api.finishBuild).not.toHaveBeenCalled();
   });
 
+  it("names the open build when the start is refused with build_active (ruling 21), and finishes nothing itself", async () => {
+    const s = setup([], { startBuild: vi.fn(async () => { throw new AiApiError("build_active", 409, { error: "build_active", buildId: "open-1" }); }) });
+    await runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: s.run, onEvent: s.onEvent });
+    expect(s.events).toEqual([{ type: "error", code: "build_active", activeBuildId: "open-1" }]);
+    expect(s.api.finishBuild).not.toHaveBeenCalled();
+    const older = setup([], { startBuild: vi.fn(async () => { throw new AiApiError("build_active", 409, { error: "build_active" }); }) });
+    await runBuild({ prompt: "p", locale: "en", api: older.api, runtime, run: older.run, onEvent: older.onEvent });
+    expect(older.events).toEqual([{ type: "error", code: "build_active" }]);
+  });
+
+  it("passes on what finishing a failed build cost, as the server answers (the charging rule applies to failures too)", async () => {
+    const s = setup([turn(1, ["create_shape"])], {
+      sendTurn: vi.fn(async () => { throw new AiApiError("network"); }),
+      finishBuild: vi.fn(async () => ({ buildId: "b1", status: "done" as const, charged: true, balances })),
+    });
+    await runBuild({ prompt: "p", locale: "en", api: s.api, runtime, run: s.run, onEvent: s.onEvent });
+    expect(s.api.finishBuild).toHaveBeenCalledWith("b1", "failed");
+    expect(s.events.at(-1)).toEqual({ type: "error", code: "network", charged: true, balances });
+  });
+
   it("finishes as failed, best effort, when a later API call fails, and never rejects", async () => {
     const s = setup([turn(1, ["list_objects"])], {
       sendTurn: vi.fn(async () => { throw new AiApiError("network"); }),

@@ -14,7 +14,13 @@ export type BuildEvent =
   | { type: "step"; phase: "start"; call: ToolCall }
   | { type: "step"; phase: "end"; call: ToolCall; result: ToolOutcome }
   | { type: "done"; status: "done" | "cancelled" | "failed"; charged: boolean; balances?: BuildBalances; text: string }
-  | { type: "error"; code: string };
+  /**
+   * The build could not go on. `activeBuildId`: the start was refused with `build_active`, and this is the user's open
+   * build, which the panel can finish (ruling 21). `charged` and `balances`: the server's answer when a build that had
+   * started is finished as failed, which applies the charging rule (built geometry is charged); absent when that answer
+   * did not come.
+   */
+  | { type: "error"; code: string; activeBuildId?: string; charged?: boolean; balances?: BuildBalances };
 
 export type BuildApi = Pick<typeof import("@/lib/forkAiClient"), "startBuild" | "sendTurn" | "finishBuild">;
 
@@ -31,6 +37,14 @@ export type BuildOptions = {
 export const MAX_SCENE_CHARS = 50000;
 
 const errorCode = (error: unknown) => (error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string" ? (error as { code: string }).code : "unknown");
+
+/** The open build a `build_active` answer names in its body (ruling 21). */
+export function activeBuildId(error: unknown): string | null {
+  if (errorCode(error) !== "build_active") return null;
+  const body = error && typeof error === "object" ? (error as { body?: unknown }).body : null;
+  const id = body && typeof body === "object" ? (body as { buildId?: unknown }).buildId : null;
+  return typeof id === "string" && id !== "" ? id : null;
+}
 
 /** The scene the build starts from; when its JSON is too long, a compact list of objects that fits, marked truncated. */
 async function readScene(run: RunCommand, runtime: Runtime): Promise<unknown> {
@@ -102,7 +116,14 @@ export async function runBuild(options: BuildOptions): Promise<void> {
   } catch (error) {
     // A Stop while sendTurn waits to retry is a Stop, not a failure.
     if (buildId && isAbort(error)) return stop(buildId, partial);
-    if (buildId) await api.finishBuild(buildId, "failed").catch(() => undefined);
-    onEvent({ type: "error", code: errorCode(error) });
+    // Finishing as failed applies the charging rule too: what it cost is the server's answer, never assumed.
+    const finished = buildId ? await api.finishBuild(buildId, "failed").catch(() => undefined) : undefined;
+    const active = activeBuildId(error);
+    onEvent({
+      type: "error",
+      code: errorCode(error),
+      ...(active ? { activeBuildId: active } : {}),
+      ...(finished ? { charged: finished.charged, balances: finished.balances } : {}),
+    });
   }
 }

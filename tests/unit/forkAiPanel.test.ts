@@ -14,6 +14,7 @@ vi.mock("@/lib/forkAiClient", async (original) => ({
   getPricing: vi.fn(),
   routePrompt: vi.fn(),
   createGeneration: vi.fn(),
+  finishBuild: vi.fn(),
   pollGeneration: vi.fn(),
   uploadPhoto: vi.fn(),
   printGeneration: vi.fn(),
@@ -26,7 +27,7 @@ import { ForkAiPanel } from "@/components/ForkAiPanel";
 import { fetchSession, watchSession } from "@/lib/forkAccount";
 import { runBuild } from "@/lib/forkAiAgent";
 import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
-import { AiApiError, createGeneration, downloadGenerationFile, getPricing, pollGeneration, routePrompt, uploadPhoto } from "@/lib/forkAiClient";
+import { AiApiError, createGeneration, downloadGenerationFile, finishBuild, getPricing, pollGeneration, routePrompt, uploadPhoto } from "@/lib/forkAiClient";
 import { runEditorCommand } from "@/lib/forkEditorCommands";
 import { OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
 import { resetAiResumeForTests } from "@/lib/forkAiResume";
@@ -193,6 +194,40 @@ describe("the AI panel", () => {
     window.removeEventListener(OPEN_EXPORT_EVENT, opened);
     expect(opened).toHaveBeenCalledTimes(1);
     expect(document.querySelector(".fork-ai-panel")).toBeNull();
+  });
+
+  it("offers to stop a build that is still open when the start is refused, says what that cost, then starts again for the named price", async () => {
+    vi.mocked(finishBuild).mockReset().mockResolvedValue({ buildId: "open-1", status: "done", charged: true, balances: { free_gpu: 12, paid: 0 } });
+    vi.mocked(runBuild)
+      .mockImplementationOnce(async ({ onEvent }) => onEvent({ type: "error", code: "build_active", activeBuildId: "open-1" }))
+      .mockImplementationOnce(async ({ onEvent }) => onEvent({ type: "done", status: "done", charged: true, balances: { free_gpu: 9, paid: 0 }, text: "Done." }));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(button("Continue"));
+    await click(button("Build · 3 credits"));
+    expect(panel().querySelector('[role="alert"]')!.textContent).toContain("A build is already running.");
+    await click(button("Stop it"));
+    expect(finishBuild).toHaveBeenCalledWith("open-1", "cancelled");
+    // The server charged it (geometry had been built): that is what the panel says, and the balance follows.
+    expect(panel().textContent).toContain("Stopped. 3 credits used.");
+    expect(panel().textContent).toContain("12 credits");
+    await click(button("Build · 3 credits"));
+    expect(runBuild).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(runBuild).mock.calls[1][0].prompt).toBe("A wall bracket");
+    expect(panel().textContent).toContain("Used 3 credits.");
+  });
+
+  it("says what a failed build cost from the server's answer, never assuming a refund", async () => {
+    vi.mocked(runBuild).mockImplementation(async ({ onEvent }) => onEvent({ type: "error", code: "network", charged: true, balances: { free_gpu: 12, paid: 0 } }));
+    window.localStorage.setItem(ENGINE_STORAGE_KEY, "cad");
+    await openPanel();
+    type("A wall bracket");
+    await click(button("Continue"));
+    await click(button("Build · 3 credits"));
+    expect(panel().textContent).toContain("Check your connection");
+    expect(panel().textContent).toContain("Used 3 credits.");
+    expect(panel().textContent).toContain("12 credits");
   });
 
   it("remembers the engine choice, and an explicit choice skips the router", async () => {
