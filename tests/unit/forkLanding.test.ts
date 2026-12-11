@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ForkLandingHero, ForkStaticStart, PageLanguageProvider } from "@/components/ForkLanding";
 import { LANGUAGE_BOOT_SCRIPT, LANGUAGE_STORAGE_KEY } from "@/lib/i18n";
 import {
+  HERO_VIDEO,
   LANDING_COPY,
   LANDING_META,
   START_BOOT_SCRIPT,
@@ -218,10 +219,55 @@ describe("the start page for search engines (3DnaKlik fork)", () => {
   it("describes the application, the page, the site and the company, linked by @id, without FAQ markup", () => {
     const data = landingStructuredData("sl");
     const types = data["@graph"].map((node) => node["@type"]);
-    expect(types).toEqual(["WebApplication", "WebPage", "WebSite", "Organization"]);
+    expect(types).toEqual(["WebApplication", "WebPage", "VideoObject", "WebSite", "Organization"]);
     const app = data["@graph"][0] as Record<string, unknown>;
     expect(app).toMatchObject({ url: "https://tools.3dnaklik.si/sl/", inLanguage: "sl", isAccessibleForFree: true, publisher: { "@id": "https://3dnaklik.si/#business" } });
     expect(JSON.stringify(data)).not.toContain("FAQPage");
+  });
+
+  it("describes the hero's film in each language, the page pointing at it", () => {
+    for (const language of ["en", "sl"] as const) {
+      const graph = landingStructuredData(language)["@graph"] as Record<string, unknown>[];
+      const video = graph.find((node) => node["@type"] === "VideoObject")!;
+      const page = graph.find((node) => node["@type"] === "WebPage")!;
+      expect(page.video).toEqual({ "@id": video["@id"] });
+      expect(video).toMatchObject({
+        contentUrl: `https://tools.3dnaklik.si/assets/3dnaklik/landing/ai-build-${language}.mp4`,
+        thumbnailUrl: `https://tools.3dnaklik.si/assets/3dnaklik/landing/ai-build-${language}.webp`,
+        uploadDate: "2026-12-11",
+        duration: "PT18S",
+        inLanguage: language,
+      });
+      expect(video.description).toMatch(/^(In the|V) 3DnaKlik /);
+    }
+  });
+
+  it("says 3DnaKlik delivers across the EU, as the main site ships to all 27 member states", () => {
+    expect(LANDING_COPY.en.printPoints).toContain("Delivery across the EU");
+    expect(LANDING_COPY.sl.printPoints).toContain("Dostava po vsej EU");
+    for (const language of ["en", "sl"] as const) {
+      const organization = landingStructuredData(language)["@graph"].find((node) => node["@type"] === "Organization") as Record<string, unknown>;
+      expect(organization.areaServed).toEqual({ "@type": "Place", name: "European Union" });
+      expect(JSON.stringify(LANDING_COPY[language])).not.toMatch(/across Slovenia|po vsej Sloveniji/);
+    }
+    // llms.txt is written at build time from this script.
+    expect(read("scripts/build-tutorials.mjs")).toContain("delivery across the EU");
+  });
+
+  it("ships each language's film and poster, a silent loop that the page plays and pauses itself", () => {
+    for (const language of ["en", "sl"] as const) {
+      const film = HERO_VIDEO[language];
+      for (const file of [film.src, film.poster]) expect(readFileSync(path.join(root, "apps/web/public", file)).length).toBeGreaterThan(50_000);
+      const hero = renderToStaticMarkup(createElement(ForkLandingHero, { language }));
+      expect(hero).toContain(`src="${film.src}"`);
+      expect(hero).toContain(`poster="${film.poster}"`);
+      expect(hero).toMatch(/<video[^>]*\bmuted=""[^>]*\bloop=""[^>]*playsInline=""/);
+      // No autoplay attribute: the page starts it, unless the visitor asks for less motion or to save data.
+      expect(hero).not.toMatch(/<video[^>]*autoplay/i);
+      expect(hero).toMatch(/<video[^>]*aria-label="Video: /);
+      expect(hero).toContain(`aria-label="${LANDING_COPY[language].videoPlay}"`);
+      expect(hero).toContain(`<figcaption class="fl-media-caption">${LANDING_COPY[language].videoCaption}</figcaption>`);
+    }
   });
 
   it("writes the landing into the exported page, visible, in the page's language, with the structured data", () => {

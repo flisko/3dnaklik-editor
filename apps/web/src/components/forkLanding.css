@@ -329,12 +329,50 @@
     0 0 0 6px rgba(10, 10, 20, 0.6);
 }
 
-.fl-shot img {
+.fl-media {
+  min-width: 0;
+  margin: 0;
+}
+
+.fl-shot video {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: left top;
+}
+
+/* Over the film's lower left, where the editor shows only its tool rail and the plate. */
+.fl-video-toggle {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  color: #fff;
+  background: rgba(10, 10, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+.fl-video-toggle:hover {
+  background: rgba(10, 10, 20, 0.94);
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.fl-video-toggle:focus-visible {
+  outline: 3px solid var(--fl-violet-light);
+  outline-offset: 3px;
+}
+
+.fl-media-caption {
+  margin-top: 12px;
+  color: var(--fl-muted);
+  font-size: 0.875rem;
 }
 
 /* ---------- sections ---------- */
@@ -707,7 +745,7 @@ html:not([lang="sl"]) .fl-static [data-page-lang="sl"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .fl-shot {
+  .fl-media {
     max-width: 760px;
   }
 

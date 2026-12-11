@@ -36,6 +36,18 @@ export const HERO_SHOT = {
   height: 1000,
 } as const;
 
+/**
+ * The film at the top of the page, one per language: AI building a desk organizer in the editor from one sentence,
+ * recorded in the editor and sped up, a seamless loop. Its poster is its first frame (the empty "What do you want to
+ * make?" card), so a visitor who does not play it still sees where to start.
+ */
+export const HERO_VIDEO: Readonly<Record<LandingLanguage, { src: string; poster: string; width: number; height: number; duration: string }>> = {
+  en: { src: "/assets/3dnaklik/landing/ai-build-en.mp4", poster: "/assets/3dnaklik/landing/ai-build-en.webp", width: 1280, height: 800, duration: "PT18S" },
+  sl: { src: "/assets/3dnaklik/landing/ai-build-sl.mp4", poster: "/assets/3dnaklik/landing/ai-build-sl.webp", width: 1280, height: 800, duration: "PT18S" },
+};
+/** When the film was recorded, for its markup. */
+export const HERO_VIDEO_DATE = "2026-12-11";
+
 /** The language a page of this installation is written in: Slovenian, or English for everyone else. */
 export function landingLanguage(language: Language | string | null | undefined): LandingLanguage {
   return language === "sl" ? "sl" : "en";
@@ -109,7 +121,12 @@ export type LandingCopy = {
   myDesigns: string;
   orStart: readonly [string, string, string, string, string];
   trust: readonly string[];
-  shotAlt: string;
+  /** The hero's film: what it shows (for screen readers and search), its short caption, its two buttons, its title. */
+  videoAlt: string;
+  videoCaption: string;
+  videoPlay: string;
+  videoPause: string;
+  videoName: string;
   stepsTitle: string;
   steps: readonly { title: string; body: string }[];
   featuresTitle: string;
@@ -146,7 +163,12 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     myDesigns: "My designs",
     orStart: ["Or ", "start a new design", " or ", "open a file", "."],
     trust: ["Free, no account", "Nothing to install", "Your designs stay on your computer"],
-    shotAlt: "The 3DnaKlik 3D Editor in a browser: a Gridfinity bin, a gear, an M12 screw and a nut on the workplane, with the screw's thread settings open",
+    videoAlt:
+      "Video: in the 3DnaKlik 3D Editor someone types “A desk organizer with three compartments, 120 mm wide” and picks an editable part for 3 credits. AI builds it step by step: a box 120 × 70 × 80 mm, rounded upright corners, 2.4 mm walls and two dividers. The print check finds no problems and the order a print button is ready.",
+    videoCaption: "AI builds a desk organizer from one sentence. Sped up.",
+    videoPlay: "Play the video",
+    videoPause: "Pause the video",
+    videoName: "AI builds a desk organizer in the 3DnaKlik 3D Editor",
     stepsTitle: "From idea to printed part in three steps",
     steps: [
       {
@@ -198,8 +220,8 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     ],
     printTitle: "Have it printed by 3DnaKlik",
     printBody:
-      "3DnaKlik is a 3D printing service in Slovenia. Send your model straight from the editor and the quote shows the price in about 30 seconds, worked out by a real slicer.",
-    printPoints: ["Prints from 4 €", "Parts up to 325 × 320 × 320 mm in one piece", "Delivery across Slovenia"],
+      "3DnaKlik is a 3D printing service in Slovenia that delivers across the EU. Send your model straight from the editor and the quote shows the price in about 30 seconds, worked out by a real slicer.",
+    printPoints: ["Prints from 4 €", "Parts up to 325 × 320 × 320 mm in one piece", "Delivery across the EU"],
     printCta: "Get a print quote",
     printHint: "Already have an STL or 3MF? Upload it to the quote directly.",
     faqTitle: "Questions and answers",
@@ -278,7 +300,12 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     myDesigns: "Moji modeli",
     orStart: ["Lahko pa ", "začneš nov model", " ali ", "odpreš datoteko", "."],
     trust: ["Brezplačno, brez prijave", "Brez namestitve", "Modeli ostanejo na tvojem računalniku"],
-    shotAlt: "3DnaKlik 3D urejevalnik v brskalniku: posoda Gridfinity, zobnik, vijak M12 in matica na delovni ravnini, ob strani nastavitve navoja",
+    videoAlt:
+      "Video: v 3DnaKlik 3D urejevalniku nekdo vpiše »Namizni organizator s tremi predelki, širok 120 mm« in izbere urejljiv del za 3 kredite. AI ga zgradi korak za korakom: kvader 120 × 70 × 80 mm, zaobljeni pokončni vogali, 2,4 mm debele stene in dve pregradi. Preverjanje tiska ne najde težav in gumb za naročilo tiska je pripravljen.",
+    videoCaption: "AI iz enega stavka zgradi namizni organizator. Pospešeno.",
+    videoPlay: "Predvajaj video",
+    videoPause: "Ustavi video",
+    videoName: "AI zgradi namizni organizator v 3DnaKlik 3D urejevalniku",
     stepsTitle: "Od ideje do natisnjenega izdelka v treh korakih",
     steps: [
       {
@@ -330,8 +357,8 @@ export const LANDING_COPY: Readonly<Record<LandingLanguage, LandingCopy>> = {
     ],
     printTitle: "Natisni ga pri 3DnaKlik",
     printBody:
-      "3DnaKlik je storitev 3D tiska v Sloveniji. Model pošlji naravnost iz urejevalnika in ponudba v približno 30 sekundah pokaže ceno, ki jo izračuna pravi rezalnik.",
-    printPoints: ["Tisk že od 4 €", "Deli do 325 × 320 × 320 mm v enem kosu", "Dostava po vsej Sloveniji"],
+      "3DnaKlik je storitev 3D tiska v Sloveniji z dostavo po vsej EU. Model pošlji naravnost iz urejevalnika in ponudba v približno 30 sekundah pokaže ceno, ki jo izračuna pravi rezalnik.",
+    printPoints: ["Tisk že od 4 €", "Deli do 325 × 320 × 320 mm v enem kosu", "Dostava po vsej EU"],
     printCta: "Izračunaj ceno tiska",
     printHint: "Že imaš STL ali 3MF? Naloži ga naravnost v ponudbo.",
     faqTitle: "Pogosta vprašanja",
@@ -439,6 +466,22 @@ export function landingStructuredData(language: LandingLanguage) {
         isPartOf: { "@id": `${SITE_ORIGIN}/#website` },
         about: { "@id": `${SITE_ORIGIN}/#app` },
         primaryImageOfPage: `${SITE_ORIGIN}${HERO_SHOT.src}`,
+        video: { "@id": `${pageUrl}#video` },
+      },
+      {
+        "@type": "VideoObject",
+        "@id": `${pageUrl}#video`,
+        name: copy.videoName,
+        description: copy.videoAlt.replace(/^Video: (.)/, (_, first: string) => first.toUpperCase()),
+        thumbnailUrl: `${SITE_ORIGIN}${HERO_VIDEO[language].poster}`,
+        contentUrl: `${SITE_ORIGIN}${HERO_VIDEO[language].src}`,
+        uploadDate: HERO_VIDEO_DATE,
+        duration: HERO_VIDEO[language].duration,
+        width: HERO_VIDEO[language].width,
+        height: HERO_VIDEO[language].height,
+        inLanguage: language,
+        isPartOf: { "@id": `${pageUrl}#webpage` },
+        publisher: { "@id": ORGANIZATION_ID },
       },
       {
         "@type": "WebSite",
@@ -457,9 +500,10 @@ export function landingStructuredData(language: LandingLanguage) {
         logo: `${SITE_ORIGIN}/assets/layerling/apple-touch-icon.png`,
         description:
           language === "sl"
-            ? "3DnaKlik je storitev 3D tiska po naročilu v Sloveniji s takojšnjo spletno ponudbo."
-            : "3DnaKlik is an on-demand 3D printing service in Slovenia with an instant online quote.",
-        areaServed: { "@type": "Country", name: "Slovenia" },
+            ? "3DnaKlik je storitev 3D tiska po naročilu v Sloveniji s takojšnjo spletno ponudbo in dostavo po vsej EU."
+            : "3DnaKlik is an on-demand 3D printing service in Slovenia with an instant online quote and delivery across the EU.",
+        // The main site ships to all 27 member states (SHIPPING_COUNTRIES in its lib/shipping.ts).
+        areaServed: { "@type": "Place", name: "European Union" },
       },
     ],
   };

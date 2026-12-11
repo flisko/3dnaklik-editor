@@ -1,14 +1,15 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
-import { BookOpen, Box, Check, Code, FileUp, FolderOpen, History, Keyboard, LayoutGrid, PenTool, Plus, Printer, Sparkles, Spline, Wrench, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import { preload } from "react-dom";
+import { BookOpen, Box, Check, Code, FileUp, FolderOpen, History, Keyboard, LayoutGrid, Pause, PenTool, Play, Plus, Printer, Sparkles, Spline, Wrench, type LucideIcon } from "lucide-react";
 import { PROMPT_MAX, PROMPT_MIN, readEngine } from "@/lib/forkAiChoices";
 import { aiPanelEnabled } from "@/lib/forkAiConfig";
 import { storePendingRequest } from "@/lib/forkAiHandoff";
 import { orderPrintUrl } from "@/lib/forkFooter";
 import {
   GUIDE_PATH,
-  HERO_SHOT,
+  HERO_VIDEO,
   LANDING_COPY,
   SHORTCUTS_PATH,
   SOURCE_URL,
@@ -251,20 +252,94 @@ export function ForkLandingHero({
             ))}
           </ul>
         </div>
-        <figure className="fl-shot">
-          <img
-            src={HERO_SHOT.src}
-            srcSet={HERO_SHOT.srcSet}
-            sizes="(max-width: 960px) 100vw, 680px"
-            width={HERO_SHOT.width}
-            height={HERO_SHOT.height}
-            alt={copy.shotAlt}
-            fetchPriority="high"
-            decoding="async"
-          />
-        </figure>
+        <HeroVideo lang={lang} />
       </div>
     </section>
+  );
+}
+
+/**
+ * The film beside the hero's text: AI building a part in the editor, a silent loop. It plays by itself only when the
+ * visitor's system does not ask for less motion and their browser does not ask to save data, and only while it is in
+ * view; the button over it pauses and plays it at any time (WCAG 2.2.2). Before the app runs, and for whoever does not
+ * play it, its poster shows the editor's "What do you want to make?" card.
+ */
+/** Plays a film; a browser that refuses (no autoplay allowed) leaves the play button showing. Older ones return no promise. */
+function startFilm(element: HTMLVideoElement, refused: () => void) {
+  const started = element.play() as Promise<void> | undefined;
+  started?.catch(refused);
+}
+
+function HeroVideo({ lang }: { lang: LandingLanguage }) {
+  const copy = LANDING_COPY[lang];
+  const video = HERO_VIDEO[lang];
+  const ref = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  // The visitor's own pause outlasts scrolling away and back; a pause for being out of view does not.
+  const stoppedByVisitor = useRef(false);
+  // The poster is what the page shows first: fetched as early as the picture it replaced.
+  preload(video.poster, { as: "image", fetchPriority: "high" });
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const saving = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+    if (still || saving) {
+      stoppedByVisitor.current = true;
+      return;
+    }
+    const play = () => startFilm(element, () => setPlaying(false));
+    if (typeof IntersectionObserver === "undefined") {
+      play();
+      return;
+    }
+    const watch = new IntersectionObserver(([entry]) => {
+      if (stoppedByVisitor.current) return;
+      if (entry?.isIntersecting) play();
+      else element.pause();
+    });
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [video.src]);
+
+  const toggle = () => {
+    const element = ref.current;
+    if (!element) return;
+    if (element.paused) {
+      stoppedByVisitor.current = false;
+      startFilm(element, () => setPlaying(false));
+    } else {
+      stoppedByVisitor.current = true;
+      element.pause();
+    }
+  };
+
+  return (
+    <figure className="fl-media">
+      <div className="fl-shot">
+        <video
+          key={video.src}
+          ref={ref}
+          src={video.src}
+          poster={video.poster}
+          width={video.width}
+          height={video.height}
+          muted
+          loop
+          playsInline
+          preload="none"
+          disablePictureInPicture
+          aria-label={copy.videoAlt}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+        />
+        <button className="fl-video-toggle" type="button" onClick={toggle} aria-label={playing ? copy.videoPause : copy.videoPlay}>
+          {playing ? <Pause size={18} strokeWidth={2.4} aria-hidden="true" /> : <Play size={18} strokeWidth={2.4} aria-hidden="true" />}
+        </button>
+      </div>
+      <figcaption className="fl-media-caption">{copy.videoCaption}</figcaption>
+    </figure>
   );
 }
 

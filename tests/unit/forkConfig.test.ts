@@ -85,6 +85,14 @@ describe("the 3DnaKlik installation", () => {
     expect(precachePaths(["index.html", ...redirected.map((source) => source.slice(1))])).toEqual(["/"]);
   });
 
+  it("leaves the landing's films out of the offline copy and out of the service worker's way", () => {
+    expect(precachePaths(["index.html", "assets/3dnaklik/landing/ai-build-en.mp4", "assets/3dnaklik/landing/ai-build-en.webp"])).toEqual([
+      "/",
+      "/assets/3dnaklik/landing/ai-build-en.webp",
+    ]);
+    expect(read("scripts/generate-service-worker.mjs")).toContain('url.pathname.endsWith(".mp4")');
+  });
+
   it("starts a new design on the H2C's plate as 3dnaklik.si states it, no larger", () => {
     expect(DEFAULT_WORKPLANE_WORKSPACE.width).toBeLessThanOrEqual(325);
     expect(DEFAULT_WORKPLANE_WORKSPACE.depth).toBeLessThanOrEqual(320);

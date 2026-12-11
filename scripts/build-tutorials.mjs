@@ -491,7 +491,7 @@ export function renderLlmsTxt(tutorials) {
 > A free 3D CAD program for 3D printing that runs in the browser, made by 3DnaKlik, a 3D printing service in Slovenia. No account and nothing to install; designs are saved in the browser on the user's own computer. A finished part can be exported or sent to 3DnaKlik for an instant print quote.
 
 - Address: ${SITE}/ (English), ${SITE}/sl/ (Slovenian). The editor itself is translated into 27 languages.
-- Price: free. Printing by 3DnaKlik is paid separately: prints from 4 €, parts up to 325 × 320 × 320 mm in one piece, delivery across Slovenia.
+- Price: free. Printing by 3DnaKlik is paid separately: prints from 4 €, parts up to 325 × 320 × 320 mm in one piece, delivery across the EU.
 - Opens: STL, 3MF, OBJ, STEP, SVG and DXF files, and its own saved designs.
 - Exports: STL, 3MF and OBJ (with colours), STEP, SVG, DXF and a 1:1 drawing as PDF.
 - Tools: shapes and holes on a workplane, grouping, fillets and chamfers, hollowing, sketches (extrude, revolve, sweep, loft), metric, inch and pipe threads, screws, nuts, heat-set insert holes, snap-fit lids, print-in-place hinges, gears, Gridfinity bins and a print check for thin walls, floating parts and overhangs.

@@ -57,6 +57,8 @@ export function precachePaths(relativeFiles) {
     // 3DnaKlik: vercel.json sends this address on to upstream's own page. A redirect to another site cannot be
     // stored, and one file that cannot be stored fails the whole install: no offline copy at all.
     if (path === "/support.html") continue;
+    // 3DnaKlik: the landing page's films (about 1 MB each) are for the page, not for working offline.
+    if (path.endsWith(".mp4")) continue;
     if (path.startsWith("/_next/static/media/") && path.endsWith(".wasm")) continue;
     // Fetched when a text needs Japanese; the service worker stores it then (FONT_CACHE).
     if (path.startsWith("/fonts/japanese/")) continue;
@@ -210,7 +212,8 @@ self.addEventListener("activate", (event) => {
 });
 
 function isNeverCached(url) {
-  return url.pathname.endsWith(".php") || url.pathname.startsWith("/api/");
+  // 3DnaKlik: a film is fetched in ranges by the browser itself, which plays it best without a worker in between.
+  return url.pathname.endsWith(".php") || url.pathname.endsWith(".mp4") || url.pathname.startsWith("/api/");
 }
 
 // The guide page a navigation asks for: "/guide/" is its index.html, "/guide/shapes" its shapes.html.
