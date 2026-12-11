@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error: plain .mjs build script
-import { CORE_TOOLS, EXCLUDED_TOOLS, READ_ONLY_TOOLS, buildToolset, writeToolset } from "../../scripts/fork-ai-toolset.mjs";
+import { CORE_TOOLS, EXCLUDED_TOOLS, READ_ONLY_TOOLS, buildRuntime, buildToolset, writeToolset } from "../../scripts/fork-ai-toolset.mjs";
 // @ts-expect-error: plain .mjs tool list
-import { tools as mcpTools } from "../../scripts/layerling-mcp-tools.mjs";
+import { creatableShapeKinds, lookupSettingSchema, tools as mcpTools } from "../../scripts/layerling-mcp-tools.mjs";
 
 const serverSource = readFileSync("scripts/layerling-mcp-server.mjs", "utf8");
 const system = readFileSync("docs/ai/editor-builder.md", "utf8").trim();
@@ -92,15 +92,52 @@ describe("fork AI toolset", () => {
     const names = new Set(tools.map((tool) => tool.name));
     expect(readOnlyTools.length).toBeGreaterThan(0);
     for (const name of readOnlyTools) expect(names.has(name)).toBe(true);
-    expect(readOnlyTools).toEqual(READ_ONLY_TOOLS);
+    const mutating = ["create_shape", "update_object", "group_objects", "boolean_cut", "align_objects", "mate_faces", "place_on_face", "array_objects", "apply_edge_treatment", "hollow_object", "delete_objects"];
+    for (const name of mutating) expect(readOnlyTools).not.toContain(name);
   });
 
-  it("writes the file, the pointer, and removes older files", async () => {
+  it("names no unknown tool in an included description", () => {
+    const real = new Set(mcpTools.map((tool: { name: string }) => tool.name.replace(/^layerling_/, "")));
+    const included = new Set((build().toolset.tools as Tool[]).map((tool) => tool.name));
+    const unknown = new Set<string>();
+    for (const tool of build().toolset.tools as Tool[]) {
+      const text = JSON.stringify([tool.description, tool.input_schema]);
+      for (const name of real as Set<string>) {
+        if (!included.has(name) && new RegExp(`(?<![A-Za-z0-9_])${name}(?![A-Za-z0-9_])`).test(text)) unknown.add(name);
+      }
+    }
+    for (const name of unknown) expect(EXCLUDED_TOOLS).toContain(name);
+  });
+
+  it("builds a deterministic runtime file that mirrors the toolset", () => {
+    const { toolset, hash } = build();
+    const a = buildRuntime({ toolset, hash });
+    const b = buildRuntime({ toolset, hash });
+    expect(a.bytes.equals(b.bytes)).toBe(true);
+    expect(a.hash).toBe(createHash("sha256").update(a.bytes).digest("hex").slice(0, 16));
+    expect(a.bytes.length).toBeLessThan(200_000);
+    const runtime = JSON.parse(a.bytes.toString("utf8"));
+    expect(runtime.version).toBe(1);
+    expect(runtime.toolset).toBe(hash);
+    expect(runtime.timeouts).toEqual(toolset.timeouts);
+    expect(runtime.readOnlyTools).toEqual(toolset.readOnlyTools);
+    expect(runtime.settings.kinds).toEqual(creatableShapeKinds);
+    expect(runtime.settings.schema).toEqual(JSON.parse(JSON.stringify(lookupSettingSchema)));
+    const props = (name: string) => mcpTools.find((tool: { name: string }) => tool.name === `layerling_${name}`).inputSchema.properties;
+    expect(runtime.settings.toolProperties.create_shape).toEqual(props("create_shape"));
+    expect(runtime.settings.toolProperties.update_object).toEqual(props("update_object"));
+  });
+
+  it("writes the files, the pointer, and removes older files", async () => {
     const dir = await mkdtemp(join(tmpdir(), "ai-toolset-"));
     await writeFile(join(dir, "toolset-0123456789abcdef.json"), "{}");
-    const { hash, file } = await writeToolset(dir);
-    expect((await readdir(dir)).sort()).toEqual([file, "toolset.json"].sort());
-    expect(JSON.parse(await readFile(join(dir, "toolset.json"), "utf8"))).toEqual({ hash });
+    await writeFile(join(dir, "runtime-0123456789abcdef.json"), "{}");
+    const { hash, file, runtimeFile, runtimeHash } = await writeToolset(dir);
+    expect((await readdir(dir)).sort()).toEqual([file, runtimeFile, "toolset.json"].sort());
+    expect(runtimeFile).toBe(`runtime-${runtimeHash}.json`);
+    const runtimeBytes = await readFile(join(dir, runtimeFile));
+    expect(createHash("sha256").update(runtimeBytes).digest("hex").slice(0, 16)).toBe(runtimeHash);
+    expect(JSON.parse(await readFile(join(dir, "toolset.json"), "utf8"))).toEqual({ hash, runtime: runtimeFile });
     const bytes = await readFile(join(dir, file));
     expect(createHash("sha256").update(bytes).digest("hex").slice(0, 16)).toBe(hash);
   });

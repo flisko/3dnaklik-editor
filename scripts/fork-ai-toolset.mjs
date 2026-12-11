@@ -9,7 +9,9 @@
  *   apps/web/public/ai/toolset-<hash>.json   the toolset; <hash> is the first 16 hex of the sha256 of its bytes
  *   apps/web/public/ai/toolset.json          {"hash":"<hash>"}, the pointer the editor reads
  *
- * Older toolset-*.json files are removed. The output folder is generated, not kept in Git. The timeouts are read from
+ * apps/web/public/ai/runtime-<hash2>.json carries what the browser needs to run tool calls without loading the tools
+ * module (timeouts, read-only tools, shape settings); the pointer then reads {"hash","runtime"}.
+ * Older toolset-*.json and runtime-*.json files are removed. The output folder is generated, not kept in Git. The timeouts are read from
  * scripts/layerling-mcp-server.mjs callTool, so a change there reaches the toolset without a second table.
  */
 import { createHash } from "node:crypto";
@@ -17,7 +19,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tools as mcpTools } from "./layerling-mcp-tools.mjs";
+import { creatableShapeKinds, lookupSettingSchema, tools as mcpTools } from "./layerling-mcp-tools.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const outDir = join(root, "apps", "web", "public", "ai");
@@ -135,21 +137,38 @@ export function buildToolset({ tools = mcpTools, system, serverSource }) {
   return { toolset, bytes, hash };
 }
 
+/** The browser's runtime file: bytes and the first 16 hex of their sha256 (contract section 3). */
+export function buildRuntime({ toolset, hash, tools = mcpTools, schema = lookupSettingSchema, kinds = creatableShapeKinds }) {
+  const properties = (name) => tools.find((tool) => tool.name === `${PREFIX}${name}`).inputSchema.properties;
+  const runtime = {
+    version: 1,
+    toolset: hash,
+    timeouts: toolset.timeouts,
+    readOnlyTools: toolset.readOnlyTools,
+    settings: { schema, kinds, toolProperties: { create_shape: properties("create_shape"), update_object: properties("update_object") } },
+  };
+  const bytes = Buffer.from(`${JSON.stringify(sortKeys(runtime))}\n`, "utf8");
+  return { runtime, bytes, hash: createHash("sha256").update(bytes).digest("hex").slice(0, 16) };
+}
+
 export async function writeToolset(dir = outDir) {
   const system = (await readFile(join(root, "docs", "ai", "editor-builder.md"), "utf8")).trim();
   const serverSource = await readFile(join(root, "scripts", "layerling-mcp-server.mjs"), "utf8");
-  const { bytes, hash } = buildToolset({ system, serverSource });
+  const { toolset, bytes, hash } = buildToolset({ system, serverSource });
+  const runtime = buildRuntime({ toolset, hash });
   await mkdir(dir, { recursive: true });
   const file = `toolset-${hash}.json`;
   await writeFile(join(dir, file), bytes);
-  await writeFile(join(dir, "toolset.json"), `${JSON.stringify({ hash })}\n`);
+  const runtimeFile = `runtime-${runtime.hash}.json`;
+  await writeFile(join(dir, runtimeFile), runtime.bytes);
+  await writeFile(join(dir, "toolset.json"), `${JSON.stringify({ hash, runtime: runtimeFile })}\n`);
   for (const old of await readdir(dir)) {
-    if (/^toolset-[0-9a-f]+\.json$/.test(old) && old !== file) await rm(join(dir, old));
+    if (/^(toolset|runtime)-[0-9a-f]+\.json$/.test(old) && old !== file && old !== runtimeFile) await rm(join(dir, old));
   }
-  return { hash, file };
+  return { hash, file, runtimeFile, runtimeHash: runtime.hash };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  const { hash, file } = await writeToolset();
-  console.log(`AI toolset: ${file} (${hash})`);
+  const { hash, file, runtimeFile } = await writeToolset();
+  console.log(`AI toolset: ${file} (${hash}), ${runtimeFile}`);
 }
