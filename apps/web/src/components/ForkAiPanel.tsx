@@ -11,10 +11,10 @@ import { ForkAiChoiceView } from "@/components/ForkAiRequest";
 import { ForkAiSignIn } from "@/components/ForkAiSignIn";
 import { fetchSession, watchSession, type Session } from "@/lib/forkAccount";
 import {
-  affordable, choiceCard, choiceCost, MESH_PROMPT_MAX, needsRouting, PROMPT_MIN, promptFor, readEngine, readPrices, storeEngine,
+  affordable, choiceCard, choiceCost, MESH_PROMPT_MAX, needsRouting, PROMPT_MIN, promptFor, readEngine, readPrices, sizeQuestion, storeEngine, withKnownSize,
   type Choice, type Engine, type Prices,
 } from "@/lib/forkAiChoices";
-import { getPricing, routePrompt, type BuildBalances, type RouteAnswer } from "@/lib/forkAiClient";
+import { getPricing, routePicture, routePrompt, type BuildBalances, type RouteAnswer } from "@/lib/forkAiClient";
 import { OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
 import { aiDockStore, aiRequestOf, openAiPanel, takePendingRequest, takeQueuedRequest, type AiRequest } from "@/lib/forkAiHandoff";
 import { clearSignInStarted, takeAiResume } from "@/lib/forkAiResume";
@@ -237,16 +237,17 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
     };
   }, [signedInNow, prices, open, signedOut, pricesTry]);
 
-  /** To the card that names the price, through the router (free) for Auto without a photo. It never starts a run. */
+  /** To the card that names the price, through the router (free) for Auto, with words or a picture. It never starts a run. */
   const proceed = async (sent: Sent) => {
-    if (!needsRouting(sent.engine, sent.photo !== null)) {
-      setStage({ kind: "choose", route: null, ...choiceCard(sent.engine, sent.photo !== null) });
+    const hasPhoto = sent.photo !== null;
+    if (!needsRouting(sent.engine)) {
+      setStage({ kind: "choose", route: null, ...choiceCard(sent.engine, hasPhoto) });
       return;
     }
     setStage({ kind: "routing" });
     let route: RouteAnswer | null = null;
     try {
-      route = await routePrompt(sent.prompt, lang);
+      route = sent.photo ? await routePicture(sent.photo, sent.prompt, lang) : await routePrompt(sent.prompt, lang);
     } catch (error) {
       // The router is a free helper and never blocks: without it both ways are offered, none chosen.
       if (errorCode(error) === "unauthorized" && requestRef.current === sent) {
@@ -256,7 +257,7 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
       }
     }
     if (requestRef.current !== sent) return;
-    setStage({ kind: "choose", route, ...choiceCard(sent.engine, false, route) });
+    setStage({ kind: "choose", route, ...choiceCard(sent.engine, hasPhoto, route) });
   };
 
   // A request waiting while signed in goes on to its card: after Send, and after a sign-in however it was noticed
@@ -271,7 +272,7 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   const begin = (choice: Choice, sent: Sent, prompt: string) => {
     if (choice === "cad") {
       setStage({ kind: "build" });
-      // A drawing goes with the description: Claude reads its shape and the sizes written on it.
+      // A picture goes with the description: Claude rebuilds the part it shows, to the sizes on it or the one given.
       build.start(prompt, sent.photo);
     } else if (choice === "mesh") {
       setStage({ kind: "mesh" });
@@ -381,8 +382,11 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
   // A drawing sent without words is built as it is drawn.
   const cadPrompt = promptFor("cad", request?.prompt ?? "", route) || (request?.photo ? text.drawingPrompt : "");
   const prompts = { cad: cadPrompt, mesh: promptFor("mesh", request?.prompt ?? "", route) };
-  const confirm = (choice: Choice) => {
-    if (request) begin(choice, request, choice === "photo" ? request.prompt : prompts[choice]);
+  const askSize = sizeQuestion(Boolean(request?.photo), route);
+  const confirm = (choice: Choice, size: string) => {
+    if (!request) return;
+    if (choice === "cad") begin(choice, request, withKnownSize(prompts.cad, text.sizeLead, askSize, size));
+    else begin(choice, request, choice === "photo" ? request.prompt : prompts[choice]);
   };
 
   const openExport = () => {
@@ -456,7 +460,7 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
       {account.status === "idle" || account.status === "loading" ? <AiBusy>{text.connecting}</AiBusy> : null}
       {account.status === "error" ? <AiErrorNotice code={account.code} lang={lang} onRetry={() => void loadAccount()} /> : null}
       {signedIn && pricesError ? <AiErrorNotice code={pricesError} lang={lang} onRetry={() => setPricesTry((count) => count + 1)} /> : null}
-      {stage.kind === "routing" ? <AiBusy>{text.routing}</AiBusy> : null}
+      {stage.kind === "routing" ? <AiBusy>{request?.photo ? text.routingPhoto : text.routing}</AiBusy> : null}
       {stage.kind === "choose" && signedIn && request ? (
         prices ? (
           <ForkAiChoiceView
@@ -468,6 +472,7 @@ export function ForkAiPanel({ otherPanelOpen = false }: {
             session={signedIn}
             prompts={prompts}
             photo={request.photo}
+            askSize={askSize}
             onConfirm={confirm}
             onBack={() => clearRequest(true)}
           />

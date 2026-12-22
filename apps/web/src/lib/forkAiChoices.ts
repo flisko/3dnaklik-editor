@@ -92,23 +92,22 @@ export function storeEngine(storage: Pick<Storage, "setItem"> | null | undefined
   }
 }
 
-/** Whether the router is asked: only with Auto and a description without a photo. */
-export function needsRouting(engine: Engine, hasPhoto: boolean): boolean {
-  return engine === "auto" && !hasPhoto;
+/** Whether the router is asked, for the words or the picture: only with Auto. */
+export function needsRouting(engine: Engine): boolean {
+  return engine === "auto";
 }
 
 /**
- * The card that names the price before anything is spent: which offers it shows and which is preselected. A photo is
- * either a drawing, which Claude builds as an editable part to the sizes written on it, or a photo of an object, which
- * Meshy makes a 3D model of: Auto offers both with neither chosen (the router reads words, not pictures), an explicit
- * engine its own. Without a photo, Auto shows both text routes with the router's suggestion (none for `route: null`);
- * an explicit choice shows that one, chosen.
+ * The card that names the price before anything is spent: which offers it shows and which is preselected. A picture of
+ * a part (a photo, a sketch, a drawing with sizes) Claude rebuilds as an editable part; one of a figure or an ornament
+ * Meshy makes a 3D model of. Auto shows both ways with the router's suggestion (none for `route: null`), for a picture
+ * as for words; an explicit engine shows its own way, chosen.
  */
 export function choiceCard(engine: Engine, hasPhoto: boolean, route: RouteAnswer | null = null): { options: Choice[]; preselected: Choice | null } {
   if (hasPhoto) {
     if (engine === "cad") return { options: ["cad"], preselected: "cad" };
     if (engine === "mesh") return { options: ["photo"], preselected: "photo" };
-    return { options: ["cad", "photo"], preselected: null };
+    return { options: ["cad", "photo"], preselected: route?.route === "mesh" ? "photo" : (route?.route ?? null) };
   }
   if (engine === "cad") return { options: ["cad"], preselected: "cad" };
   if (engine === "mesh") return { options: ["mesh"], preselected: "mesh" };
@@ -121,6 +120,28 @@ export function promptFor(choice: Choice, prompt: string, route: RouteAnswer | n
   const refined = route?.refinedPrompt?.trim() ?? "";
   if (refined && suggested && suggested === (choice === "cad" ? "cad" : "mesh")) return refined;
   return prompt.trim();
+}
+
+/**
+ * The one size the card asks for when an editable part is built from a picture: a photo shows proportions, not how big
+ * the part is. The router's question, "" for the general one, or null when none is needed (the picture or the words
+ * already give a size, or there is no picture).
+ */
+export function sizeQuestion(hasPhoto: boolean, route: RouteAnswer | null): string | null {
+  if (!hasPhoto) return null;
+  const measure = route?.measure?.trim() ?? "";
+  return route?.route === "cad" && !measure ? null : measure;
+}
+
+/** The longest answer to it. */
+export const SIZE_MAX = 60;
+
+/** The build's request with the measured size under it; a bare number is millimetres. At most PROMPT_MAX characters. */
+export function withKnownSize(prompt: string, lead: string, question: string | null, answer: string): string {
+  const size = answer.replace(/\s+/g, " ").trim().slice(0, SIZE_MAX);
+  if (!size) return prompt;
+  const line = `\n\n${lead}: ${question ? `${question} ` : ""}${/^\d+([.,]\d+)?$/.test(size) ? `${size} mm` : size}`;
+  return `${prompt.slice(0, PROMPT_MAX - line.length)}${line}`;
 }
 
 /** A build takes up to 1000 characters; Meshy up to 400, and at least 3 for both. */

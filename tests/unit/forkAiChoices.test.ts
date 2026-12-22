@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { affordable, choiceCard, choiceCost, ENGINE_STORAGE_KEY, meshFormat, needsRouting, PRICE_KEYS, promptFor, readEngine, readPrices, storeEngine } from "@/lib/forkAiChoices";
+import { affordable, choiceCard, choiceCost, ENGINE_STORAGE_KEY, meshFormat, needsRouting, PRICE_KEYS, promptFor, readEngine, readPrices, sizeQuestion, storeEngine, withKnownSize } from "@/lib/forkAiChoices";
 import { bytesToBase64, createdGeneration, importGeneration, meshFileName, openPendingTab } from "@/lib/forkAiMesh";
 import { noteAiResume, resetAiResumeForTests, SIGN_IN_FRESH_MS, SIGN_IN_KEY, takeAiResume } from "@/lib/forkAiResume";
 
@@ -53,11 +53,29 @@ describe("the engine switch", () => {
     expect(readEngine({ getItem: () => { throw new Error("blocked"); } })).toBe("auto");
   });
 
-  it("asks the router only with Auto and no photo", () => {
-    expect(needsRouting("auto", false)).toBe(true);
-    expect(needsRouting("cad", false)).toBe(false);
-    expect(needsRouting("mesh", false)).toBe(false);
-    expect(needsRouting("auto", true)).toBe(false);
+  it("asks the router only with Auto", () => {
+    expect(needsRouting("auto")).toBe(true);
+    expect(needsRouting("cad")).toBe(false);
+    expect(needsRouting("mesh")).toBe(false);
+  });
+
+  it("asks for one size with a part from a picture, in the router's words, unless a size is already there", () => {
+    const seen = { route: "cad" as const, reason: "", refinedPrompt: "", photo: true };
+    expect(sizeQuestion(true, { ...seen, measure: "How long is the clip, in mm?" })).toBe("How long is the clip, in mm?");
+    expect(sizeQuestion(true, { ...seen, measure: "" })).toBeNull();
+    // Suggested as a sculpted shape, or not looked at: the editable part, if picked, asks the general question.
+    expect(sizeQuestion(true, { ...seen, route: "mesh", measure: "" })).toBe("");
+    expect(sizeQuestion(true, null)).toBe("");
+    expect(sizeQuestion(false, null)).toBeNull();
+  });
+
+  it("puts the measured size under the request: a bare number is mm, nothing typed changes nothing, never over the limit", () => {
+    expect(withKnownSize("A clip", "Measured", "How long is it, in mm?", " 42,5 ")).toBe("A clip\n\nMeasured: How long is it, in mm? 42,5 mm");
+    expect(withKnownSize("A clip", "Measured", "", "80 mm long")).toBe("A clip\n\nMeasured: 80 mm long");
+    expect(withKnownSize("A clip", "Measured", "", "  ")).toBe("A clip");
+    const long = withKnownSize("x".repeat(1000), "Measured", "How long?", "80");
+    expect(long).toHaveLength(1000);
+    expect(long.endsWith("Measured: How long? 80 mm")).toBe(true);
   });
 
   it("shows both ways with the suggestion for Auto, the chosen one for an explicit choice, a drawing or a photo model for a picture", () => {
@@ -65,7 +83,9 @@ describe("the engine switch", () => {
     expect(choiceCard("auto", false, { route: null, reason: "", refinedPrompt: "x" })).toEqual({ options: ["cad", "mesh"], preselected: null });
     expect(choiceCard("cad", false)).toEqual({ options: ["cad"], preselected: "cad" });
     expect(choiceCard("mesh", false)).toEqual({ options: ["mesh"], preselected: "mesh" });
-    // A picture: Auto offers the editable part from the drawing and Meshy's model of the photo, neither chosen.
+    // A picture: Auto offers the editable part and Meshy's model of the photo, with the router's suggestion if it saw it.
+    expect(choiceCard("auto", true, { route: "cad", reason: "A bracket", refinedPrompt: "", photo: true })).toEqual({ options: ["cad", "photo"], preselected: "cad" });
+    expect(choiceCard("auto", true, { route: "mesh", reason: "A cat", refinedPrompt: "", photo: true })).toEqual({ options: ["cad", "photo"], preselected: "photo" });
     expect(choiceCard("auto", true)).toEqual({ options: ["cad", "photo"], preselected: null });
     expect(choiceCard("cad", true)).toEqual({ options: ["cad"], preselected: "cad" });
     expect(choiceCard("mesh", true)).toEqual({ options: ["photo"], preselected: "photo" });

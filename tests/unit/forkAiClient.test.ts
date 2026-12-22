@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BUILD_IMAGE_MAX_CHARS, downloadGenerationFile, fitPhotoForUpload, photoForBuild, pollGeneration, resolveDownloadUrl, sendTurn, uploadPhoto, UPLOAD_MAX_BYTES } from "@/lib/forkAiClient";
+import { BUILD_IMAGE_MAX_CHARS, downloadGenerationFile, fitPhotoForUpload, photoForBuild, pollGeneration, resolveDownloadUrl, routePicture, sendTurn, uploadPhoto, UPLOAD_MAX_BYTES } from "@/lib/forkAiClient";
 import { finishBuild, readAnswer } from "@/lib/forkAiClient";
 import { SLICER_BACKEND_URL } from "@/lib/forkAiConfig";
 import { json } from "./forkAiSupport";
@@ -256,5 +256,19 @@ describe("pollGeneration", () => {
     await vi.advanceTimersByTimeAsync(10000);
     expect(await failing).toMatchObject({ status: 500 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the router with a picture", () => {
+  const encode = vi.fn(async () => new File([new Uint8Array([104, 105])], "photo.jpg", { type: "image/jpeg" }));
+  const photo = new File([new Uint8Array([1])], "clip.png", { type: "image/png" });
+
+  it("sends a small copy with the words, and takes the answer only when the backend looked at it", async () => {
+    const seen = { route: "cad", reason: "A clip.", refinedPrompt: "", photo: true, measure: "How long is it, in mm?" };
+    fetchMock.mockResolvedValueOnce(json(seen)).mockResolvedValueOnce(json({ route: "mesh", reason: "Words only.", refinedPrompt: "x" }));
+    expect(await routePicture(photo, "", "en", encode)).toEqual(seen);
+    expect(encode).toHaveBeenCalledWith(photo, 1024);
+    expect(bodies()[0]).toEqual({ prompt: "", locale: "en", image: { mediaType: "image/jpeg", data: "aGk=" } });
+    expect(await routePicture(photo, "my clip", "sl", encode)).toBeNull();
   });
 });

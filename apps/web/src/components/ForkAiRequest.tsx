@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { BuyCreditsLink } from "@/components/ForkAiCommon";
 import type { Session } from "@/lib/forkAccount";
-import { affordable, choiceCost, MESH_PROMPT_MAX, type Choice, type Prices } from "@/lib/forkAiChoices";
+import { affordable, choiceCost, MESH_PROMPT_MAX, SIZE_MAX, type Choice, type Prices } from "@/lib/forkAiChoices";
 import { aiText, credits, privacyUrl, type AiLang } from "@/lib/forkAiStrings";
 
 /**
@@ -23,7 +23,7 @@ export function PrivacyLine({ lang }: { lang: AiLang }) {
   );
 }
 
-export function ForkAiChoiceView({ lang, options, preselected, reason, prices, session, prompts, photo, onConfirm, onBack }: {
+export function ForkAiChoiceView({ lang, options, preselected, reason, prices, session, prompts, photo, askSize = null, onConfirm, onBack }: {
   lang: AiLang;
   options: Choice[];
   preselected: Choice | null;
@@ -34,13 +34,16 @@ export function ForkAiChoiceView({ lang, options, preselected, reason, prices, s
   /** The description each way would get. */
   prompts: { cad: string; mesh: string };
   photo: File | null;
-  onConfirm: (choice: Choice) => void;
+  /** The one size to ask for with an editable part from a picture: the question, "" for the general one, null for none. */
+  askSize?: string | null;
+  onConfirm: (choice: Choice, size: string) => void;
   onBack: () => void;
 }) {
   const text = aiText(lang);
   const meshTooLong = prompts.mesh.length > MESH_PROMPT_MAX;
   const usable = (choice: Choice) => choiceCost(choice, prices).available && !(choice === "mesh" && meshTooLong);
   const [chosen, setChosen] = useState<Choice | null>(preselected && usable(preselected) ? preselected : null);
+  const [size, setSize] = useState("");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!photo) return;
@@ -56,7 +59,7 @@ export function ForkAiChoiceView({ lang, options, preselected, reason, prices, s
     if (choice === "mesh") return option.total !== null ? text.meshPrices(credits(option.now, lang), credits(option.total, lang)) : credits(option.now, lang);
     return credits(option.now, lang);
   };
-  // With a picture, the editable part is built from it as a drawing; the picture is shown once, by its own way.
+  // With a picture, the editable part is rebuilt from it; the picture is shown once, by its own way.
   const titles: Record<Choice, string> = { cad: photo ? text.cadDrawingTitle : text.cadTitle, mesh: text.meshTitle, photo: text.photoTitle };
   const providers: Record<Choice, string> = { cad: photo ? text.cadDrawingProvider : text.cadProvider, mesh: text.meshProvider, photo: text.photoProvider };
   const pictured: Choice = options.includes("photo") ? "photo" : "cad";
@@ -81,6 +84,15 @@ export function ForkAiChoiceView({ lang, options, preselected, reason, prices, s
           </label>
         ))}
       </fieldset>
+      {chosen === "cad" && askSize !== null ? (
+        <label className="fork-ai-size">
+          <span>
+            {askSize || text.sizeLabel} <small>({text.sizeOptional})</small>
+          </span>
+          <input type="text" value={size} maxLength={SIZE_MAX} placeholder={text.sizePlaceholder} autoComplete="off" onChange={(event) => setSize(event.target.value)} />
+          <small>{text.sizeHint}</small>
+        </label>
+      ) : null}
       {chosen && cost?.now !== null && cost && !enough ? (
         <p className="fork-ai-note">
           {text.notEnough}. {cost.paidOnly ? `${text.meshPaidOnly} ` : ""}
@@ -88,7 +100,7 @@ export function ForkAiChoiceView({ lang, options, preselected, reason, prices, s
         </p>
       ) : null}
       <div className="fork-ai-actions">
-        <button className="icon-tag-ok" type="button" disabled={!chosen || !enough} onClick={() => chosen && onConfirm(chosen)}>
+        <button className="icon-tag-ok" type="button" disabled={!chosen || !enough} onClick={() => chosen && onConfirm(chosen, chosen === "cad" && askSize !== null ? size : "")}>
           {chosen && cost?.now !== null && cost ? `${text.confirm[chosen]} · ${credits(cost.now, lang)}` : text.continue}
         </button>
         <button type="button" onClick={onBack}>{text.back}</button>

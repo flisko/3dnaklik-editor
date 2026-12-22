@@ -23,6 +23,7 @@ vi.mock("@/lib/forkAiClient", async (original) => ({
   ...(await original<typeof import("@/lib/forkAiClient")>()),
   getPricing: vi.fn(),
   routePrompt: vi.fn(),
+  routePicture: vi.fn(),
   createGeneration: vi.fn(),
   finishBuild: vi.fn(),
   pollGeneration: vi.fn(),
@@ -45,7 +46,7 @@ import { ForkAiMeshView, useAiMesh, type MeshState } from "@/components/ForkAiMe
 import { fetchSession, watchSession } from "@/lib/forkAccount";
 import { runBuild } from "@/lib/forkAiAgent";
 import { ENGINE_STORAGE_KEY } from "@/lib/forkAiChoices";
-import { AiApiError, createGeneration, downloadGenerationFile, finishBuild, getPricing, pollGeneration, routePrompt, uploadPhoto } from "@/lib/forkAiClient";
+import { AiApiError, createGeneration, downloadGenerationFile, finishBuild, getPricing, pollGeneration, routePicture, routePrompt, uploadPhoto } from "@/lib/forkAiClient";
 import { runEditorCommand } from "@/lib/forkEditorCommands";
 import { CLEAR_SELECTION_EVENT, FIT_VIEW_EVENT, OPEN_AI_EVENT, OPEN_EXPORT_EVENT } from "@/lib/forkAiConfig";
 import { aiDockStore, openAiPanel, PENDING_KEY } from "@/lib/forkAiHandoff";
@@ -64,6 +65,7 @@ beforeEach(() => {
   vi.mocked(fetchSession).mockReset().mockResolvedValue(SESSION);
   vi.mocked(getPricing).mockReset().mockResolvedValue(PRICES);
   vi.mocked(routePrompt).mockReset().mockResolvedValue({ route: "cad", reason: "It needs exact holes.", refinedPrompt: "Wall bracket, 60 mm wide, two countersunk holes" });
+  vi.mocked(routePicture).mockReset().mockResolvedValue(null);
   vi.mocked(runBuild).mockReset().mockResolvedValue(undefined);
   vi.mocked(createGeneration).mockReset();
   vi.mocked(uploadPhoto).mockReset();
@@ -439,15 +441,48 @@ describe("the AI panel", () => {
     // A picture without words can go: it is built as drawn.
     await click(send());
     expect(routePrompt).not.toHaveBeenCalled();
-    expect(panel().textContent).toContain("Build an editable part from the drawing");
-    expect(panel().textContent).toContain("reads the shape and the sizes written on it");
+    expect(routePicture).toHaveBeenCalledWith(drawing, "", "en");
+    expect(panel().textContent).toContain("Build an editable part from the picture");
     expect(panel().textContent).toContain("Make a 3D model of the photo");
-    // Neither is chosen for the visitor: nothing is spent until one is picked and its priced button clicked.
+    // The router did not look at it (an older backend): neither is chosen for the visitor, and nothing is spent until one is picked and its priced button clicked.
     expect(panel().querySelector<HTMLInputElement>('.fork-ai-choice input[type="radio"]:checked')).toBeNull();
     expect(panel().querySelectorAll(".fork-ai-option-photo")).toHaveLength(1);
     pickWay("cad");
     await click(button("Build · 3 credits"));
-    expect(runBuild).toHaveBeenCalledWith(expect.objectContaining({ prompt: "Build the part in the picture, to the sizes written on it.", photo: drawing }));
+    expect(runBuild).toHaveBeenCalledWith(expect.objectContaining({ prompt: "Build the part in the picture, to every size written on it.", photo: drawing }));
+  });
+
+  it("suggests the editable part for a photo of one, asks for the size that sets its scale, and sends it with the build", async () => {
+    vi.mocked(routePicture).mockResolvedValue({ route: "cad", reason: "A clip with two holes.", refinedPrompt: "", photo: true, measure: "How long is the clip, in mm?" });
+    await openPanel();
+    const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+    const photo = new File([new Uint8Array([1])], "clip.jpg", { type: "image/jpeg" });
+    Object.defineProperty(input, "files", { value: [photo], configurable: true });
+    URL.createObjectURL = vi.fn(() => "blob:clip");
+    URL.revokeObjectURL = vi.fn();
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await click(send());
+    expect(panel().querySelector<HTMLInputElement>('.fork-ai-choice input[type="radio"]:checked')!.value).toBe("cad");
+    expect(panel().textContent).toContain("A clip with two holes.");
+    const size = () => panel().querySelector<HTMLInputElement>(".fork-ai-size input");
+    expect(panel().querySelector(".fork-ai-size")!.textContent).toContain("How long is the clip, in mm?");
+    // The sculpted shape has no use for it.
+    pickWay("photo");
+    expect(size()).toBeNull();
+    pickWay("cad");
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(size()!, "42");
+      size()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // Enter in the field spends nothing: only the button that names the price does.
+    act(() => size()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(runBuild).not.toHaveBeenCalled();
+    await click(button("Build · 3 credits"));
+    expect(runBuild).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: "Build the part in the picture, to every size written on it.\n\nMeasured on the real part: How long is the clip, in mm? 42 mm", photo }),
+    );
   });
 
   it("builds a drawing with the editable-part engine straight to its card, with the visitor's own words", async () => {

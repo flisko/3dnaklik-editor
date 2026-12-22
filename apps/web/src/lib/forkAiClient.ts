@@ -29,7 +29,15 @@ export type BuildTurn = {
 };
 
 export type FinishAnswer = { buildId: string; status: "done" | "cancelled" | "failed"; charged: boolean; balances: BuildBalances };
-export type RouteAnswer = { route: "cad" | "mesh" | null; reason: string; refinedPrompt: string };
+export type RouteAnswer = {
+  route: "cad" | "mesh" | null;
+  reason: string;
+  refinedPrompt: string;
+  /** Claude looked at the picture sent along; a backend that read the words alone does not say so. */
+  photo?: boolean;
+  /** With a picture of a part: the one size to ask for ("How long is the bracket, in mm?"), "" when none is needed. */
+  measure?: string;
+};
 export type DownloadFormat = "glb" | "stl" | "obj" | "fbx" | "3mf" | "mtl" | "textures";
 
 /**
@@ -272,8 +280,8 @@ async function base64Of(blob: Blob): Promise<string> {
  * metadata, any image the browser reads), smaller until it fits the backend's limit. Errors: photo_unreadable,
  * image_too_large.
  */
-export async function photoForBuild(file: File, encode: PhotoEncoder = canvasPhotoEncoder): Promise<BuildImage> {
-  for (const maxPx of BUILD_IMAGE_STEPS) {
+export async function photoForBuild(file: File, encode: PhotoEncoder = canvasPhotoEncoder, steps: readonly number[] = BUILD_IMAGE_STEPS): Promise<BuildImage> {
+  for (const maxPx of steps) {
     let encoded: File;
     try {
       encoded = await encode(file, maxPx);
@@ -284,6 +292,19 @@ export async function photoForBuild(file: File, encode: PhotoEncoder = canvasPho
     if (data.length <= BUILD_IMAGE_MAX_CHARS) return { mediaType: "image/jpeg", data };
   }
   throw new AiApiError("image_too_large", 413, null);
+}
+
+/** Large enough to tell a bracket from a figurine and to read a drawing's sizes; the build gets the larger picture. */
+const ROUTE_IMAGE_STEPS = [1024];
+
+/**
+ * The router for a picture, with or without words: which way fits what it shows, and the one size to ask for. Null when
+ * the backend did not look at the picture (one from before it could): its answer would be about the words alone.
+ */
+export async function routePicture(file: File, prompt: string, locale: "sl" | "en", encode?: PhotoEncoder): Promise<RouteAnswer | null> {
+  const image = await photoForBuild(file, encode, ROUTE_IMAGE_STEPS);
+  const answer = await post<RouteAnswer>("editor-builds/route", { prompt, locale, image });
+  return answer.photo === true ? answer : null;
 }
 
 /** Photo to 3D: the same fields and answer as the main site's `/api/app/upload`. */
