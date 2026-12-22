@@ -49,7 +49,8 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `apps/web/public/assets/layerling/` and `apps/web/public/favicon.ico` (replaced in place under upstream's names),
   `apps/web/public/manifest.webmanifest`, `robots.txt`, `view.html`, `scripts/social-card.html`, this section, and
   three upstream tests that check sentences naming the program (`tests/unit/webglErrorScreen.test.ts`,
-  `tests/unit/lylNewerVersion.test.ts`, `tests/unit/importFromTinkercad.test.ts`), the name the 3D mouse driver lists
+  `tests/unit/lylNewerVersion.test.ts`, `tests/unit/importFromTinkercad.test.ts`), one that takes upstream's default plate for
+  granted (`tests/unit/audit-gp24-05-shadow-frustum.test.ts`), the name the 3D mouse driver lists
   the editor under (`apps/web/src/lib/spaceMouseConnection.ts`), and one line in `scripts/generate-service-worker.mjs`: `/support.html` and `/logos.html`,
   which `vercel.json` redirects to upstream's own pages, stay out of the offline copy (a redirect to another site
   cannot be stored, and the service worker would never install).

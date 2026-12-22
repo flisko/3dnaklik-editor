@@ -296,7 +296,7 @@ describe("Audit gp24-05: directional shadow frustum on large and multi-plate bed
 
   it("keeps plates up to 260 mm bit-identical to main, including after returning from a large multi-plate bed", () => {
     const smallCases: Array<{ label: string; workspace: WorkplaneWorkspaceSettings }> = [
-      { label: "default 200x140", workspace: { ...DEFAULT_WORKPLANE_WORKSPACE } },
+      { label: "default 200x200", workspace: { ...DEFAULT_WORKPLANE_WORKSPACE, width: 200, depth: 200 } } /* 3DnaKlik fork: its own default plate is larger than 260 mm */,
       { label: "Bambu A1 256x256", workspace: { ...DEFAULT_WORKPLANE_WORKSPACE, printer: bambuA1.id, width: 256, depth: 256, plates: [""] } },
       { label: "260x260 boundary", workspace: { ...DEFAULT_WORKPLANE_WORKSPACE, printer: "", width: 260, depth: 260, plates: [""] } },
       { label: "260x260 custom light", workspace: { ...DEFAULT_WORKPLANE_WORKSPACE, printer: "", width: 260, depth: 260, plates: [""], lightAzimuth: 135, lightElevation: 30 } },
