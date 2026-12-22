@@ -1,5 +1,6 @@
 import { createLocalId } from "@/lib/localIds";
 import type { WorkplaneNote, WorkplaneNoteAnchor, WorkplaneShape } from "@/types/layerling";
+import type { EditorHistoryEntry } from "@/lib/editorHistory";
 
 /**
  * So lang darf eine Notiz werden. Grosszuegig genug fuer ein paar Saetze und
@@ -52,6 +53,16 @@ export function normalizeNote(value: unknown): WorkplaneNote | null {
     const point: WorkplaneNote = { id, text: "", x: note.x, y: note.y, z: note.z, kind: "point" };
     if (raw.collapsed) point.collapsed = true;
     return point;
+  }
+  if (raw.kind === "line") {
+    // A guide line is a bare segment between (x, y, z) and (x2, y2, z2): no text, no anchor.
+    const x2 = finiteNumber(raw.x2, note.x);
+    const y2 = finiteNumber(raw.y2, note.y);
+    const z2 = finiteNumber(raw.z2, note.z);
+    if (Math.hypot(x2 - note.x, y2 - note.y, z2 - note.z) < 1e-6) return null;
+    const line: WorkplaneNote = { id, text: "", x: note.x, y: note.y, z: note.z, x2, y2, z2, kind: "line" };
+    if (raw.collapsed) line.collapsed = true;
+    return line;
   }
   const anchor = normalizeAnchor(raw.anchor);
   if (anchor) note.anchor = anchor;
@@ -107,20 +118,34 @@ export function notesSignature(notes: WorkplaneNote[]) {
       note.anchor ? `${note.anchor.shapeId}@${note.anchor.normalized.map((value) => value.toFixed(4)).join(",")}` : "free",
       `${note.x.toFixed(3)},${note.y.toFixed(3)},${note.z.toFixed(3)}`,
       note.collapsed ? "c" : "",
-      note.kind === "point" ? "point" : "",
+      note.kind === "line"
+        ? `line:${(note.x2 ?? 0).toFixed(3)},${(note.y2 ?? 0).toFixed(3)},${(note.z2 ?? 0).toFixed(3)}`
+        : note.kind === "point" ? "point" : "",
       note.forAi ? "ai" : "",
       note.reply ?? "",
     ].join("|"))
     .join("\n");
 }
 
-/** The reference points among the notes, and the notes proper. */
+/** The reference points and guide lines among the notes, and the notes proper. */
 export function isReferencePoint(note: WorkplaneNote) {
   return note.kind === "point";
 }
 
+export function isGuideLine(note: WorkplaneNote) {
+  return note.kind === "line";
+}
+
+export function isConstructionNote(note: WorkplaneNote) {
+  return note.kind === "point" || note.kind === "line";
+}
+
 export function referencePoints(notes: readonly WorkplaneNote[]) {
   return notes.filter(isReferencePoint);
+}
+
+export function guideLines(notes: readonly WorkplaneNote[]) {
+  return notes.filter(isGuideLine);
 }
 
 function collectShapeIds(shapes: readonly WorkplaneShape[], into = new Set<string>()) {
@@ -138,13 +163,21 @@ function collectShapeIds(shapes: readonly WorkplaneShape[], into = new Set<strin
  */
 export function notesAttachedToShapes(notes: readonly WorkplaneNote[], shapes: readonly WorkplaneShape[]): WorkplaneNote[] {
   const ids = collectShapeIds(shapes);
-  return notes.filter((note) => !isReferencePoint(note) && note.anchor && ids.has(note.anchor.shapeId));
+  return notes.filter((note) => !isConstructionNote(note) && note.anchor && ids.has(note.anchor.shapeId));
 }
 
 /** Moves the notes' last known spot; a pinned note follows its body anyway. */
 export function translateNotes(notes: readonly WorkplaneNote[], dx: number, dy: number, dz: number): WorkplaneNote[] {
   const clean = (value: number) => (Math.abs(value) < 1e-9 ? 0 : Math.round(value * 1e6) / 1e6);
-  return notes.map((note) => ({ ...note, x: clean(note.x + dx), y: clean(note.y + dy), z: clean(note.z + dz) }));
+  return notes.map((note) => {
+    const moved: WorkplaneNote = { ...note, x: clean(note.x + dx), y: clean(note.y + dy), z: clean(note.z + dz) };
+    if (isGuideLine(note) && typeof note.x2 === "number" && typeof note.y2 === "number" && typeof note.z2 === "number") {
+      moved.x2 = clean(note.x2 + dx);
+      moved.y2 = clean(note.y2 + dy);
+      moved.z2 = clean(note.z2 + dz);
+    }
+    return moved;
+  });
 }
 
 /**
@@ -192,4 +225,17 @@ export function notesForInsertedShapes(
     notes.push(note);
   }
   return { notes, dropped: candidates.length - notes.length };
+}
+
+/**
+ * Die Notizen des Standes, auf den ein Verlauf gerade zeigt. Sie sind die
+ * Antwort auf „welche Notizen gehoeren zu diesen Koerpern" - ein gespeicherter
+ * Verlauf traegt sie, und wer ihn wieder aufsetzt, muss sie mitgeben, sonst
+ * haelt `hydrateEditorHistoryState` den Stand fuer einen anderen und wirft den
+ * ganzen Verlauf weg.
+ */
+export function notesForHistoryIndex(entries: EditorHistoryEntry[] | undefined, index: number | undefined): WorkplaneNote[] {
+  if (!Array.isArray(entries) || entries.length === 0) return [];
+  const bounded = Number.isInteger(index) ? Math.min(Math.max(0, index as number), entries.length - 1) : entries.length - 1;
+  return normalizeNotes(entries[bounded]?.notes);
 }

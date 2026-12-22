@@ -1,4 +1,7 @@
 import type { PattiesMotif } from "@/types/layerling";
+import { DEFAULT_PATTIES_MOTIF, PATTIES_MOTIF_MAX_LOOPS, PATTIES_MOTIF_MAX_POINTS } from "@/lib/pattiesSettings";
+
+export { DEFAULT_PATTIES_MOTIF, PATTIES_MOTIFS, PATTIES_MOTIF_MAX_LOOPS, PATTIES_MOTIF_MAX_POINTS, PATTIES_READY_MOTIFS, normalizePattiesMotifLoops } from "@/lib/pattiesSettings";
 
 /**
  * Patties: the figures the motif pattern repeats. A motif is one or more closed outlines inside a circle of
@@ -9,15 +12,6 @@ import type { PattiesMotif } from "@/types/layerling";
  */
 
 export type MotifPoint = { x: number; y: number };
-
-export const PATTIES_MOTIFS = ["heart", "drop", "moon", "cross", "leaf", "paw", "hexagon", "star", "custom"] as const satisfies readonly PattiesMotif[];
-/** The ready motifs, without one's own. */
-export const PATTIES_READY_MOTIFS = PATTIES_MOTIFS.filter((motif) => motif !== "custom");
-export const DEFAULT_PATTIES_MOTIF: PattiesMotif = "heart";
-
-/** A motif of one's own keeps at most this many points and outlines: it is drawn once for every place in the pattern. */
-export const PATTIES_MOTIF_MAX_POINTS = 200;
-export const PATTIES_MOTIF_MAX_LOOPS = 16;
 
 const TAU = Math.PI * 2;
 
@@ -119,21 +113,6 @@ export function pattiesMotifFromRings(rings: readonly (readonly MotifPoint[])[],
   return loops.map((loop) => loop.flatMap((p) => [Math.round(p.x * 1e4) / 1e4, Math.round(p.y * 1e4) / 1e4]));
 }
 
-/** A motif of one's own as it is stored, checked: lists of numbers in pairs, inside the circle. Undefined when it is none. */
-export function normalizePattiesMotifLoops(value: unknown): number[][] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const loops: number[][] = [];
-  let points = 0;
-  for (const entry of value.slice(0, PATTIES_MOTIF_MAX_LOOPS)) {
-    if (!Array.isArray(entry) || entry.length < 6 || entry.length % 2 !== 0) continue;
-    if (!entry.every((number) => typeof number === "number" && Number.isFinite(number) && Math.abs(number) <= 1.0001)) continue;
-    points += entry.length / 2;
-    if (points > PATTIES_MOTIF_MAX_POINTS * 2) break;
-    loops.push(entry.map((number) => Math.round(number * 1e4) / 1e4));
-  }
-  return loops.length ? loops : undefined;
-}
-
 function arc(cx: number, cy: number, radius: number, from: number, to: number, steps: number): MotifPoint[] {
   return Array.from({ length: steps + 1 }, (_, i) => {
     const a = from + ((to - from) * i) / steps;
@@ -200,7 +179,15 @@ const READY = new Map<PattiesMotif, MotifPoint[][]>();
 /** The outlines of a motif, counter-clockwise inside the circle of radius 1. One's own that is missing is the heart. */
 export function pattiesMotifOutlines(motif: PattiesMotif, own: readonly (readonly number[])[] | undefined): MotifPoint[][] {
   if (motif === "custom" && own?.length) {
-    return own.map((loop) => Array.from({ length: loop.length / 2 }, (_, i) => ({ x: loop[i * 2], y: loop[i * 2 + 1] })));
+    return own.map((loop) => {
+      const points = Array.from({ length: Math.floor(loop.length / 2) }, (_, i) => ({ x: loop[i * 2], y: loop[i * 2 + 1] }));
+      let area = 0;
+      for (let i = 0; i < points.length; i += 1) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        area += a.x * b.y - b.x * a.y;
+      }
+      return area < 0 ? points.reverse() : points;
+    });
   }
   const name = motif === "custom" ? DEFAULT_PATTIES_MOTIF : motif;
   let loops = READY.get(name);

@@ -5,7 +5,7 @@ summary: Přehled kláves přímo z programu, aby vždy odpovídal skutečnému 
 
 Zkratky fungují, když je aktivní pracovní plocha. Při psaní do textového pole nepřekážejí. Na Macu používejte [[Cmd]] tam, kde je zde uvedeno [[Ctrl]]. Klávesy mají názvy podle klávesnice vašeho jazyka. Písmeno je písmeno na vaší klávesnici; na klávesnici s jiným písmem (azbuka, řecké, arabské, hebrejské) platí klávesa na místě latinského písmene.
 
-Stejný seznam otevřete v editoru pomocí {{ui:editor.keyboardShortcuts}} v části {{ui:editor.group.help}}. Tlačítko tiskárny v okně ({{ui:shortcuts.print}}) vytiskne samotný seznam černě na bílém a velkým písmem; dialog tisku v prohlížeči nabízí i uložení do PDF.
+Stejný seznam otevřete v editoru pomocí {{ui:editor.keyboardShortcuts}} v části {{ui:editor.group.help}}. Tlačítko tiskárny v okně ({{ui:shortcuts.print}}) vytiskne samotný seznam černě na bílém, celý seznam na jedné straně listu A4 nebo Letter ve třech sloupcích, abyste jej měli po ruce jako rychlý přehled; dialog tisku v prohlížeči nabízí i uložení do PDF.
 
 Pole nahoře v okně prohledává seznam: ponechá jen zkratky, v jejichž větě, skupině nebo klávesách se vyskytuje každé napsané slovo, takže "ctrl+z" ponechá jen tyto řádky. Na velikosti písmen a diakritice nezáleží a jediné písmeno nebo číslice najde tuto klávesu a slova, která jím začínají. Křížek X na konci pole ho vymaže; s prázdným polem je zpět celý seznam. Tlačítko tiskárny tiskne to, co okno ukazuje, takže po hledání vytiskne jen nalezené zkratky.
 
@@ -14,6 +14,8 @@ Pole nahoře v okně prohledává seznam: ponechá jen zkratky, v jejichž vět�
 ## Vyhledávání příkazů
 
 Nemůžete najít nástroj? Stiskněte [[Ctrl]]+[[K]] nebo klikněte na lupu v části {{ui:editor.group.help}}. Zadejte nástroj, například „zaoblení“ nebo „zrcadlit“, tvar, například „válec“, nebo příkaz, například „export“ či „zpět“. Šipkami vyberte výsledek a potvrďte [[Enter]], případně na něj klikněte.
+
+![Vyhledávání příkazů otevřené nad editorem.](shot:command-search)
 
 - Vyhledávání rozumí anglickým i německým názvům, nerozlišuje velikost písmen a německé přehlásky: například „aushoehlen“ vyhledá {{ui:editor.tool.hollow}}. Vyhledávání funguje v každém písmu: název se najde tak, jak je napsán v jazyce rozhraní („円柱“ v japonštině). Znaky plné a poloviční šířky, katakana a hiragana i diakritika se berou jako totožné.
 - Každá položka uvádí odpovídající klávesovou zkratku i část pásu nástrojů, ve které ji najdete.

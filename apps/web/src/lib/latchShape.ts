@@ -11,6 +11,9 @@ import {
   MIN_LID_LATCH_WIDTH,
   type LidLatchMeasures,
 } from "@/lib/lidLatch";
+import { MAX_LATCH_SPACING } from "@/lib/shapeSettingLimits";
+
+export { MAX_LATCH_SPACING } from "@/lib/shapeSettingLimits";
 
 /*
  * The latch as a shape of its own (Discussion #2063): the lid tool's clip latch, like those on a camera battery box, to
@@ -28,7 +31,6 @@ import {
 
 export type LatchPart = "both" | "pins" | "clip";
 export const LATCH_PARTS: readonly LatchPart[] = ["both", "pins", "clip"];
-export const MAX_LATCH_SPACING = 80;
 
 export function normalizeLatchPart(value: unknown): LatchPart {
   return value === "pins" || value === "clip" ? value : "both";
@@ -42,6 +44,11 @@ export type LatchFields = {
   latchGrip?: number;
   /** How far apart the two pins' middles are, mm: the clip's length between its sockets. */
   latchSpacing?: number;
+  /**
+   * The pins alone fill their box and stand on its bottom. A design saved before this has none of it: its pins keep the
+   * box they had, with the room of the clip they leave out, so they stay the size and in the place they were.
+   */
+  latchPinsFitBox?: boolean;
 };
 
 export type LatchPlan = {
@@ -93,6 +100,12 @@ export function latchPlan(shape: LatchFields): LatchPlan {
     const clipOut = Math.max(...profile.map(([, n]) => n));
     return { part, measures, minSpacing, bodyPin: -clipLow, lidPin: spacing - clipLow, cheekRun, clipNear: clipIn, clipFar: clipOut, width: clipHigh - clipLow, depth: clipOut - clipIn, height: measures.width };
   }
+  if (part === "pins" && shape.latchPinsFitBox === true) {
+    // No clip, so no room for its tab below the body's pin, nor for what it takes before and behind the cheeks.
+    const lidPin = cheekRun + spacing;
+    const depth = reach + cheekRadius;
+    return { part, measures, minSpacing, bodyPin: cheekRun, lidPin, cheekRun, clipNear: 0, clipFar: depth, width: measures.span, depth, height: lidPin + cheekRun };
+  }
   const clipFar = Math.max(...profile.map(([, n]) => n), reach + cheekRadius);
   const bodyPin = Math.max(rim + tab, cheekRun);
   const lidPin = bodyPin + spacing;
@@ -105,6 +118,52 @@ export function latchBox(shape: LatchFields) {
   return { width: plan.width, depth: plan.depth, height: plan.height };
 }
 
+export type LatchPlacement = LatchFields & {
+  x: number;
+  z: number;
+  elevation?: number;
+  width: number;
+  depth?: number;
+  height: number;
+  rotation?: number;
+  rotationX?: number;
+  rotationZ?: number;
+  mirrorX?: boolean;
+  mirrorY?: boolean;
+  mirrorZ?: boolean;
+};
+
+/**
+ * What a change of the latch's part to `part` sets, the box not among it: the part, the pins filling their box, and the
+ * place that leaves the pins where they are when the clip is left out or comes back, as the box is another one then. An
+ * upright latch standing on the plate goes on standing on it.
+ */
+export function latchPartSwitch(shape: LatchPlacement, changes: LatchFields & { latchPart: LatchPart }): LatchFields & Partial<Pick<LatchPlacement, "x" | "z" | "elevation">> {
+  const before = latchPlan(shape);
+  const patch = { ...changes, latchPinsFitBox: true };
+  const after = latchPlan({ ...shape, ...patch });
+  if (after.part === before.part) return changes;
+  if (after.part === "clip" || before.part === "clip") return patch;
+  // The body's pin at the wall, from the middle of the box, which the editor turns and mirrors a shape about.
+  const depth = shape.depth ?? before.depth;
+  const along = new THREE.Vector3(
+    0,
+    before.bodyPin * (shape.height / before.height) - shape.height / 2 - (after.bodyPin - after.height / 2),
+    -before.clipNear * (depth / before.depth) - depth / 2 - (-after.clipNear - after.depth / 2),
+  );
+  along.multiply(new THREE.Vector3(1, shape.mirrorY ? -1 : 1, shape.mirrorZ ? -1 : 1));
+  along.applyEuler(new THREE.Euler(THREE.MathUtils.degToRad(shape.rotationX ?? 0), THREE.MathUtils.degToRad(shape.rotation ?? 0), THREE.MathUtils.degToRad(shape.rotationZ ?? 0), "XYZ"));
+  const near = (value: number) => (Math.abs(value) < 0.0005 ? 0 : value);
+  const elevation = shape.elevation ?? 0;
+  const standing = Math.abs(elevation) < 0.0005 && !shape.mirrorY && Math.abs(shape.rotationX ?? 0) < 1e-6 && Math.abs(shape.rotationZ ?? 0) < 1e-6;
+  return {
+    ...patch,
+    x: near(shape.x + along.x),
+    z: near(shape.z + along.z),
+    elevation: standing ? elevation : near(elevation + shape.height / 2 + along.y - after.height / 2),
+  };
+}
+
 /** A circle's outline, `u` out of the wall and `v` up, anticlockwise. */
 function circle(u: number, v: number, radius: number, steps = 32): ProfilePoint[] {
   return arcPoints({ u, v }, radius, 0, Math.PI * 2, steps).slice(0, steps);
@@ -115,7 +174,7 @@ function circle(u: number, v: number, radius: number, steps = 32): ProfilePoint[
  * running into the wall at 45 degrees on the side away from it (`way` -1 below the body's pin, 1 above the lid's), as
  * the lid tool's cheeks do.
  */
-function cheekOutline(measures: LidLatchMeasures, pin: number, way: -1 | 1, back: number): ProfilePoint[] {
+export function latchCheekOutline(measures: LidLatchMeasures, pin: number, way: -1 | 1, back: number): ProfilePoint[] {
   const { reach, cheekRadius } = measures;
   const run = reach + cheekRadius * Math.SQRT2;
   const points: ProfilePoint[] = [
@@ -144,7 +203,7 @@ function shift(mesh: IndexedMesh, start: number, dx: number, dy: number, dz: num
 function addPinMount(mesh: IndexedMesh, measures: LidLatchMeasures, pin: number, way: -1 | 1, back: number) {
   const inside = measures.width / 2 + measures.sidePlay;
   const outside = inside + measures.cheek;
-  const cheek = cheekOutline(measures, pin, way, back);
+  const cheek = latchCheekOutline(measures, pin, way, back);
   const hole = circle(measures.reach, pin, measures.pin);
   const flatCheek = cheek.map((p) => new THREE.Vector2(p.u, p.v));
   const flatHole = hole.map((p) => new THREE.Vector2(p.u, p.v));

@@ -355,6 +355,47 @@ describe("a slide-in lid for a box (real Manifold kernel, Discussion #1443)", ()
     }
   });
 
+  it("takes the box's rounded front corners into its end where the rounding would cut it, so no sliver of wall stands beside it (drucktipps3d.de forum)", async () => {
+    const kernel = await runtime();
+    const created: Solid[] = [];
+    try {
+      // Corners rounded 8 mm outside, 6 mm inside: the rounding reaches past the wall's inner face and cuts the tongue,
+      // whose edge is 28.72 mm from the middle. The lid's end reaches back to where 0.8 mm of wall stands outside the
+      // grooves (28.93 mm out) again: 29.73 mm out, 5.94 mm behind the front.
+      const body = roundedBox(kernel, created, 60, 40, 2, 30, 8);
+      const { lid, cut } = made(kernel, body, {}, created);
+      expect(lid.decompose().length).toBe(1);
+      expect(cut.decompose().length).toBe(1);
+      const closed = closing(body, lid, "front", created);
+      expect(shared(closed, cut, created)).toBeLessThan(1e-6);
+      expect(closed.minGap(cut, 1)).toBeGreaterThan(0.199);
+      for (const out of [1, 5, 20, 45]) expect(shared(moved(closed, [0, 0, out], created), cut, created), `${out} mm out`).toBeLessThan(1e-6);
+      expect(shared(moved(closed, [0, 0.4, 0], created), cut, created)).toBeGreaterThan(0.01);
+      expect(overhangs(cut)).toBe(0);
+      expect(overhangs(lid)).toBe(0);
+      const outside = body.hull();
+      created.push(outside);
+      expect(closed.subtract(outside).volume()).toBeLessThan(1e-6);
+      // Beside the plate's edge (27.8 mm out) in the corner: the lid's end, flush with the rim, and no wall; behind it the
+      // wall stands to the rim again, the gap and a hair behind the lid's end.
+      for (const x of [28.2, -28.3]) {
+        const corner: [[number, number, number], [number, number, number]] = [[x, 29.5, 16.6], [x + 0.1, 30, 16.9]];
+        expect(within(kernel, closed, ...corner, created), `${x}`).toBeCloseTo(0.1 * 0.5 * 0.3, 6);
+        expect(within(kernel, cut, ...corner, created), `${x}`).toBeLessThan(1e-6);
+      }
+      expect(within(kernel, cut, [28.2, 29.5, 13.7], [28.3, 30, 14.0], created)).toBeCloseTo(0.1 * 0.5 * 0.3, 6);
+      expect(within(kernel, closed, [28.2, 29.5, 13.7], [28.3, 30, 14.24], created)).toBeLessThan(1e-6);
+      expect(within(kernel, closed, [28.2, 29.5, 14.3], [28.3, 30, 14.6], created)).toBeCloseTo(0.1 * 0.5 * 0.3, 6);
+      // There the grooves stay inside the wall: its outer 0.8 mm stands whole from the grooves' floor to the rim.
+      expect(within(kernel, cut, [29.05, 27.7, 13.4], [29.8, 30, 13.6], created)).toBeCloseTo(within(kernel, body, [29.05, 27.7, 13.4], [29.8, 30, 13.6], created), 6);
+      // A square box keeps its front corners whole, beside the lid's end.
+      const square = made(kernel, openBox(kernel, created), {}, created);
+      expect(within(kernel, square.cut, [29.2, 29.5, 18.5], [29.9, 30, 19.5], created)).toBeCloseTo(0.7 * 0.5 * 1, 6);
+    } finally {
+      dispose(created);
+    }
+  });
+
   it("clicks shut by a bump under its end that must go up over the cut wall's inner edge to come out", async () => {
     const kernel = await runtime();
     const created: Solid[] = [];
@@ -721,6 +762,59 @@ describe("a slide-in lid with a frame: below the rim, through a slot (real Manif
       expect(refusal(openBox(kernel, created, 60, 40, 2, 30, 25.7), { slideFrame: 2 })).toBeNull();
       // Without a frame the same box takes the flush lid.
       expect(refusal(openBox(kernel, created, 60, 40, 2, 30, 26))).toBeNull();
+    } finally {
+      dispose(created);
+    }
+  });
+});
+
+describe("a slide-in lid for a box filled solid round shaped pockets (real Manifold kernel, Discussion #2757)", () => {
+  it("makes a plain lid as the box is, not one that follows the pockets, and cuts the filling down under it", async () => {
+    const kernel = await runtime();
+    const created: Solid[] = [];
+    try {
+      // A battery holder: a box with rounded corners filled solid up to its rim, two pockets 20 mm deep cut into it, the
+      // left one longer and with a corner cut off at the front, the right one shorter at the back.
+      const square = kernel.CrossSection.square([50, 30], true);
+      const outline = square.offset(5, "Round", 2, 64);
+      const block = outline.extrude(30).rotate([-90, 0, 0]);
+      const left = new kernel.CrossSection([[[-26, -12], [-22, -16], [-4, -16], [-4, 16], [-26, 16]]]);
+      const right = new kernel.CrossSection([[[2, -15], [26, -15], [26, 10], [2, 10]]]);
+      // Drawn with y as the scene's z, so turned up they stand from 10 mm up to above the rim.
+      const pockets = left.add(right).extrude(21).rotate([-90, 0, 0]).translate([0, 10, 0]);
+      const body = block.subtract(pockets);
+      created.push(square, outline, block, left, right, pockets, body);
+      const { lid, cut } = made(kernel, body, {}, created);
+      expect(lid.status()).toBe("NoError");
+      expect(lid.decompose().length).toBe(1);
+      expect(cut.decompose().length).toBe(1);
+      // Closed, the lid touches nothing and slides out: the lid's end, which takes the box's rounded front corners in, and
+      // the plain plate behind it go together.
+      const closed = closing(body, lid, "front", created);
+      expect(shared(closed, cut, created)).toBeLessThan(1e-6);
+      for (const out of [1, 5, 20, 45]) expect(shared(moved(closed, [0, 0, out], created), cut, created), `${out} mm out`).toBeLessThan(1e-6);
+      const outside = body.hull();
+      created.push(outside);
+      expect(closed.subtract(outside).volume()).toBeLessThan(1e-6);
+      // Seen from above behind its end, the plate fills the box round it, nothing cut off a corner or slanted, but for
+      // corners rounded as the box's are. Turned so the scene's up is Manifold's z, which it slices along: the front is
+      // where y is least then.
+      const upright = closed.rotate([90, 0, 0]);
+      const whole = upright.slice(upright.boundingBox().max[2] - 0.3);
+      const behind = kernel.CrossSection.square([100, 100]).translate([-50, -14]);
+      const plate = whole.intersect(behind);
+      const bounds = plate.bounds();
+      created.push(upright, whole, behind, plate);
+      const width = bounds.max[0] - bounds.min[0];
+      const depth = bounds.max[1] - bounds.min[1];
+      // The pockets from 26 mm left to 26 mm right, the gap less each side; back to the back pocket's end, 16 mm.
+      expect(width).toBeCloseTo(52 - 2 * 0.2, 3);
+      expect(bounds.max[1]).toBeCloseTo(16 - 0.2, 3);
+      expect(plate.area()).toBeGreaterThan(0.98 * width * depth);
+      // The filling is cut down under the lid where no pocket is, at the left back corner as well as between the pockets.
+      expect(within(kernel, cut, [-25, 29, -14], [-24, 30, -13], created)).toBeLessThan(1e-6);
+      expect(within(kernel, cut, [-2, 29, -2], [0, 30, 2], created)).toBeLessThan(1e-6);
+      expect(within(kernel, cut, [-2, 20, -2], [0, 25, 2], created)).toBeGreaterThan(0);
     } finally {
       dispose(created);
     }

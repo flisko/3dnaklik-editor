@@ -79,7 +79,7 @@ Szczegółowe instrukcje dla każdego klienta są w [README na GitHubie](https:/
 
 Kopia, którą hostujesz sam, może pozwolić klientowi AI sterować przez sieć jej otwartymi edytorami. Domyślnie jest to wyłączone, bo kto może sterować mostem, może czytać i zmieniać otwarte projekty. Na serwerze ustaw `LAYERLING_MCP_REMOTE` na `true` i `LAYERLING_MCP_TOKEN` na sekret o długości co najmniej 16 znaków (dla obrazu Docker w `environment:` pliku compose, bez przebudowy). Otwórz kartę edytora tej kopii i zostaw ją otwartą, a klientowi MCP podaj adres i ten sam token: `LAYERLING_URL=http://nas:3000` i `LAYERLING_MCP_TOKEN=<token>`.
 
-Tylko klient z tokenem może wypisywać edytory i nimi sterować. Strony edytora nie potrzebują tokena, ale liczą się tylko pod adresem albo nazwą, której może używać wyłącznie Twoja sieć (adres IP, nazwa bez kropki albo kończąca się na `.local` lub `.lan`). Prawdziwa domena za odwrotnym proxy trafia do `LAYERLING_MCP_ALLOWED_HOSTS`. Używaj tego w sieci, której ufasz, a poza nią przez HTTPS. Szczegóły są w README.
+Tylko klient z tokenem może wypisywać edytory i nimi sterować. Strony edytora nie potrzebują tokena, ale liczą się tylko pod adresem albo nazwą, której może używać wyłącznie Twoja sieć (adres IP, nazwa bez kropki albo kończąca się na `.local`, `.lan`, `.home`, `.internal`, `.localdomain`, `.home.arpa` lub `.localhost`). Prawdziwa domena za odwrotnym proxy trafia do `LAYERLING_MCP_ALLOWED_HOSTS`. Używaj tego w sieci, której ufasz, a poza nią przez HTTPS. Szczegóły są w README.
 
 ## Co potrafi AI
 
@@ -102,7 +102,7 @@ AI pracuje tymi samymi funkcjami co Ty, tą samą drogą co Twoja praca w edytor
 | `layerling_add_font` | dodaje własną czcionkę do tekstu z pliku TrueType, OpenType albo WOFF. Zostaje w przeglądarce, a projekt zachowuje tylko litery od A do Z, od a do z i pozostałe, których używa |
 | `layerling_list_fonts` | wypisuje wbudowane i własne czcionki z identyfikatorem i nazwą |
 | `layerling_import_mesh` | wprowadza siatkę trójkątów do projektu |
-| `layerling_update_object` | zmienia wymiary, pozycję, kolor, nazwę, bryłę albo otwór i wszystko inne, co tworzy kształt, także krawędź liter tekstu |
+| `layerling_update_object` | zmienia wymiary, pozycję, kolor, nazwę, bryłę albo otwór i wszystko inne, co tworzy kształt, także krawędź liter tekstu; folder na liście obiektów |
 | `layerling_align_objects` | wyrównuje obiekty względem siebie |
 | `layerling_scale_objects` | skaluje obiekty o procent, razem albo każdy w miejscu albo do skali modelarskiej, np. 1:87 |
 | `layerling_lay_flat` | kładzie obiekt jedną ścianą na płycie |
@@ -112,10 +112,10 @@ AI pracuje tymi samymi funkcjami co Ty, tą samą drogą co Twoja praca w edytor
 | `layerling_magnet_pocket` | wycina gniazdo na okrągły magnes (od 2 × 1 do 12 × 3 mm lub własny rozmiar) z węższym wgłębieniem na klej pod spodem w płaskiej ścianie lub zewnętrznej ściance walca albo rury, po tej samej kontroli, oraz to samo gniazdo naprzeciwko w przylegającej części; każde zostaje otworem zgrupowanym ze swoją częścią |
 | `layerling_sweep_sketch` | prowadzi prostokątny albo okrągły przekrój wzdłuż ścieżki z punktów jako jedną dokładną bryłę. Zamknięta ścieżka daje pierścień |
 | `layerling_push_face` | wypycha płaską ścianę na zewnątrz albo wycina w niej kieszeń, albo kilka ścian jednej bryły naraz (`targetFaces`), z odsunięciem od krawędzi i promieniem narożników. Nowa część to bryła ze szkicu zgrupowana z bryłą albo, z `separate`, osobna wolna bryła |
-| `layerling_paint` | maluje części bryły własnymi kolorami do druku w wielu kolorach (Malowanie): wypełnienie ściany do ostrych krawędzi, okrągła plama albo lasso w płaskim widoku; gumka, usuń wszystko; zapisywane z bryłą i zapisywane w 3MF jako pomalowane ściany |
+| `layerling_paint` | maluje części bryły własnymi kolorami do druku w wielu kolorach (Malowanie): wypełnienie ściany do ostrych krawędzi, okrągła plama, pociągnięcie pędzlem wzdłuż ścieżki, poziomy pas na wysokości, lasso w płaskim widoku albo wypełnienie drobnych plamek; gumka, usuń wszystko; zapisywane z bryłą i zapisywane w 3MF jako pomalowane ściany |
 | `layerling_support_rib` | stawia cienkie żebro podporowe pod dolną ścianą części drukowanej pochyloną na krawędzi, z mostkami o wysokości jednej warstwy (Żebro podporowe) |
 | `layerling_stencil_bridges` | utrzymuje części płyty z tekstem wyciętym na wylot, które by wypadły, mostkami zgrupowanymi z płytą, o podanej szerokości i wysokości (Mostki szablonu) |
-| `layerling_mate_faces` | przykłada ścianę jednego obiektu do ściany drugiego, ściana do ściany, na równo albo dwie okrągłe ściany na jednej osi |
+| `layerling_mate_faces` | przykłada ścianę jednego obiektu do ściany drugiego, ściana do ściany albo na równo, ustawia dwie okrągłe ściany na jednej osi albo przesuwa punkt (lub do trzech par punktów) na punkty docelowe |
 | `layerling_open_group` | otwiera grupę, żeby zmieniać jej części po kolei, także grupę wewnątrz otwartej |
 | `layerling_close_group` | zamyka ją z powrotem („Gotowe”) albo anuluje |
 | `layerling_add_to_group` | wkłada osobne obiekty do grupy bez jej otwierania |
@@ -126,9 +126,9 @@ AI pracuje tymi samymi funkcjami co Ty, tą samą drogą co Twoja praca w edytor
 | `layerling_intersect_objects` | zostawia tylko to, co obiekty mają wspólnego (część wspólna) |
 | `layerling_hull_objects` | owija obiekty jedną wypukłą bryłą, jak folią termokurczliwą (otoczka) |
 | `layerling_cookie_cutter` | robi z obiektów foremkę do ciastek: ściankę z ostrzem i kołnierz wokół odbitego konturu (Foremka do ciastek) |
-| `layerling_flexi_joints` | tnie płaską bryłę na ogniwa z przegubami drukowanymi w miejscu, które wychylają się na boki (Przeguby flexi) |
-| `layerling_make_lid` | robi pokrywkę do bryły otwartej u góry: wciskaną, nakładaną albo płaską, z wybranym pasowaniem (Pokrywka) |
-| `layerling_make_mold` | tworzy formę albo matrycę z wzorca: dwuczęściową formę do odlewania, skrzynkę do silikonu, formę otwartą albo stempel i matrycę do cienkiego materiału (Forma i matryca) |
+| `layerling_flexi_joints` | tnie płaską bryłę na ogniwa z przegubami drukowanymi w miejscu, które wychylają się na boki lub składają w górę i w dół (Przeguby flexi) |
+| `layerling_make_lid` | robi pokrywkę do bryły otwartej u góry: wciskaną, nakładaną albo płaską, z wybranym pasowaniem i z magnesami, jeśli chcesz (Pokrywka) |
+| `layerling_make_mold` | tworzy formę albo matrycę z wzorca: dwuczęściową formę do odlewania (także w czterech częściach, zalewaną przez podział, z otworem na knot), skrzynkę do silikonu, cienką formę silikonową ze skorupą, formę z rdzeniem do naczynia, dwie wanienki do odlania połówek formy, gipsową formę z części do odlewania z masy lejnej z drukowanymi skrzynkami do ich zalania, formę otwartą albo stempel i matrycę do cienkiego materiału; podaje też proporcje mieszania (Forma i matryca) |
 | `layerling_make_cable_channel` | prowadzi okrągły kanał na kabel przez bryłę, od wejścia do wyjścia, i sam znajduje drogę łagodnymi łukami (Kanał na kabel) |
 | `layerling_loft_sketches` | łączy dwie bryły ze szkicu w przejście od jednego konturu do drugiego (Przejście między szkicami) |
 | `layerling_separate_parts` | rozdziela kształt na jego luźne części, bryłę ze szkicu na jedną bryłę na kontur |
@@ -149,9 +149,10 @@ AI pracuje tymi samymi funkcjami co Ty, tą samą drogą co Twoja praca w edytor
 | `layerling_layer_icon` | zmienia ikonę SVG (tekst pliku albo wyciągniętą bryłę ze szkicu) w warstwową plakietkę z ikoną do druku wielokolorowego (ikona, szersze obrzeża, płytka bez otworów) albo buduje ją ponownie z nową szerokością lub warstwami. Z liczbą wypełnia płytę kopiami; `flush` zatapia warstwy w dolnej, tak że wszystkie kolory kończą się na jednej płaskiej powierzchni (true, false lub głębokość 0,2 do 5 mm) |
 | `layerling_create_qr_code` | tworzy kod QR z tekstu lub adresu strony, jak {{ui:shape.qrCode}} w bibliotece kształtów: sam kod, wypukły na płytce albo grawerowany, z korekcją błędów, szerokością, wysokością, strefą ciszy i na życzenie jako otwór; ostrzega, gdy moduł jest mniejszy niż 0,8 mm |
 | `layerling_create_tool_insert` | tworzy tackę z gniazdami dopasowanymi do narzędzi, jak {{ui:shape.toolInsert}} w bibliotece kształtów: ze zdjęcia narzędzi na kartce papieru (A4, Letter i inne rozmiary albo z podanymi rogami kartki) lub z rysunku SVG, z miejscem wokół narzędzi, głębokością gniazd, dnem, wgłębieniami na palec, jako blok do pudełka lub szuflady albo jako pojemnik Gridfinity |
-| `layerling_create_sbc_board` | wstawia płytkę SBC w rzeczywistym rozmiarze, jak {{ui:shape.sbcBoard}} w bibliotece kształtów: Raspberry Pi 5, 4, 3 B+, Zero 2 W lub BIGTREETECH Pi, z otworami i złączami, luzem wokół złączy na krawędzi, położeniem i jako otwór do wycięcia obudowy |
-| `layerling_create_fan` | wstawia wentylator w rzeczywistym rozmiarze, jak {{ui:shape.fan}} w bibliotece kształtów: promieniowy 5015 lub osiowy 30 x 10; wlot, wylot i otwory na śruby mogą wystawać, by przeciąć ścianę |
+| `layerling_create_sbc_board` | wstawia płytkę SBC w rzeczywistym rozmiarze, jak {{ui:shape.sbcBoard}} w bibliotece kształtów: 27 płytek, w tym Raspberry Pi, Pico, Arduino, ESP32 i BIGTREETECH Pi, z otworami i złączami, luzem wokół złączy na krawędzi, położeniem i jako otwór do wycięcia obudowy |
+| `layerling_create_fan` | wstawia wentylator w rzeczywistym rozmiarze, jak {{ui:shape.fan}} w bibliotece kształtów: 16 dmuchaw promieniowych i wentylatorów osiowych (takich jak promieniowy 5015 lub osiowy 30 x 10); wlot, wylot i otwory na śruby mogą wystawać, by przeciąć ścianę |
 | `layerling_create_folding_handle` | wstawia składany uchwyt do noszenia, jak {{ui:shape.foldingHandle}} w bibliotece kształtów: drukowany od razu z uchami i sworzniami, na ścianie lub wpuszczony we własne korytko |
+| `layerling_create_energy_chain` | wstawia prowadnik kabli, jak {{ui:shape.energyChain}} w bibliotece kształtów: ogniwa w spirali drukowane w jednym kawałku, 10 × 15 lub 15 × 20, na życzenie z końcówkami i drzwiczkami |
 | `layerling_reference_image` | dodaje obraz referencyjny ze zdjęcia, jak {{ui:import.referenceImage}}, albo przesuwa, obraca, kalibruje (dwa punkty obrazu i ich rzeczywista odległość), rozjaśnia lub blokuje go - pomoc, która nigdy nie jest eksportowana ani drukowana; `trace` zamienia jego ciemną lub jasną część w bryłę szkicu stojącą na nim |
 | `layerling_measure_section` | mierzy na płaszczyźnie cięcia między dwoma punktami przyciąganymi do konturu: grubość ścianek, szczeliny, pasowania |
 | `layerling_show_overhangs` | włącza albo wyłącza kreskowanie nawisów, ustawia kąt i podaje dla każdej bryły powierzchnię, która wymagałaby podpór |
@@ -164,6 +165,9 @@ AI pracuje tymi samymi funkcjami co Ty, tą samą drogą co Twoja praca w edytor
 | `layerling_add_reference_points` | stawia punkty odniesienia (na środku, narożnikach albo środkach krawędzi obiektów albo w dokładnych pozycjach), do których przyciągają się kształty |
 | `layerling_list_reference_points` | wypisuje punkty odniesienia z identyfikatorami i pozycjami |
 | `layerling_remove_reference_points` | usuwa punkty odniesienia według identyfikatora albo wszystkie |
+| `layerling_add_guide_lines` | dodaje przerywane linie pomocnicze równoległe do krawędzi górnej ściany (z odsunięciem w mm) lub między dokładnymi współrzędnymi |
+| `layerling_list_guide_lines` | wyświetla listę linii pomocniczych z ich identyfikatorami i końcami |
+| `layerling_remove_guide_lines` | usuwa linie pomocnicze według identyfikatora lub wszystkie naraz |
 | `layerling_list_notes` | czyta notatki użytkownika z ich tekstem, bryłą, do której każda jest przypięta, i informacją, czy to prośba do AI |
 | `layerling_wait_for_notes` | czeka, aż zaznaczysz {{ui:note.forAi}} przy notatce, i od razu przekazuje prośbę |
 | `layerling_add_note` | stawia notatkę na modelu, przypiętą do obiektu lub swobodnie na płycie |
@@ -171,34 +175,36 @@ AI pracuje tymi samymi funkcjami co Ty, tą samą drogą co Twoja praca w edytor
 | `layerling_remove_notes` | usuwa notatki według identyfikatora |
 | `layerling_inspect_errors` | pokazuje ostatni komunikat i ostatni błąd oraz komunikaty i błędy sesji |
 | `layerling_wrap_around_cylinder` | owija leżącą płasko bryłę, na przykład SVG albo tekst, wokół walca, na zewnątrz albo do wewnątrz jako grawer |
-| `layerling_take_rotation_as_zero` | przyjmuje obecne położenie obróconej siatki jako zero: bryła zostaje na miejscu, jej kąty wynoszą 0; zwykła grupa zostaje zgrupowana na nowo tam, gdzie stoi, jej części zachowują wymiary |
+| `layerling_take_rotation_as_zero` | przyjmuje obecne położenie obróconej siatki jako zero: bryła zostaje na miejscu, jej kąty wynoszą 0; zwykła grupa zostaje zgrupowana na nowo tam, gdzie stoi, jej części zachowują wymiary; z `point` i `normal` płaskiej ściany zamiast tego wyrównuje ramkę do tej ściany bez przesuwania bryły (również przy 0°) |
 | `layerling_texture_surface` | nakłada na bryłę teksturę powierzchni: rowki, radełkowanie, plaster miodu albo wypustki, dla lepszego chwytu albo wyglądu, a później ją zmienia albo usuwa |
 | `layerling_simplify_mesh` | zmniejsza liczbę trójkątów zaimportowanej siatki, do odsetka w procentach albo do liczby trójkątów |
 | `layerling_make_exact` | zamienia zaimportowaną siatkę w dokładną bryłę CAD: płaszczyzny, walce, stożki, kule i torusy stają się prawdziwymi ścianami, krawędzie zaokrąglają się czysto, a STEP je niesie |
 | `layerling_save_custom_shape` | zachowuje bryły jako własny kształt, na serwerze albo w przeglądarce, żeby wstawiać je do innych projektów |
+| `layerling_new_design_from_selection` | tworzy nowy projekt tylko z zaznaczonych brył (albo `ids`), pozostawiając otwarty projekt bez zmian |
 | `layerling_list_custom_shapes` | wypisuje własne kształty na serwerze i w przeglądarce |
 | `layerling_insert_custom_shape` | wstawia własny kształt do otwartego projektu, jeśli chcesz, w miejscu x/z |
 | `layerling_delete_custom_shape` | usuwa własny kształt. Wstawione bryły zostają |
 | `layerling_show_workplane` | ukrywa i pokazuje płytę z siatką, na przykład do zdjęcia spodu (tylko widok) |
 | `layerling_focus_mode` | włącza i wyłącza tryb skupienia: ukrywa wiersz tytułu i stopkę, by zyskać miejsce (tylko ramka edytora) |
+| `layerling_view_mode` | włącza i wyłącza podgląd (paski i panele znikają, płaszczyzna robocza zostaje) lub prezentację (sam model, pełny ekran) |
 | `layerling_detail_level` | odczytuje lub ustawia poziom szczegółów edytora albo szkicu: ile pomocy jest rysowanych wokół modelu (tylko widok) |
 | `layerling_set_section_view` | rozcina widok wzdłuż płaszczyzny, żeby zajrzeć do środka (tylko widok, nic nie jest cięte) |
 | `layerling_measurements` | pokazuje lub ukrywa pomiary narzędzia Zmierz i wypisuje je z ich długościami, oraz ukrywa lub pokazuje wymiary wokół zaznaczenia jak [[Q]], a także wpisuje długość dla jednego z nich, co przesuwa bryłę na jego końcu jak kliknięcie liczby |
-| `layerling_measure_angle` | mierzy kąt jak kątomierz: w wierzchołku z trzech punktów lub między dwiema płaskimi ścianami, i pokazuje go w widoku |
-| `layerling_saved_view` | zapisuje bieżący widok pod klawiszem 7, 8, 9 lub 0 i do niego wraca, jak Shift+klawisz i sam klawisz (tylko widok); ustawia też widok startowy nowych projektów |
+| `layerling_measure_angle` | mierzy kąt jak kątomierz: w wierzchołku z trzech punktów, między dwiema płaskimi ścianami lub linii względem osi, i pokazuje go w widoku |
+| `layerling_saved_view` | zapisuje bieżący widok pod klawiszem 7, 8, 9 lub 0 i do niego wraca, jak Shift+klawisz i sam klawisz (tylko widok); ustawia też widok startowy nowych projektów; z frame przybliża lub oddala widok tak, by podane obiekty albo wszystkie widoczne go wypełniły, jak F |
 | `layerling_build_plates` | wyświetla, dodaje, nazywa, porządkuje i usuwa stoły robocze, przenosi obiekty na stół i rozkłada je na stołach, jak pasek stołów |
 | `layerling_clear_history` | usuwa na dobre wszystkie kroki cofania, tak jak przycisk „Usuń historię” w widoku historii. Wymaga `confirm: true` |
 | `layerling_delete_history_steps` | trwale usuwa pojedyncze stany historii, nigdy bieżący, jak kosz obok kroku na liście widoku historii; wymaga `steps` i `confirm: true` |
 | `layerling_list_backups` | wyświetla automatyczne kopie (Wcześniejsze wersje) otwartego projektu, a z `all: true` wszystkich projektów w tej przeglądarce |
 | `layerling_open_backup` | otwiera kopię po jej `id` jako nowy projekt, nigdy niepowiązany z oryginalnym plikiem |
-| `layerling_set_history_view` | pokazuje wcześniejszy stan projektu, jak widok historii (prawdziwy projekt zostaje nietknięty, a narzędzia zmieniające czekają, aż widok zostanie zamknięty) |
+| `layerling_set_history_view` | pokazuje wcześniejszy stan projektu, jak widok historii (prawdziwy projekt zostaje nietknięty, a narzędzia zmieniające zwracają błąd, dopóki widok jest otwarty) |
 | `layerling_restore_from_history` | przywraca obiekty (także części wewnątrz grup) z wcześniejszego stanu do projektu jako kopie, jak przycisk Przywróć do projektu w widoku historii. To jeden krok, który cofanie wycofuje |
 | `layerling_export_section_svg` | zwraca kontury na płaszczyźnie cięcia jako SVG w skali 1:1, z tych samych brył co eksport |
 | `layerling_sketch_from_section` | tworzy szkic z konturów na płaszczyźnie cięcia, leżący na przekroju: otwarty w edytorze do zmiany albo od razu zbudowany jako bryła o podanej wysokości |
 | `layerling_sketch_from_face` | tworzy szkic z obrysu płaskiej strony obiektu, razem z otworami, leżący na tej stronie: otwarty w edytorze do zmiany albo od razu zbudowany jako bryła o podanej wysokości |
 | `layerling_sketch_from_outline` | tworzy szkic z obrysu całych obiektów widzianych prostopadle do bieżącej płaszczyzny roboczej, leżący na niej: otwarty w edytorze do zmiany lub od razu zbudowany jako bryła o podanej wysokości |
 | `layerling_export_drawing` | tworzy rysunek warsztatowy eksportu „2D”: trzy widoki w skali 1:1 na arkuszu ISO z wymiarami gabarytowymi i tabelą okrągłych otworów, jako tekst SVG albo PDF |
-| `layerling_export_mesh` | zapisuje plik okna eksportu jako STL, 3MF, OBJ, SVG (widok z góry, ślad, widoczne krawędzie albo bieżący widok jako linie) albo DXF do cięcia laserem, z tych samych brył, do ścieżki na tym komputerze albo jako base64 |
+| `layerling_export_mesh` | zapisuje plik okna eksportu jako STL, 3MF, OBJ, STEP, SVG (widok z góry, ślad, widoczne krawędzie albo bieżący widok jako linie) albo DXF do cięcia laserem, z tych samych brył, do ścieżki na tym komputerze albo jako base64; istniejący plik jest zastępowany tylko z `overwrite` |
 | `layerling_save_project` | zapisuje cały edytowalny projekt jako plik .lyl pod ścieżką na komputerze, na którym działa serwer MCP, bez okna dialogowego; istniejący plik jest zastępowany tylko z `overwrite`, zapis idzie przez plik tymczasowy, a cel Ctrl+S w edytorze pozostaje bez zmian |
 | `layerling_open_project` | otwiera zapisany plik .lyl spod ścieżki na komputerze, na którym działa serwer MCP, jako nowy projekt, tak jak przy samodzielnym otwarciu pliku; nowy projekt nie jest powiązany z plikiem, więc zmiany zapisuje z powrotem `layerling_save_project` pod tę samą ścieżkę z `overwrite` |
 | `layerling_list_attachments` | wypisuje pliki dołączone do projektu (nazwa, typ, rozmiar), tak jak pokazuje je panel Załączniki |

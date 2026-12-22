@@ -130,9 +130,9 @@ export class EdgeTable {
 
 /**
  * Drop triangles that cannot be worked on before anything is computed: coordinates that are not
- * finite (they would spoil size, axis and bottom) and triangles without area.
+ * finite (they would spoil size, axis and bottom) and triangles without area (these not with `keepFlat`).
  */
-function cleanSoup(soup: ArrayLike<number>) {
+function cleanSoup(soup: ArrayLike<number>, keepFlat = false) {
   const count = Math.floor(soup.length / 9);
   const keep = new Uint8Array(count);
   let invalid = 0;
@@ -148,7 +148,7 @@ function cleanSoup(soup: ArrayLike<number>) {
     const ux = soup[i + 3] - soup[i], uy = soup[i + 4] - soup[i + 1], uz = soup[i + 5] - soup[i + 2];
     const wx = soup[i + 6] - soup[i], wy = soup[i + 7] - soup[i + 1], wz = soup[i + 8] - soup[i + 2];
     const area = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) / 2;
-    if (!(area >= SURFACE_MIN_AREA)) {
+    if (!keepFlat && !(area >= SURFACE_MIN_AREA)) {
       degenerate += 1;
       continue;
     }
@@ -190,14 +190,32 @@ function typicalEdge(soup: Float64Array) {
   return lengths[Math.floor(lengths.length / 2)];
 }
 
+/** The points at edges with more than two triangles, null when there are none. */
+function crowdedPoints(indices: Uint32Array, vertexCount: number) {
+  if (surfaceMeshReport(indices, vertexCount, false).nonManifoldEdges === 0) return null;
+  const uses = new EdgeTable(indices.length);
+  const crowded = new Uint8Array(vertexCount);
+  for (let t = 0; t < indices.length; t += 3) {
+    for (let k = 0; k < 3; k += 1) {
+      const a = indices[t + k], b = indices[t + ((k + 1) % 3)];
+      const count = uses.get(a, b, 0) + 1;
+      uses.set(a, b, count);
+      if (count > 2) crowded[a] = crowded[b] = 1;
+    }
+  }
+  return crowded;
+}
+
 /**
  * Points closer than 1/10000 mm become one, and then points closer than the weld tolerance (SURFACE_WELD_TOLERANCE, or
  * a twentieth of the typical edge on a finely meshed body) are taken to the first of them; triangles that collapse to a
- * line on the way are dropped. A body without such points comes out as it went in, point for point.
+ * line on the way are dropped. A body without such points comes out as it went in, point for point. Where taking points
+ * together would lay the mesh onto itself (an edge with more than two triangles), those points stay apart. `scale`: the
+ * grid of the first step, per mm.
  */
-function weld(soup: Float64Array) {
+function weld(soup: Float64Array, scale = 1e4) {
   // Numbered on the grid without a text per corner (373 ms to 51 ms for 300,000 triangles); the numbers are the same.
-  const { ids: idx, first } = weldFlatScaled(soup, 1e4, Math.floor(soup.length / 9) * 3);
+  const { ids: idx, first } = weldFlatScaled(soup, scale, Math.floor(soup.length / 9) * 3);
   const verts = new Float64Array(first.length * 3);
   for (let p = 0; p < first.length; p += 1) {
     const corner = first[p] * 3;
@@ -209,81 +227,105 @@ function weld(soup: Float64Array) {
   // wider than the tolerance); the others keep their place and number in order.
   const tolerance = Math.min(SURFACE_WELD_TOLERANCE, typicalEdge(soup) * SURFACE_WELD_EDGE_SHARE);
   const count = verts.length / 3;
-  const leader = new Uint32Array(count);
-  const renumber = new Int32Array(count).fill(-1);
-  let vertices = verts;
-  if (tolerance > 1e-6) {
-    // The kept points lie in cells of the tolerance, found by the hash of their cell. The lists per cell are chains
-    // through flat tables (`head` and `tail` per bucket, `next` per point) instead of a Map of small lists, which took
-    // most of the time on a large body. A chain is walked from its oldest point on, as the list was, and holds the
-    // points of every cell that lands in its bucket: `cellHash` tells them apart, as the Map's key did.
-    let buckets = 16;
-    while (buckets < count * 2) buckets <<= 1;
-    const mask = buckets - 1;
-    const head = new Int32Array(buckets).fill(-1);
-    const tail = new Int32Array(buckets);
-    const next = new Int32Array(count);
-    const cellHash = new Uint32Array(count);
-    const kept = new Float64Array(verts.length);
+  const merge = (apart: Uint8Array | null) => {
+    const leader = new Uint32Array(count);
+    const renumber = new Int32Array(count).fill(-1);
+    let vertices = verts;
     let keptCount = 0;
-    const cell = (c: number) => Math.floor(c / tolerance);
-    const hash = (a: number, b: number, c: number) => (((a * 73856093) ^ (b * 19349663) ^ (c * 83492791)) >>> 0);
-    for (let p = 0; p < count; p += 1) {
-      const x = verts[p * 3], y = verts[p * 3 + 1], z = verts[p * 3 + 2];
-      const cx = cell(x), cy = cell(y), cz = cell(z);
-      let found = -1;
-      search: for (let dx = -1; dx <= 1; dx += 1) {
-        for (let dy = -1; dy <= 1; dy += 1) {
-          for (let dz = -1; dz <= 1; dz += 1) {
-            const h = hash(cx + dx, cy + dy, cz + dz);
-            for (let q = head[h & mask]; q !== -1; q = next[q]) {
-              if (cellHash[q] !== h) continue;
-              if (Math.hypot(verts[q * 3] - x, verts[q * 3 + 1] - y, verts[q * 3 + 2] - z) < tolerance) {
-                found = q;
-                break search;
+    if (tolerance > 1e-6) {
+      // The kept points lie in cells of the tolerance, found by the hash of their cell. The lists per cell are chains
+      // through flat tables (`head` and `tail` per bucket, `next` per point) instead of a Map of small lists, which took
+      // most of the time on a large body. A chain is walked from its oldest point on, as the list was, and holds the
+      // points of every cell that lands in its bucket: `cellHash` tells them apart, as the Map's key did.
+      let buckets = 16;
+      while (buckets < count * 2) buckets <<= 1;
+      const mask = buckets - 1;
+      const head = new Int32Array(buckets).fill(-1);
+      const tail = new Int32Array(buckets);
+      const next = new Int32Array(count);
+      const cellHash = new Uint32Array(count);
+      const kept = new Float64Array(verts.length);
+      const cell = (c: number) => Math.floor(c / tolerance);
+      const hash = (a: number, b: number, c: number) => (((a * 73856093) ^ (b * 19349663) ^ (c * 83492791)) >>> 0);
+      for (let p = 0; p < count; p += 1) {
+        const x = verts[p * 3], y = verts[p * 3 + 1], z = verts[p * 3 + 2];
+        const cx = cell(x), cy = cell(y), cz = cell(z);
+        let found = -1;
+        if (!apart?.[p]) search: for (let dx = -1; dx <= 1; dx += 1) {
+          for (let dy = -1; dy <= 1; dy += 1) {
+            for (let dz = -1; dz <= 1; dz += 1) {
+              const h = hash(cx + dx, cy + dy, cz + dz);
+              for (let q = head[h & mask]; q !== -1; q = next[q]) {
+                if (cellHash[q] !== h) continue;
+                if (Math.hypot(verts[q * 3] - x, verts[q * 3 + 1] - y, verts[q * 3 + 2] - z) < tolerance) {
+                  found = q;
+                  break search;
+                }
               }
             }
           }
         }
+        if (found >= 0) {
+          leader[p] = found;
+          continue;
+        }
+        leader[p] = p;
+        renumber[p] = keptCount;
+        kept[keptCount * 3] = x;
+        kept[keptCount * 3 + 1] = y;
+        kept[keptCount * 3 + 2] = z;
+        keptCount += 1;
+        if (apart?.[p]) continue;
+        const h = hash(cx, cy, cz);
+        const bucket = h & mask;
+        cellHash[p] = h;
+        next[p] = -1;
+        if (head[bucket] === -1) head[bucket] = p;
+        else next[tail[bucket]] = p;
+        tail[bucket] = p;
       }
-      if (found >= 0) {
-        leader[p] = found;
-        continue;
+      // A copy of its own length: nothing of the longer list stays behind it.
+      vertices = keptCount === count ? kept : kept.slice(0, keptCount * 3);
+    } else {
+      for (let p = 0; p < count; p += 1) {
+        leader[p] = p;
+        renumber[p] = p;
       }
-      leader[p] = p;
-      renumber[p] = keptCount;
-      kept[keptCount * 3] = x;
-      kept[keptCount * 3 + 1] = y;
-      kept[keptCount * 3 + 2] = z;
-      keptCount += 1;
-      const h = hash(cx, cy, cz);
-      const bucket = h & mask;
-      cellHash[p] = h;
-      next[p] = -1;
-      if (head[bucket] === -1) head[bucket] = p;
-      else next[tail[bucket]] = p;
-      tail[bucket] = p;
+      keptCount = count;
     }
-    // A copy of its own length: nothing of the longer list stays behind it.
-    vertices = keptCount === count ? kept : kept.slice(0, keptCount * 3);
-  } else {
+    const out = new Uint32Array(idx.length);
+    let used = 0;
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = renumber[leader[idx[t]]], b = renumber[leader[idx[t + 1]]], c = renumber[leader[idx[t + 2]]];
+      if (a !== b && b !== c && a !== c) {
+        out[used] = a;
+        out[used + 1] = b;
+        out[used + 2] = c;
+        used += 3;
+      }
+    }
+    return { vertices, indices: used === out.length ? out : out.slice(0, used), dropped: soup.length / 9 - used / 3, leader, renumber, merged: keptCount < count };
+  };
+  let result = merge(null);
+  // Every point of a cluster at such an edge is kept apart, and all is laid anew. Again for edges that only then show.
+  let apart: Uint8Array | null = null;
+  for (let round = 0; round < 4 && result.merged; round += 1) {
+    const crowded = crowdedPoints(result.indices, result.vertices.length / 3);
+    if (!crowded) break;
+    const size = new Uint32Array(count);
+    for (let p = 0; p < count; p += 1) size[result.leader[p]] += 1;
+    let more = false;
+    apart ??= new Uint8Array(count);
     for (let p = 0; p < count; p += 1) {
-      leader[p] = p;
-      renumber[p] = p;
+      const leader = result.leader[p];
+      if (apart[p] || size[leader] < 2 || !crowded[result.renumber[leader]]) continue;
+      apart[p] = 1;
+      more = true;
     }
+    if (!more) break;
+    result = merge(apart);
   }
-  const out = new Uint32Array(idx.length);
-  let used = 0;
-  for (let t = 0; t < idx.length; t += 3) {
-    const a = renumber[leader[idx[t]]], b = renumber[leader[idx[t + 1]]], c = renumber[leader[idx[t + 2]]];
-    if (a !== b && b !== c && a !== c) {
-      out[used] = a;
-      out[used + 1] = b;
-      out[used + 2] = c;
-      used += 3;
-    }
-  }
-  return { vertices, indices: used === out.length ? out : out.slice(0, used), dropped: soup.length / 9 - used / 3 };
+  return { vertices: result.vertices, indices: result.indices, dropped: result.dropped };
 }
 
 /**
@@ -359,7 +401,7 @@ export function closeTJunctions(v: Float64Array, indices: Uint32Array, passes = 
     const splits = new Map<number, { k: number; pts: { t: number; p: number }[] }>();
     for (let e = 0; e < open.length; e += 2) {
       const f = open[e], k = open[e + 1];
-      const a = I[f * 3 + k], b = I[f * 3 + ((k + 1) % 3)];
+      const a = I[f * 3 + k], b = I[f * 3 + ((k + 1) % 3)], c = I[f * 3 + ((k + 2) % 3)];
       const ax = v[a * 3], ay = v[a * 3 + 1], az = v[a * 3 + 2];
       const dx = v[b * 3] - ax, dy = v[b * 3 + 1] - ay, dz = v[b * 3 + 2] - az;
       const L2 = dx * dx + dy * dy + dz * dz;
@@ -379,7 +421,7 @@ export function closeTJunctions(v: Float64Array, indices: Uint32Array, passes = 
       const pts: { t: number; p: number }[] = [];
       const L = Math.sqrt(L2);
       for (const p of candidates) {
-        if (p === a || p === b) continue;
+        if (p === a || p === b || p === c) continue;
         const px = v[p * 3] - ax, py = v[p * 3 + 1] - ay, pz = v[p * 3 + 2] - az;
         const t = (px * dx + py * dy + pz * dz) / L2;
         if (t * L <= tol || (1 - t) * L <= tol) continue;
@@ -416,8 +458,28 @@ export function prepareSurfaceBase(soup: ArrayLike<number>): SurfaceBase {
   const welded = weld(cleaned.soup);
   if (welded.indices.length === 0) throw new Error("The body has no usable triangles");
   const tj = closeTJunctions(welded.vertices, welded.indices);
-  const v = welded.vertices;
-  const I = tj.indices;
+  let v = welded.vertices;
+  let I = tj.indices;
+  let lost = cleaned.degenerate + welded.dropped;
+  let tJoints = tj.closed;
+  // Triangles without area belong to a closed mesh too, and points under 1/10000 mm apart can be two on purpose: after
+  // two layers of texture leaving both out tore the body open (Discussion #2232). Then again with all of them, the flat
+  // triangles folded into their neighbours - taken when that closes the body. Not for a body that came open: one triangle
+  // left out leaves three faulty edges at most, so more of them were there before.
+  const before = lost > 0 ? surfaceMeshReport(I, v.length / 3, false) : null;
+  const faults = before ? before.openEdges + before.nonManifoldEdges : 0;
+  if (before && faults > 0 && faults <= 3 * lost) {
+    const all = cleanSoup(soup, true);
+    const fine = weld(all.soup, 1e7);
+    const closed = closeTJunctions(fine.vertices, dropFins(fixCaps(fine.vertices, fine.indices)));
+    const after = surfaceMeshReport(closed.indices, fine.vertices.length / 3, false);
+    if (closed.indices.length > 0 && after.openEdges === 0 && after.nonManifoldEdges <= before.nonManifoldEdges) {
+      v = fine.vertices;
+      I = closed.indices;
+      lost = Math.max(0, all.soup.length / 9 - I.length / 3);
+      tJoints = closed.closed;
+    }
+  }
   const min: [number, number, number] = [Infinity, Infinity, Infinity];
   const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < v.length; i += 3) {
@@ -442,7 +504,7 @@ export function prepareSurfaceBase(soup: ArrayLike<number>): SurfaceBase {
     max,
     size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]],
     area,
-    removed: { invalid: cleaned.invalid, degenerate: cleaned.degenerate + welded.dropped, tJoints: tj.closed },
+    removed: { invalid: cleaned.invalid, degenerate: lost, tJoints },
   };
 }
 
@@ -722,20 +784,24 @@ export function sliceByField(mesh: SurfaceMesh, field: Float64Array, diff: Field
     const start = ring[iLo];
     let l1 = start, l2 = start, i = 0, j = 0;
     // A chain that runs over several cuts of its first edge before the other has left the start: start and those
-    // points lie on a line. They are gathered (`run`) and joined to the next point off the line as a fan.
+    // points lie on a line. They are gathered (`run`) and joined to the next point off the line as a fan. Only points of
+    // that one chain: in a triangle squeezed to a line the other chain's lie on it too, and the fan left holes there.
     let run: number[] | null = null;
+    let runOnFirst = false;
     while (i < chain1.length || j < chain2.length) {
       const first = j >= chain2.length || (i < chain1.length && chain1[i].x <= chain2[j].x);
       const pt = first ? chain1[i++] : chain2[j++];
       if (l1 !== l2) {
         if (run) {
-          if (collinear(run[0], run[run.length - 1], pt.id)) run.push(pt.id);
+          if (first === runOnFirst && collinear(run[0], run[run.length - 1], pt.id)) run.push(pt.id);
           else {
             for (let k = 0; k + 1 < run.length; k += 1) emit(run[k], run[k + 1], pt.id, nx, ny, nz, parent);
             run = null;
           }
-        } else if (collinear(l1, l2, pt.id)) run = [start, l1 === start ? l2 : l1, pt.id];
-        else emit(l1, l2, pt.id, nx, ny, nz, parent);
+        } else if ((first ? l2 : l1) === start && collinear(l1, l2, pt.id)) {
+          run = [start, first ? l1 : l2, pt.id];
+          runOnFirst = first;
+        } else emit(l1, l2, pt.id, nx, ny, nz, parent);
       }
       if (first) l1 = pt.id;
       else l2 = pt.id;
@@ -914,31 +980,10 @@ export function refinePlanar(mesh: SurfaceMesh, free: Uint8Array, maxEdge: numbe
  */
 export function normalsAndCreases(v: Float64Array, I: Uint32Array, edgeAngle: number, base?: { vertices: Float64Array; indices: Uint32Array }, parents?: Uint32Array) {
   const n = v.length / 3;
-  const vn = new Float64Array(n * 3);
-  const fn = new Float64Array(I.length);
-  for (let t = 0; t < I.length; t += 3) {
-    const [x, y, z] = faceCross(v, I[t], I[t + 1], I[t + 2]);
-    fn[t] = x;
-    fn[t + 1] = y;
-    fn[t + 2] = z;
-    for (let k = 0; k < 3; k += 1) {
-      const id = I[t + k] * 3;
-      vn[id] += x;
-      vn[id + 1] += y;
-      vn[id + 2] += z;
-    }
-  }
-  for (let i = 0; i < n * 3; i += 3) {
-    const l = Math.hypot(vn[i], vn[i + 1], vn[i + 2]) || 1;
-    vn[i] /= l;
-    vn[i + 1] /= l;
-    vn[i + 2] /= l;
-  }
   // The faces the sharp edges are judged by, and the normal at each point they are measured against.
-  let cf = fn, cn = vn;
+  const cf = new Float64Array(I.length);
+  const cn = new Float64Array(n * 3);
   if (base && parents) {
-    cf = new Float64Array(I.length);
-    cn = new Float64Array(n * 3);
     const own = new Float64Array(base.indices.length);
     for (let f = 0; f < base.indices.length / 3; f += 1) {
       const [x, y, z] = faceCross(base.vertices, base.indices[f * 3], base.indices[f * 3 + 1], base.indices[f * 3 + 2]);
@@ -949,24 +994,38 @@ export function normalsAndCreases(v: Float64Array, I: Uint32Array, edgeAngle: nu
       own[f * 3 + 2] = z / l;
     }
     for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+      const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
+      const vx = v[c] - v[a], vy = v[c + 1] - v[a + 1], vz = v[c + 2] - v[a + 2];
+      const area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
       const p = parents[t / 3] * 3;
-      const area = Math.hypot(fn[t], fn[t + 1], fn[t + 2]);
-      cf[t] = own[p] * area;
-      cf[t + 1] = own[p + 1] * area;
-      cf[t + 2] = own[p + 2] * area;
-      for (let k = 0; k < 3; k += 1) {
-        const id = I[t + k] * 3;
-        cn[id] += cf[t];
-        cn[id + 1] += cf[t + 1];
-        cn[id + 2] += cf[t + 2];
-      }
+      const cx = own[p] * area, cy = own[p + 1] * area, cz = own[p + 2] * area;
+      cf[t] = cx;
+      cf[t + 1] = cy;
+      cf[t + 2] = cz;
+      cn[a] += cx; cn[a + 1] += cy; cn[a + 2] += cz;
+      cn[b] += cx; cn[b + 1] += cy; cn[b + 2] += cz;
+      cn[c] += cx; cn[c + 1] += cy; cn[c + 2] += cz;
     }
-    for (let i = 0; i < n * 3; i += 3) {
-      const l = Math.hypot(cn[i], cn[i + 1], cn[i + 2]) || 1;
-      cn[i] /= l;
-      cn[i + 1] /= l;
-      cn[i + 2] /= l;
+  } else {
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+      const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
+      const vx = v[c] - v[a], vy = v[c + 1] - v[a + 1], vz = v[c + 2] - v[a + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      cf[t] = x;
+      cf[t + 1] = y;
+      cf[t + 2] = z;
+      cn[a] += x; cn[a + 1] += y; cn[a + 2] += z;
+      cn[b] += x; cn[b + 1] += y; cn[b + 2] += z;
+      cn[c] += x; cn[c + 1] += y; cn[c + 2] += z;
     }
+  }
+  for (let i = 0; i < n * 3; i += 3) {
+    const l = Math.hypot(cn[i], cn[i + 1], cn[i + 2]) || 1;
+    cn[i] /= l;
+    cn[i + 1] /= l;
+    cn[i + 2] /= l;
   }
   const minDot = new Float64Array(n).fill(1);
   const down = new Float64Array(n).fill(-1);
@@ -1311,9 +1370,11 @@ export function collapseShortEdges(vertices: ArrayLike<number>, indices: Uint32A
     }
     if (common !== apex) continue;
     // No triangle may lose its area or tilt by more than 60 degrees on the way (a tiny one next to a steep flank would
-    // fold over the flank): then the short edge rather stays.
+    // fold over the flank): then the short edge rather stays. Two points on the same place always go together: nothing
+    // moves, and read back from its triangles (an export, the next texture) the mesh would lie on itself there.
+    const samePlace = Math.hypot(vertices[a * 3] - vertices[b * 3], vertices[a * 3 + 1] - vertices[b * 3 + 1], vertices[a * 3 + 2] - vertices[b * 3 + 2]) < 1e-7;
     let flat = false;
-    for (let q = count[b]; q < count[b + 1] && !flat; q += 1) {
+    for (let q = count[b]; q < count[b + 1] && !flat && !samePlace; q += 1) {
       const f = incident[q] * 3;
       const r0 = find(indices[f]), r1 = find(indices[f + 1]), r2 = find(indices[f + 2]);
       if (r0 === ra || r1 === ra || r2 === ra) continue;
@@ -1565,6 +1626,8 @@ export function mergeFlatPoints(vertices: ArrayLike<number>, indices: Uint32Arra
           ringList.push(x);
         }
       }
+      // An open-mesh boundary vertex has more ring neighbours than incident triangles: never collapse it inward.
+      if (ringList.length !== kept) continue;
       // On a crease the point may only go along it, to one of its two neighbours on the line.
       candidates.length = 0;
       if (planeCount === 2) {
@@ -1847,9 +1910,21 @@ export function creaseSides(base: { vertices: Float64Array; indices: Uint32Array
   }
   const limit = Math.cos((creaseAngle * Math.PI) / 180);
   const I = mesh.indices;
-  const sums = new Map<number, number[]>();
+  const n = mesh.vertices.length / 3;
+  // Pre-filter sharp vertices (matching creaseMoves) so smooth interior vertices never allocate Map entries.
+  const first = new Int32Array(n).fill(-1);
+  const sharp = new Uint8Array(n);
   for (let t = 0; t < I.length; t += 1) {
     const i = I[t], P = mesh.parents[(t - (t % 3)) / 3];
+    const F = first[i];
+    if (F < 0) first[i] = P;
+    else if (!sharp[i] && fn[P * 3] * fn[F * 3] + fn[P * 3 + 1] * fn[F * 3 + 1] + fn[P * 3 + 2] * fn[F * 3 + 2] < limit) sharp[i] = 1;
+  }
+  const sums = new Map<number, number[]>();
+  for (let t = 0; t < I.length; t += 1) {
+    const i = I[t];
+    if (!sharp[i]) continue;
+    const P = mesh.parents[(t - (t % 3)) / 3];
     let list = sums.get(i);
     if (!list) sums.set(i, (list = []));
     let k = 0;

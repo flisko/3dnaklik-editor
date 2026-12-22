@@ -15,7 +15,9 @@ export type ThreadOutline =
   /** A disc of `radius` with `lobes` round scallops cut from its rim, each a circle of `scallopRadius` whose centre lies `scallopCenter` out, between two lobes. */
   | { kind: "knob"; radius: number; lobes: number; scallopCenter: number; scallopRadius: number }
   /** A hub of `hubRadius` and a bar along x with round ends: `halfSpan` from the axis to the end of a wing, `halfWidth` across. */
-  | { kind: "wing"; hubRadius: number; halfSpan: number; halfWidth: number };
+  | { kind: "wing"; hubRadius: number; halfSpan: number; halfWidth: number }
+  /** A plain rectangle, as a hammer head across the shank (Discussion #2836): `halfSpan` along x, `halfWidth` along z. */
+  | { kind: "bar"; halfSpan: number; halfWidth: number };
 
 /** One straight piece of a nut body or screw head: the outline from `from` to `to` up the axis. */
 export type ThreadOutlineTier = { from: number; to: number; outline: ThreadOutline };
@@ -23,16 +25,29 @@ export type ThreadOutlineTier = { from: number; to: number; outline: ThreadOutli
 const TWO_PI = Math.PI * 2;
 
 /**
- * The six lobes of a star knob and the scallops between them, as shares of its radius. A scallop must meet the rim
+ * The lobes of a star knob and the scallops between them, as shares of its radius: six unless set (Discussion #2498). A scallop must meet the rim
  * nearer the axis than where a ray from the axis touches it (centre squared at least rim squared plus scallop squared),
  * or the ray would leave the knob and come back into a sliver of rim beyond the scallop, which no radius per angle draws.
  */
 export const KNOB_LOBES = 6;
-const KNOB_SCALLOP_CENTER = 1.12;
-const KNOB_SCALLOP_RADIUS = 0.4;
+export const MIN_KNOB_LOBES = 3;
+export const MAX_KNOB_LOBES = 12;
+export const KNOB_SCALLOP_CENTER = 1.12;
+export const KNOB_SCALLOP_RADIUS = 0.4;
+/** A scallop smaller than this share of the knob's radius hardly dents the rim. */
+export const MIN_KNOB_SCALLOP_RADIUS = 0.2;
 
-export function knobOutline(radius: number): ThreadOutline {
-  return { kind: "knob", radius, lobes: KNOB_LOBES, scallopCenter: radius * KNOB_SCALLOP_CENTER, scallopRadius: radius * KNOB_SCALLOP_RADIUS };
+/**
+ * The largest scallop a knob of `lobes` takes, as a share of its radius: a tenth of the way from one scallop to the next
+ * stays rim, and half the radius keeps the rule above.
+ */
+export function maxKnobScallopShare(lobes: number) {
+  const half = (0.9 * Math.PI) / lobes;
+  return Math.min(0.5, Math.sqrt(1 + KNOB_SCALLOP_CENTER ** 2 - 2 * KNOB_SCALLOP_CENTER * Math.cos(half)));
+}
+
+export function knobOutline(radius: number, lobes = KNOB_LOBES, share = KNOB_SCALLOP_RADIUS): ThreadOutline {
+  return { kind: "knob", radius, lobes, scallopCenter: radius * KNOB_SCALLOP_CENTER, scallopRadius: radius * share };
 }
 
 function wrap(angle: number) {
@@ -82,6 +97,11 @@ export function outlineRadius(outline: ThreadOutline, angle: number): number {
     }
     case "wing":
       return Math.max(outline.hubRadius, stadiumRadius(outline.halfSpan, outline.halfWidth, angle));
+    case "bar":
+      return Math.min(
+        Math.abs(Math.cos(angle)) > 1e-12 ? outline.halfSpan / Math.abs(Math.cos(angle)) : Infinity,
+        Math.abs(Math.sin(angle)) > 1e-12 ? outline.halfWidth / Math.abs(Math.sin(angle)) : Infinity,
+      );
   }
 }
 
@@ -99,6 +119,10 @@ function outlineCorners(outline: ThreadOutline): number[] {
       const cosine = (radius * radius + center * center - scallop * scallop) / (2 * radius * center);
       const half = Math.acos(Math.max(-1, Math.min(1, cosine)));
       return Array.from({ length: outline.lobes }, (_, index) => [scallopAngle(outline, index) - half, scallopAngle(outline, index) + half]).flat();
+    }
+    case "bar": {
+      const corner = Math.atan2(outline.halfWidth, outline.halfSpan);
+      return [corner, Math.PI - corner, Math.PI + corner, TWO_PI - corner];
     }
     case "wing": {
       const corners: number[] = [];
@@ -122,6 +146,8 @@ export function outlineAngles(outline: ThreadOutline, count: number): number[] {
   return all.filter((angle, index) => index === 0 || angle - all[index - 1] > 1e-7).filter((angle) => TWO_PI - angle > 1e-7);
 }
 
+const knobExtentsCache = new Map<string, { x: number; z: number }>();
+
 /** How far the outline reaches along x and along z from the axis, both ways alike. */
 export function outlineExtents(outline: ThreadOutline): { x: number; z: number } {
   switch (outline.kind) {
@@ -131,9 +157,14 @@ export function outlineExtents(outline: ThreadOutline): { x: number; z: number }
       return { x: outline.acrossFlats / Math.sqrt(3), z: outline.acrossFlats / 2 };
     case "square":
       return { x: outline.acrossFlats / 2, z: outline.acrossFlats / 2 };
+    case "bar":
+      return { x: outline.halfSpan, z: outline.halfWidth };
     case "wing":
       return { x: Math.max(outline.halfSpan, outline.hubRadius), z: Math.max(outline.halfWidth, outline.hubRadius) };
     case "knob": {
+      const key = `${outline.radius}:${outline.lobes}:${outline.scallopCenter}:${outline.scallopRadius}`;
+      const cached = knobExtentsCache.get(key);
+      if (cached) return cached;
       let x = 0;
       let z = 0;
       for (const angle of outlineAngles(outline, 2880)) {
@@ -141,7 +172,10 @@ export function outlineExtents(outline: ThreadOutline): { x: number; z: number }
         x = Math.max(x, Math.abs(Math.cos(angle)) * radius);
         z = Math.max(z, Math.abs(Math.sin(angle)) * radius);
       }
-      return { x, z };
+      const result = { x, z };
+      if (knobExtentsCache.size >= 64) knobExtentsCache.delete(knobExtentsCache.keys().next().value as string);
+      knobExtentsCache.set(key, result);
+      return result;
     }
   }
 }

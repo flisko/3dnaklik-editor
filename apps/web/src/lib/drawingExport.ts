@@ -25,6 +25,7 @@ export type DrawingSheet = {
 /**
  * The drawing on one sheet, all three views (the SVG), and `pages`, the sheets the PDF is printed
  * on: that same sheet, or pages of the printer's paper with the views split over them when the one sheet is bigger.
+ * Where the PDF's fonts cannot write the sheet's words, the pages are in English (drawingLabelsForPdf).
  */
 export type GeneratedDrawing = DrawingSheet & {
   title: string; views: DrawingView[]; pages: DrawingSheet[];
@@ -58,6 +59,68 @@ export function drawingBoreRows(drawing: Pick<GeneratedDrawing, "views">): Drawi
     x: hole.center[0] + view.projection.width / 2,
     y: view.projection.height / 2 - hole.center[1],
   })));
+}
+
+/** The circle [x, y, radius] through the point at `start` and the two that stand farthest off it, if every point is on it. */
+function circleFrom(ring: readonly THREE.Vector3[], start: number): [number, number, number] | null {
+  const a = ring[start]!;
+  const b = ring.reduce((best, p) => p.distanceToSquared(a) > best.distanceToSquared(a) ? p : best, a);
+  const c = ring.reduce((best, p) => Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x))
+    > Math.abs((b.x - a.x) * (best.y - a.y) - (b.y - a.y) * (best.x - a.x)) ? p : best, a);
+  const bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
+  const determinant = 2 * (bx * cy - by * cx);
+  if (Math.abs(determinant) < 1e-9) return null;
+  const x = a.x + (cy * (bx * bx + by * by) - by * (cx * cx + cy * cy)) / determinant;
+  const y = a.y + (bx * (cx * cx + cy * cy) - cx * (bx * bx + by * by)) / determinant;
+  const radius = Math.hypot(a.x - x, a.y - y);
+  return radius < 1e-4 || ring.some((p) => Math.abs(Math.hypot(p.x - x, p.y - y) - radius) > Math.max(0.001, radius * 0.0001)) ? null : [x, y, radius];
+}
+
+/**
+ * Fallback bore fit when a curved surface or cross-bore slices mid-facet across a polygonal cylinder,
+ * placing intersection vertices inside the circumscribed circle by up to the chord sagitta R*(1-cos(pi/N)).
+ * Every wall face of a regular N-gon bore still lies at the same inward apothem from its centre.
+ */
+function circleFromWalls(
+  componentWalls: readonly { normal: THREE.Vector3; midpoint: THREE.Vector3 }[],
+  ring: readonly THREE.Vector3[],
+): [number, number, number] | null {
+  if (componentWalls.length < 8) return null;
+  let mx0 = 0, my0 = 0;
+  for (const wall of componentWalls) { mx0 += wall.midpoint.x; my0 += wall.midpoint.y; }
+  mx0 /= componentWalls.length;
+  my0 /= componentWalls.length;
+  let s00 = 0, s01 = 0, s02 = 0, s11 = 0, s12 = 0, s22 = 0;
+  let b0 = 0, b1 = 0, b2 = 0;
+  for (const wall of componentWalls) {
+    const nx = wall.normal.x, ny = wall.normal.y;
+    const rhs = nx * (wall.midpoint.x - mx0) + ny * (wall.midpoint.y - my0);
+    s00 += nx * nx; s01 += nx * ny; s02 += nx;
+    s11 += ny * ny; s12 += ny; s22 += 1;
+    b0 += nx * rhs; b1 += ny * rhs; b2 += rhs;
+  }
+  const det = s00 * (s11 * s22 - s12 * s12) - s01 * (s01 * s22 - s12 * s02) + s02 * (s01 * s12 - s11 * s02);
+  if (Math.abs(det) < 1e-9) return null;
+  const x = mx0 + (b0 * (s11 * s22 - s12 * s12) - s01 * (b1 * s22 - s12 * b2) + s02 * (b1 * s12 - s11 * b2)) / det;
+  const y = my0 + (s00 * (b1 * s22 - s12 * b2) - b0 * (s01 * s22 - s12 * s02) + s02 * (s01 * b2 - b1 * s02)) / det;
+  const apothem = -(s00 * (s11 * b2 - b1 * s12) - s01 * (s01 * b2 - b1 * s02) + b0 * (s01 * s12 - s11 * s02)) / det;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(apothem) || apothem < 1e-4) return null;
+  const planeTol = Math.max(0.001, apothem * 0.0002);
+  const normalAngles = new Set<number>();
+  for (const wall of componentWalls) {
+    const dist = wall.normal.x * (x - wall.midpoint.x) + wall.normal.y * (y - wall.midpoint.y);
+    if (Math.abs(dist - apothem) > planeTol) return null;
+    normalAngles.add(Math.round(Math.atan2(wall.normal.y, wall.normal.x) * 100));
+  }
+  if (normalAngles.size < 8) return null;
+  let minR = Infinity, maxR = 0;
+  for (const p of ring) {
+    const r = Math.hypot(p.x - x, p.y - y);
+    if (r < minR) minR = r;
+    if (r > maxR) maxR = r;
+  }
+  if (minR < apothem - planeTol || maxR > apothem / Math.cos(Math.PI / 8) + planeTol) return null;
+  return [x, y, maxR];
 }
 
 /** Recognize complete, inward-facing cylindrical walls, not outside bosses.
@@ -120,50 +183,65 @@ export function findDrawingHoles(meshes: readonly DrawingMesh[], rotation: Drawi
       }
       return point;
     };
-    const walls: { ids: number[]; normal: THREE.Vector3; midpoint: THREE.Vector3 }[] = [];
-    const adjacent = new Map<number, number[]>();
-    wallFaces.forEach((f, index) => {
+    const walls = wallFaces.map((f, index) => {
       const face = mesh.faces[f]!;
-      const faceIds = [ids[face[0]]!, ids[face[1]]!, ids[face[2]]!];
-      walls.push({ ids: faceIds, normal: wallNormals[index]!, midpoint: wallMidpoints[index]! });
-      faceIds.forEach((id) => { const list = adjacent.get(id) ?? []; list.push(index); adjacent.set(id, list); });
+      return { ids: [ids[face[0]]!, ids[face[1]]!, ids[face[2]]!], normal: wallNormals[index]!, midpoint: wallMidpoints[index]! };
     });
-    const visited = new Set<number>();
-    for (let start = 0; start < walls.length; start++) {
-      if (visited.has(start)) continue;
-      const component = [start]; visited.add(start);
-      for (let i = 0; i < component.length; i++) {
-        for (const id of walls[component[i]]!.ids) for (const neighbor of adjacent.get(id) ?? []) {
-          if (!visited.has(neighbor)) { visited.add(neighbor); component.push(neighbor); }
+    /** The walls of `among` in connected pieces, two walls being neighbours when they share one of their keys. */
+    const connected = (among: readonly number[], keysOf: (wall: number) => readonly number[]) => {
+      const adjacent = new Map<number, number[]>();
+      for (const wall of among) for (const key of keysOf(wall)) { const list = adjacent.get(key); if (list) list.push(wall); else adjacent.set(key, [wall]); }
+      const visited = new Set<number>();
+      const components: number[][] = [];
+      for (const start of among) {
+        if (visited.has(start)) continue;
+        const component = [start]; visited.add(start);
+        for (let i = 0; i < component.length; i++) {
+          for (const key of keysOf(component[i]!)) for (const neighbor of adjacent.get(key)!) {
+            if (!visited.has(neighbor)) { visited.add(neighbor); component.push(neighbor); }
+          }
         }
+        components.push(component);
       }
+      return components;
+    };
+    /** Whether these walls are one round hole, which is then listed. */
+    const takeHole = (component: readonly number[]) => {
       const points = new Map<string, THREE.Vector3>();
       component.forEach((i) => walls[i]!.ids.forEach((id) => {
         const p = vertices(id);
         points.set(`${Math.round(p.x * 100000)},${Math.round(p.y * 100000)}`, p);
       }));
       const ring = [...points.values()];
-      if (ring.length < 8) continue;
-      // Three well-separated points determine the circle; every vertex must fit.
-      const a = ring[0]!;
-      const b = ring.reduce((best, p) => p.distanceToSquared(a) > best.distanceToSquared(a) ? p : best, a);
-      const c = ring.reduce((best, p) => Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x))
-        > Math.abs((b.x - a.x) * (best.y - a.y) - (b.y - a.y) * (best.x - a.x)) ? p : best, a);
-      const bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
-      const determinant = 2 * (bx * cy - by * cx);
-      if (Math.abs(determinant) < 1e-9) continue;
-      const x = a.x + (cy * (bx * bx + by * by) - by * (cx * cx + cy * cy)) / determinant;
-      const y = a.y + (bx * (cx * cx + cy * cy) - cx * (bx * bx + by * by)) / determinant;
-      const radius = Math.hypot(a.x - x, a.y - y);
-      if (radius < 1e-4 || ring.some((p) => Math.abs(Math.hypot(p.x - x, p.y - y) - radius) > Math.max(0.001, radius * 0.0001))) continue;
+      if (ring.length < 8) return false;
+      // Three well-separated points determine the circle; every vertex must fit. From another start when they do not: a
+      // corner beside the bore that nicks its rim leaves a point a hair off the circle, and one drawn through it misses.
+      // When a curved surface or cross-bore cuts mid-facet across a polygonal cylinder, fall back to fitting the wall planes.
+      const circle = [0, 1 / 3, 2 / 3].reduce<[number, number, number] | null>((found, share) => found ?? circleFrom(ring, Math.floor(ring.length * share)), null)
+        ?? circleFromWalls(component.map((i) => walls[i]!), ring);
+      if (!circle) return false;
+      const [x, y, radius] = circle;
       const angles = ring.map((p) => Math.atan2(p.y - y, p.x - x)).sort((a, b) => a - b);
-      if (angles.some((angle, i) => (i + 1 < angles.length ? angles[i + 1]! : angles[0]! + 2 * Math.PI) - angle > Math.PI / 2)) continue;
+      if (angles.some((angle, i) => (i + 1 < angles.length ? angles[i + 1]! : angles[0]! + 2 * Math.PI) - angle > Math.PI / 2)) return false;
       if (!component.every((i) => {
         const wall = walls[i]!;
         return wall.normal.x * (wall.midpoint.x - x) + wall.normal.y * (wall.midpoint.y - y) < -radius * 0.5;
-      })) continue;
+      })) return false;
       const hole: DrawingHole = { center: [x, -y], diameter: radius * 2 };
       if (!holes.some((h) => Math.hypot(h.center[0] - x, h.center[1] + y) < 0.001 && Math.abs(h.diameter - hole.diameter) < 0.001)) holes.push(hole);
+      return true;
+    };
+    const edgesOf = (wall: number) => {
+      const [a, b, c] = walls[wall]!.ids as [number, number, number];
+      const key = (u: number, v: number) => (u < v ? u * count + v : v * count + u);
+      return [key(a, b), key(b, c), key(c, a)];
+    };
+    for (const component of connected(walls.map((_, index) => index), (wall) => walls[wall]!.ids)) {
+      if (takeHole(component)) continue;
+      // Not round as a whole: a bore may touch another wall in a single corner. Walls joined by an edge are tried alone;
+      // not from the start, since an imported mesh may hold the halves of one bore together by corners only.
+      const pieces = connected(component, edgesOf);
+      if (pieces.length > 1) pieces.forEach(takeHole);
     }
   }
   if (holes.length > 200) throw new Error("This drawing has more than 200 circular holes. Select a smaller part.");
@@ -294,30 +372,49 @@ export function generateDrawing(
     if (view.dimensions.length) view.room = dimensionRoom(view.projection, view.dimensions.flatMap((dimension) => drawingDimensionPrimitives(view.projection, dimension)));
   }
   const printerPaper = PRINT_PAPERS[printPaper] ?? PRINT_PAPERS.A4;
-  const sheetFor = (subset: DrawingView[], onPaper: typeof printerPaper | null) => {
-    const rows = drawingBoreRows({ views: subset });
-    const plan = planSheet(subset, boreTableSize(rows, labels), onPaper);
-    return plan ? { subset, rows, plan } : null;
-  };
-  const whole = sheetFor(views, null)!;
-  // The pages a PDF is printed on, each exactly the printer's paper - a browser fits any other page
-  // size to the paper and the drawing would no longer be 1:1. A drawing bigger than the paper is
-  // split over pages of it, as long as each page's views fit one: front and side, then the top; or
-  // front and top, then the side; or one view a page. Otherwise the one bigger sheet.
-  const byId = (ids: string) => views.filter((entry) => ids.includes(entry.id));
-  let pagePlans: Array<NonNullable<typeof whole>> = [whole];
-  for (const split of [["FTR"], ["FR", "T"], ["FT", "R"], ["F", "T", "R"]]) {
-    const planned = split.map((ids) => sheetFor(byId(ids), printerPaper));
-    if (planned.every(Boolean)) {
-      pagePlans = planned as Array<NonNullable<typeof whole>>;
-      break;
+  // The sheet and the PDF's pages of these views in these words; only this part depends on the words.
+  const layout = (sheetViews: DrawingView[], sheetLabels: DrawingLabels) => {
+    const sheetFor = (subset: DrawingView[], onPaper: typeof printerPaper | null) => {
+      const rows = drawingBoreRows({ views: subset });
+      const plan = planSheet(subset, boreTableSize(rows, sheetLabels), onPaper);
+      return plan ? { subset, rows, plan } : null;
+    };
+    const whole = sheetFor(sheetViews, null)!;
+    // The pages a PDF is printed on, each exactly the printer's paper - a browser fits any other page
+    // size to the paper and the drawing would no longer be 1:1. A drawing bigger than the paper is
+    // split over pages of it, as long as each page's views fit one: front and side, then the top; or
+    // front and top, then the side; or one view a page. Otherwise the one bigger sheet.
+    const byId = (ids: string) => sheetViews.filter((entry) => ids.includes(entry.id));
+    let pagePlans: Array<NonNullable<typeof whole>> = [whole];
+    for (const split of [["FTR"], ["FR", "T"], ["FT", "R"], ["F", "T", "R"]]) {
+      const planned = split.map((ids) => sheetFor(byId(ids), printerPaper));
+      if (planned.every(Boolean)) {
+        pagePlans = planned as Array<NonNullable<typeof whole>>;
+        break;
+      }
     }
-  }
-  const draw = (entry: NonNullable<typeof whole>, sheetNumber: number, sheetCount: number) =>
-    drawSheet(entry.subset, entry.rows, entry.plan, title, labels, info, today, sheetNumber, sheetCount);
-  const single = draw(whole, 1, 1);
-  const pages = pagePlans[0] === whole ? [single] : pagePlans.map((entry, index) => draw(entry, index + 1, pagePlans.length));
-  return { ...single, title, views, pages, dimensions, droppedDimensions };
+    const draw = (entry: NonNullable<typeof whole>, sheetNumber: number, sheetCount: number) =>
+      drawSheet(entry.subset, entry.rows, entry.plan, title, sheetLabels, info, today, sheetNumber, sheetCount);
+    const single = draw(whole, 1, 1);
+    return { single, pages: pagePlans[0] === whole ? [single] : pagePlans.map((entry, index) => draw(entry, index + 1, pagePlans.length)) };
+  };
+  const { single, pages } = layout(views, labels);
+  // Words the PDF's fonts have no letters for (Russian, Arabic, Hebrew, Thai: Antigravity round 28) came out as
+  // "?????" all over the PDF; its pages are then laid out in English. The SVG keeps the interface language.
+  const pdfLabels = drawingLabelsForPdf(labels);
+  const pdfPages = pdfLabels === labels ? pages : layout(views.map((view) => ({ ...view, name: pdfLabels[VIEW_LABEL[view.id]] })), pdfLabels).pages;
+  return { ...single, title, views, pages: pdfPages, dimensions, droppedDimensions };
+}
+
+const VIEW_LABEL = { F: "front", T: "top", R: "right" } as const;
+
+/**
+ * The words for the PDF: these, when the PDF can write every letter of them - in Helvetica (WinAnsi, accents taken
+ * off where it has no such letter) or in an East Asian font - otherwise the English ones.
+ */
+export function drawingLabelsForPdf(labels: DrawingLabels): DrawingLabels {
+  const words = Object.values(labels).flat().join("");
+  return [...words].every((c) => c === "?" || pdfText(c) !== "?" || eastAsianFont(c, undefined) !== null) ? labels : DRAWING_LABELS_EN;
 }
 
 function drawSheet(
@@ -384,7 +481,8 @@ function drawSheet(
         else primitives.push({ ...primitive, at: translate(primitive.at) });
       }
     }
-    const captionTitle = title.length > 36 ? `${title.slice(0, 33)}...` : title;
+    const captionChars = Array.from(title);
+    const captionTitle = captionChars.length > 36 ? `${captionChars.slice(0, 33).join("")}...` : title;
     const caption = `${captionTitle} — ${view.name} · 1:1`;
     const cellWidth = view.id === "R" ? leftWidth : rightWidth;
     text([ox, y1 + Math.max(20, (view.room?.bottom ?? 0) + 7)], caption, Math.min(3, (cellWidth - 8) / textWidth(caption)), "middle");
@@ -422,7 +520,8 @@ function drawSheet(
   line([blockX + blockWidth / 2, titleTop + 14], [blockX + blockWidth / 2, titleTop + 25]);
   for (let column = 1; column < 3; column++) line([blockX + blockWidth * column / 3, titleTop + 25], [blockX + blockWidth * column / 3, height - MARGIN]);
   text([blockX + 3, titleTop + 4], `LAYERLING · ${paper ?? labels.customSheet} · ${labels.firstAngle}`, 2);
-  const displayTitle = title.length > 64 ? `${title.slice(0, 61)}...` : title;
+  const displayChars = Array.from(title);
+  const displayTitle = displayChars.length > 64 ? `${displayChars.slice(0, 61).join("")}...` : title;
   text([blockX + 3, titleTop + 10], displayTitle, Math.min(4, (blockWidth - 6) / Math.max(1, textWidth(displayTitle))));
   // Number / revision and name / date as typed in the export window (forum, Lofo): a long entry shrinks to fit
   // its half of the block, as the title does, and an empty one keeps the dash the sheet always had.
@@ -447,7 +546,7 @@ function drawSheet(
 const textWidth = sheetTextWidth;
 
 function xml(value: string) {
-  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
 export function drawingToSvg(drawing: GeneratedDrawing): string {
@@ -472,7 +571,7 @@ function pdfText(value: string) {
     // Standard Helvetica lacks some Czech/Polish letters. Keep their base letter
     // readable in PDF rather than writing '?'; SVG retains the original Unicode.
     const printable = extras[c] !== undefined || c.codePointAt(0)! <= 255
-      ? c : c.normalize("NFD").replace(/\p{M}/gu, "").replace(/Ł/g, "L").replace(/ł/g, "l");
+      ? c : c.normalize("NFD").replace(/\p{M}/gu, "").replace(/Ł/g, "L").replace(/ł/g, "l").replace(/ı/g, "i");
     const code = extras[printable] ?? printable.codePointAt(0)!;
     if (code > 255 || code < 32) return "?";
     if (code > 126) return `\\${code.toString(8).padStart(3, "0")}`;
@@ -507,8 +606,11 @@ function eastAsianFont(c: string, language: string | undefined): EastAsianFont |
   return language === "zh-cn" || language === "zh-tw" || language === "ko" ? language : "ja";
 }
 
-/** UCS-2 codes as a hex string, for the UCS2 encodings of the East Asian fonts. */
-const ucs2Hex = (value: string) => `<${[...value].map((c) => c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")).join("")}>`;
+/**
+ * UCS-2 codes as a hex string, for the UCS2 encodings of the East Asian fonts: every UTF-16 code unit, so a letter
+ * outside the Basic Multilingual Plane keeps both halves rather than leaving the string with a lone high surrogate.
+ */
+export const ucs2Hex = (value: string) => `<${Array.from({ length: value.length }, (_, i) => value.charCodeAt(i).toString(16).toUpperCase().padStart(4, "0")).join("")}>`;
 
 /**
  * A line of text as runs of Helvetica (/F1) and the East Asian fonts (/F2 ...): those letters cannot be written in

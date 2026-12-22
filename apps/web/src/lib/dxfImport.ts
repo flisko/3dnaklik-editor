@@ -78,6 +78,12 @@ const DXF_MIN_PIECE = 1e-6;
  */
 export const MAX_DXF_COLLECTED_PIECES = 200_000;
 const MAX_DXF_ENTITY_VISITS = 1_000_000;
+const MAX_DXF_JOIN_CHECKS = 4_000_000;
+/**
+ * de Boor steps one SPLINE may take, about a second (measured in Node: degree 2,000 is 16 M steps and 1.2 s). The most
+ * pieces of degree 3 need 3.2 M, of degree 7 (four pieces a span) 12.8 M.
+ */
+const MAX_DXF_SPLINE_STEPS = 16_000_000;
 
 /** $INSUNITS: millimetres per unit and the unit's name. 0 is "unitless". */
 const UNITS: Record<number, [number, string]> = {
@@ -109,13 +115,23 @@ function readPairs(text: string): Pair[] {
     const code = Number.parseInt(lines[index].trim(), 10);
     if (!Number.isFinite(code)) throw new DxfImportError("unreadable", "The DXF file could not be read");
     pairs.push([code, lines[index + 1].trim()]);
+    // What follows the end mark (blank lines, say) is not part of the drawing (Antigravity round 25).
+    if (code === 0 && pairs[pairs.length - 1][1] === "EOF") break;
   }
   return pairs;
 }
 
 const num = (value: string | undefined, fallback = 0) => {
-  const parsed = value === undefined ? Number.NaN : Number.parseFloat(value);
+  const parsed = Number.parseFloat(value ?? "");
   return Number.isFinite(parsed) ? parsed : fallback;
+};
+const coord = (value: string | undefined, fallback = 0) => {
+  if (value === undefined) return fallback;
+  const trimmed = value.trim();
+  if (!trimmed) return fallback;
+  const parsed = Number.parseFloat(trimmed);
+  if (!Number.isFinite(parsed)) throw new DxfImportError("unreadable", "The DXF file could not be read");
+  return parsed;
 };
 const first = (entity: Entity, code: number) => entity.pairs.find(([c]) => c === code)?.[1];
 const all = (entity: Entity, code: number) => entity.pairs.filter(([c]) => c === code).map(([, value]) => value);
@@ -298,18 +314,26 @@ function splineSpan(degree: number, knots: readonly number[], points: ReadonlyAr
  * A SPLINE as cubic pieces: each knot span cut into pieces that run through the curve's points with its
  * tangents there. For a non-rational spline of degree 3 or less one piece per span is the span itself.
  */
-function splinePieces(entity: Entity): Piece[] {
+function splinePieces(entity: Entity, closed = false): Piece[] {
   const degree = Math.round(num(first(entity, 71), 3));
-  const knots = all(entity, 40).map((value) => num(value));
-  const xs = all(entity, 10).map((value) => num(value));
-  const ys = all(entity, 20).map((value) => num(value));
+  const rawKnots = all(entity, 40);
+  const rawXs = all(entity, 10);
+  const rawYs = all(entity, 20);
   const weightsGiven = all(entity, 41).map((value) => num(value, 1));
-  const count = Math.min(xs.length, ys.length);
-  if (count >= degree + 1 && knots.length === count + degree + 1 && degree >= 1) {
+  const count = Math.min(rawXs.length, rawYs.length);
+  if (count >= degree + 1 && rawKnots.length === count + degree + 1 && degree >= 1) {
     const rational = weightsGiven.length === count && weightsGiven.some((weight) => Math.abs(weight - 1) > 1e-12);
+    const split = rational || degree > 3 ? 4 : 1;
+    // Each piece costs two de Boor pyramids of (degree + 1)^2 steps: a few kilobytes with a very high degree kept the
+    // page busy for minutes before the piece limit was ever counted (Antigravity round 32). Refused up front instead,
+    // well above any drawing program's splines (degree 3 to 11, a few thousand spans).
+    const pieceCount = (count - degree) * split;
+    if (pieceCount > MAX_DXF_COLLECTED_PIECES || pieceCount * (degree + 1) * (degree + 1) > MAX_DXF_SPLINE_STEPS) throw tooComplex();
+    const knots = rawKnots.map((value) => coord(value));
+    const xs = rawXs.slice(0, count).map((value) => coord(value));
+    const ys = rawYs.slice(0, count).map((value) => coord(value));
     const weights = rational ? weightsGiven : new Array(count).fill(1);
     const homogeneous = Array.from({ length: count }, (_, index) => [xs[index] * weights[index], ys[index] * weights[index], weights[index]]);
-    const split = rational || degree > 3 ? 4 : 1;
     const pieces: Piece[] = [];
     for (let k = degree; k < count; k += 1) {
       const a = knots[k];
@@ -335,13 +359,36 @@ function splinePieces(entity: Entity): Piece[] {
         });
       }
     }
+    // A spline flagged closed whose knots do not bring it back to its start (a periodic one written without its
+    // wrapped ends) is closed with a straight piece, as the flag says; it was taken as an open line and left out
+    // (Antigravity, round 34).
+    if (closed && pieces.length > 0) {
+      const start = pieces[0].start;
+      const end = pieces[pieces.length - 1].end;
+      if (Math.hypot(start.x - end.x, start.y - end.y) >= 1e-6) pieces.push({ start: end, end: start });
+    }
     return pieces;
   }
   // Only fit points: a smooth curve through them (Catmull-Rom), as a drawing program shows it.
-  const fx = all(entity, 11).map((value) => num(value));
-  const fy = all(entity, 21).map((value) => num(value));
-  const fits = Array.from({ length: Math.min(fx.length, fy.length) }, (_, index) => ({ x: fx[index], y: fy[index] }));
+  const rawFx = all(entity, 11);
+  const rawFy = all(entity, 21);
+  const fitCount = Math.min(rawFx.length, rawFy.length);
+  const fits = Array.from({ length: fitCount }, (_, index) => ({ x: coord(rawFx[index]), y: coord(rawFy[index]) }));
   const pieces: Piece[] = [];
+  // A closed spline's fit points need not repeat the first at the end: the curve then runs on round to it, its
+  // neighbours taken round the ring (Antigravity, round 34); it was an open line and left out. One that repeats it is
+  // drawn as before.
+  const gap = fits.length > 2 ? Math.hypot(fits[0].x - fits[fits.length - 1].x, fits[0].y - fits[fits.length - 1].y) : 0;
+  if (closed && fits.length >= 3 && gap >= 1e-6) {
+    for (let index = 0; index < fits.length; index += 1) {
+      const p0 = fits[(index - 1 + fits.length) % fits.length];
+      const p1 = fits[index];
+      const p2 = fits[(index + 1) % fits.length];
+      const p3 = fits[(index + 2) % fits.length];
+      pieces.push({ start: p1, c1: { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }, c2: { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 }, end: p2 });
+    }
+    return pieces;
+  }
   for (let index = 0; index + 1 < fits.length; index += 1) {
     const p0 = fits[Math.max(0, index - 1)];
     const p1 = fits[index];
@@ -369,6 +416,8 @@ type Collected = { loops: Piece[][]; open: Piece[][]; skipped: Record<string, nu
 
 const tooComplex = () => new DxfImportError("tooComplex", "The DXF has too many lines and curves for a sketch");
 
+const WCS_TYPES = new Set(["LINE", "ELLIPSE", "SPLINE"]);
+
 const OUTLINE_TYPES = new Set(["LINE", "ARC", "CIRCLE", "ELLIPSE", "LWPOLYLINE", "POLYLINE", "SPLINE", "INSERT"]);
 
 function transformPiece(matrix: Matrix, piece: Piece): Piece {
@@ -379,14 +428,22 @@ function transformPiece(matrix: Matrix, piece: Piece): Piece {
   };
 }
 
-function collect(drawing: Drawing, entities: readonly Entity[], matrix: Matrix, out: Collected, depth: number) {
+function collect(
+  drawing: Drawing,
+  entities: readonly Entity[],
+  matrix: Matrix,
+  out: Collected,
+  depth: number,
+  activeBlocks: ReadonlySet<string> = new Set(),
+) {
   const skip = (type: string) => {
     out.skipped[type] = (out.skipped[type] ?? 0) + 1;
   };
   for (const entity of entities) {
     if ((out.visits += 1) > MAX_DXF_ENTITY_VISITS) throw tooComplex();
-    // Paper space (a sheet with its frame) and layers that are off or frozen are not the part.
+    // Paper space (a sheet with its frame), invisible entities (60 = 1), and layers that are off or frozen are not the part.
     if (num(first(entity, 67)) === 1) continue;
+    if (Math.round(num(first(entity, 60))) === 1) continue;
     if (drawing.layersOff.has((first(entity, 8) ?? "0").toUpperCase())) continue;
     if (!OUTLINE_TYPES.has(entity.type)) {
       skip(entity.type);
@@ -397,33 +454,36 @@ function collect(drawing: Drawing, entities: readonly Entity[], matrix: Matrix, 
       skip(`${entity.type} (3D)`);
       continue;
     }
-    const place = multiply(matrix, ocs);
+    // LINE, ELLIPSE and SPLINE are written in world coordinates; only the others lie in their OCS (round 23).
+    const place = WCS_TYPES.has(entity.type) ? matrix : multiply(matrix, ocs);
     const add = (pieces: Piece[], closed: boolean) => {
       if ((out.pieces += pieces.length) > MAX_DXF_COLLECTED_PIECES) throw tooComplex();
       const placed = pieces.map((piece) => transformPiece(place, piece));
       if (placed.length) (closed ? out.loops : out.open).push(placed);
     };
-    const point = (x: number, y: number): DxfImportPoint => ({ x: num(first(entity, x)), y: num(first(entity, y)) });
+    const point = (x: number, y: number): DxfImportPoint => ({ x: coord(first(entity, x)), y: coord(first(entity, y)) });
     switch (entity.type) {
       case "LINE":
         add([{ start: point(10, 20), end: point(11, 21) }], false);
         break;
       case "CIRCLE":
-        add(arcPieces(point(10, 20), num(first(entity, 40)), 0, Math.PI * 2), true);
+        add(arcPieces(point(10, 20), coord(first(entity, 40)), 0, Math.PI * 2), true);
         break;
       case "ARC": {
-        const start = (num(first(entity, 50)) * Math.PI) / 180;
-        const sweep = arcSweep((num(first(entity, 51)) * Math.PI) / 180 - start);
-        add(arcPieces(point(10, 20), num(first(entity, 40)), start, sweep), false);
+        const start = (coord(first(entity, 50)) * Math.PI) / 180;
+        const sweep = arcSweep((coord(first(entity, 51)) * Math.PI) / 180 - start);
+        add(arcPieces(point(10, 20), coord(first(entity, 40)), start, sweep), false);
         break;
       }
       case "ELLIPSE": {
         const center = point(10, 20);
         const major = point(11, 21);
-        const ratio = num(first(entity, 40), 1);
-        const minor = { x: -major.y * ratio, y: major.x * ratio };
-        const t0 = num(first(entity, 41), 0);
-        const sweep = arcSweep(num(first(entity, 42), Math.PI * 2) - t0, 1e-12);
+        const ratio = coord(first(entity, 40), 1);
+        // The minor axis is the extrusion crossed with the major one: drawn with its extrusion down, it points the other way.
+        const turn = num(first(entity, 230), 1) < 0 ? -1 : 1;
+        const minor = { x: -major.y * ratio * turn, y: major.x * ratio * turn };
+        const t0 = coord(first(entity, 41), 0);
+        const sweep = arcSweep(coord(first(entity, 42), Math.PI * 2) - t0, 1e-12);
         const whole = Math.abs(sweep - Math.PI * 2) < 1e-9;
         add(ellipticalPieces(center, major, minor, t0, whole ? Math.PI * 2 : sweep), whole);
         break;
@@ -441,16 +501,16 @@ function collect(drawing: Drawing, entities: readonly Entity[], matrix: Matrix, 
           let current: { at: DxfImportPoint; bulge: number } | null = null;
           entity.pairs.forEach(([code, value]) => {
             if (code === 10) {
-              current = { at: { x: num(value), y: 0 }, bulge: 0 };
+              current = { at: { x: coord(value), y: 0 }, bulge: 0 };
               vertices.push(current);
-            } else if (code === 20 && current) current.at.y = num(value);
+            } else if (code === 20 && current) current.at.y = coord(value);
             else if (code === 42 && current) current.bulge = num(value);
           });
         } else {
           (entity.vertices ?? []).forEach((vertex) => {
             // Spline frame control points are not on the curve.
             if ((Math.round(num(first(vertex, 70))) & 16) !== 0) return;
-            vertices.push({ at: { x: num(first(vertex, 10)), y: num(first(vertex, 20)) }, bulge: num(first(vertex, 42)) });
+            vertices.push({ at: { x: coord(first(vertex, 10)), y: coord(first(vertex, 20)) }, bulge: num(first(vertex, 42)) });
           });
         }
         const closed = (flags & 1) === 1;
@@ -463,34 +523,37 @@ function collect(drawing: Drawing, entities: readonly Entity[], matrix: Matrix, 
         break;
       }
       case "SPLINE": {
-        const pieces = splinePieces(entity);
-        const closed = (Math.round(num(first(entity, 70))) & 1) === 1 && pieces.length > 0
+        const flaggedClosed = (Math.round(num(first(entity, 70))) & 1) === 1;
+        const pieces = splinePieces(entity, flaggedClosed);
+        const closed = flaggedClosed && pieces.length > 0
           && Math.hypot(pieces[0].start.x - pieces[pieces.length - 1].end.x, pieces[0].start.y - pieces[pieces.length - 1].end.y) < 1e-6;
         add(pieces, closed);
         break;
       }
       case "INSERT": {
-        const block = drawing.blocks.get((first(entity, 2) ?? "").toUpperCase());
-        if (!block || depth > 16 || block.entities.length === 0) break;
+        const blockName = (first(entity, 2) ?? "").toUpperCase();
+        const block = drawing.blocks.get(blockName);
+        if (!block || depth > 16 || block.entities.length === 0 || activeBlocks.has(blockName)) break;
         const at = point(10, 20);
-        const sx = num(first(entity, 41), 1);
-        const sy = num(first(entity, 42), 1);
-        const angle = (num(first(entity, 50)) * Math.PI) / 180;
+        const sx = coord(first(entity, 41), 1);
+        const sy = coord(first(entity, 42), 1);
+        const angle = (coord(first(entity, 50)) * Math.PI) / 180;
         const columns = Math.max(1, Math.round(num(first(entity, 70), 1)));
         const rows = Math.max(1, Math.round(num(first(entity, 71), 1)));
         const columnSpacing = num(first(entity, 44));
         const rowSpacing = num(first(entity, 45));
         // Every copy looks at one entity at least: more copies than that are refused before the first is made.
         if (rows * columns > MAX_DXF_ENTITY_VISITS) throw tooComplex();
+        const toBase: Matrix = [1, 0, 0, 1, -block.base.x, -block.base.y];
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
+        const nextActive = new Set(activeBlocks).add(blockName);
         for (let row = 0; row < rows; row += 1) {
           for (let column = 0; column < columns; column += 1) {
             // Array spacing runs along the turned axes; the block's base point lands on the insertion point.
             const offset = { x: column * columnSpacing, y: row * rowSpacing };
             const local: Matrix = [cos * sx, sin * sx, -sin * sy, cos * sy, at.x + cos * offset.x - sin * offset.y, at.y + sin * offset.x + cos * offset.y];
-            const toBase: Matrix = [1, 0, 0, 1, -block.base.x, -block.base.y];
-            collect(drawing, block.entities, multiply(place, multiply(local, toBase)), out, depth + 1);
+            collect(drawing, block.entities, multiply(place, multiply(local, toBase)), out, depth + 1, nextActive);
           }
         }
         break;
@@ -530,32 +593,56 @@ function joinRuns(runs: Piece[][], tolerance: number) {
   const used = new Array(unique.length).fill(false);
   // The runs' ends in a grid of the tolerance, so a run finds the one that goes on without looking at all of them.
   const cell = (p: DxfImportPoint) => [Math.floor(p.x / tolerance), Math.floor(p.y / tolerance)] as const;
-  const grid = new Map<string, Array<{ run: number; atEnd: boolean }>>();
+  const grid = new Map<string, { entries: Array<{ run: number; atEnd: boolean }>; head: number }>();
   unique.forEach((run, index) => {
     for (const [point, atEnd] of [[run[0].start, false], [run[run.length - 1].end, true]] as const) {
       const [cx, cy] = cell(point);
-      const list = grid.get(`${cx},${cy}`) ?? [];
-      list.push({ run: index, atEnd });
-      grid.set(`${cx},${cy}`, list);
+      const bucketKey = `${cx},${cy}`;
+      let bucket = grid.get(bucketKey);
+      if (!bucket) {
+        bucket = { entries: [], head: 0 };
+        grid.set(bucketKey, bucket);
+      }
+      bucket.entries.push({ run: index, atEnd });
     }
   });
   // Of the runs that go on from here, the nearest: where several ends meet within the tolerance (two outlines
   // touching at a corner, a QR code's modules), the one that really goes on starts exactly here.
+  let joinChecks = 0;
   const nextAt = (tail: DxfImportPoint) => {
     const [cx, cy] = cell(tail);
     let best: { run: number; atEnd: boolean } | null = null;
     let bestDistance = Number.POSITIVE_INFINITY;
     for (let dx = -1; dx <= 1; dx += 1) {
       for (let dy = -1; dy <= 1; dy += 1) {
-        for (const candidate of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
-          if (used[candidate.run]) continue;
+        const bucket = grid.get(`${cx + dx},${cy + dy}`);
+        if (!bucket) continue;
+        const list = bucket.entries;
+        while (bucket.head < list.length && used[list[bucket.head].run]) bucket.head += 1;
+        if (bucket.head >= list.length) continue;
+        let usedCount = 0;
+        for (let read = bucket.head; read < list.length; read += 1) {
+          const candidate = list[read];
+          if (used[candidate.run]) {
+            usedCount += 1;
+            continue;
+          }
+          if ((joinChecks += 1) > MAX_DXF_JOIN_CHECKS) throw tooComplex();
           const run = unique[candidate.run];
           const point = candidate.atEnd ? run[run.length - 1].end : run[0].start;
           const gap = distance(point, tail);
           if (gap <= tolerance && gap < bestDistance) {
             best = candidate;
             bestDistance = gap;
+            if (gap === 0) return best;
           }
+        }
+        if (usedCount > 32) {
+          let write = bucket.head;
+          for (let read = bucket.head; read < list.length; read += 1) {
+            if (!used[list[read].run]) list[write++] = list[read];
+          }
+          list.length = write;
         }
       }
     }
@@ -734,8 +821,13 @@ export function sketchProfileFromDxf(text: string): DxfImportResult {
       maxY = Math.max(maxY, y);
     }
   });
-  const centreX = (minX + maxX) / 2;
-  const centreY = (minY + maxY) / 2;
+  const width = maxX - minX;
+  const depth = maxY - minY;
+  // Units and nested block scales multiply (up to 16 deep): numbers that run past what a double holds come out as
+  // infinite and the middle as NaN, a sketch of points nowhere (Antigravity round 32).
+  if (![minX, maxX, minY, maxY, width, depth].every(Number.isFinite)) throw new DxfImportError("unreadable", "The DXF holds coordinates too large to read");
+  const centreX = minX / 2 + maxX / 2;
+  const centreY = minY / 2 + maxY / 2;
   // DXF's y runs to the back, the plate's z to the front.
   const place = ({ x, y }: DxfImportPoint) => ({ x: x - centreX, z: centreY - y });
   const points: SketchPoint[] = [];
@@ -799,10 +891,26 @@ function dxfParts(
     });
     return Math.abs(sum) / 2;
   });
-  const inside = (inner: number, outer: number) => inner !== outer && areas[outer] > areas[inner] && polygonInside(polygons[inner], polygons[outer]);
+  // An outline reaching past another's box by more than the touching tolerance (1e-5) is not inside it: the boxes tell it at
+  // once, as in nestOutlines; a perforated plate of 600 holes asked every pair corner by corner (Antigravity, round 34).
+  const boxes = polygons.map((polygon) => {
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const point of polygon) {
+      if (point.x < minX) minX = point.x;
+      if (point.x > maxX) maxX = point.x;
+      if (point.z < minZ) minZ = point.z;
+      if (point.z > maxZ) maxZ = point.z;
+    }
+    return { minX, maxX, minZ, maxZ };
+  });
+  const BOX_SLACK = 1e-4;
+  const boxWithin = (inner: number, outer: number) => boxes[inner].minX >= boxes[outer].minX - BOX_SLACK && boxes[inner].maxX <= boxes[outer].maxX + BOX_SLACK
+    && boxes[inner].minZ >= boxes[outer].minZ - BOX_SLACK && boxes[inner].maxZ <= boxes[outer].maxZ + BOX_SLACK;
+  const inside = (inner: number, outer: number) => inner !== outer && areas[outer] > areas[inner] && boxWithin(inner, outer) && polygonInside(polygons[inner], polygons[outer]);
   const containers = rings.map((_, index) => rings.map((__, other) => other).filter((other) => inside(index, other)));
   const depth = containers.map((list) => list.length);
-  const hasInside = rings.map((_, index) => containers.some((list) => list.includes(index)));
+  const hasInside = rings.map(() => false);
+  containers.forEach((list) => list.forEach((outer) => { hasInside[outer] = true; }));
   const solids: SketchProfile[] = [];
   const holes: SketchProfile[] = [];
   const roundHoles: DxfRoundHole[] = [];

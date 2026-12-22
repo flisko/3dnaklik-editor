@@ -71,10 +71,21 @@ function signedArea(points: Point[]) {
   return area / 2;
 }
 
+/** The box round some points, by a loop (a spread of a long contour can overflow the call stack). */
+function pointsBox(points: readonly Point[]) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const point of points) {
+    if (point.x < minX) minX = point.x;
+    if (point.x > maxX) maxX = point.x;
+    if (point.y < minY) minY = point.y;
+    if (point.y > maxY) maxY = point.y;
+  }
+  return { minX, maxX, minY, maxY };
+}
+
 function boxArea(points: Point[]) {
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+  const box = pointsBox(points);
+  return (box.maxX - box.minX) * (box.maxY - box.minY);
 }
 
 function sampleContour(contour: Contour, steps = CURVE_SAMPLES): Point[] {
@@ -181,7 +192,14 @@ export function normalizeGlyphContours(contours: Contour[], runtime?: ManifoldTo
   if (runtime) {
     // Without overlaps the non-zero fill covers exactly what the contours add up to. A single
     // contour can overlap too, crossing itself - an ampersand in a variable font does.
-    const total = Math.abs(sampled.reduce((sum, entry) => sum + entry.area, 0));
+    // A contour that stands apart from all others (the dot of an ! or ?) is filled whichever way it turns, so it
+    // adds its area as it is; summed with signs, one turned against the rest looked like an overlap, and the
+    // letter lost its curves to the merged outline.
+    const boxes = sampled.map((entry) => pointsBox(entry.points));
+    const apart = boxes.map((box, index) => boxes.every((other, otherIndex) => otherIndex === index
+      || other.maxX < box.minX || other.minX > box.maxX || other.maxY < box.minY || other.minY > box.maxY));
+    const total = Math.abs(sampled.reduce((sum, entry, index) => (apart[index] ? sum : sum + entry.area), 0))
+      + sampled.reduce((sum, entry, index) => (apart[index] ? sum + Math.abs(entry.area) : sum), 0);
     const polygons = sampled.map((entry) => entry.points.map((point) => [point.x, point.y] as [number, number]));
     const section = new runtime.CrossSection(polygons, "NonZero");
     try {
@@ -192,8 +210,12 @@ export function normalizeGlyphContours(contours: Contour[], runtime?: ManifoldTo
         // letter body, and the counter of an A, a or e would come out filled.
         // Slivers a hundredth of a font unit wide go; they only trouble the CAD kernel.
         const simplified = section.simplify(0.01);
-        const polygons = simplified.toPolygons();
-        simplified.delete();
+        let polygons: ReturnType<typeof simplified.toPolygons>;
+        try {
+          polygons = simplified.toPolygons();
+        } finally {
+          simplified.delete();
+        }
         const loops = polygons
           .filter((polygon) => polygon.length >= 3)
           .map((polygon) => {
@@ -230,11 +252,7 @@ type SampledContour = { contour: Contour; points: Point[]; area: number };
  * its letter starts on the letter's edge, and judged by that point alone it was taken for a hole.
  */
 function orientedByNesting(sampled: SampledContour[]) {
-  const boxed = sampled.filter((entry) => Math.abs(entry.area) > 1e-6).map((entry) => {
-    const xs = entry.points.map((point) => point.x);
-    const ys = entry.points.map((point) => point.y);
-    return { ...entry, minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
-  });
+  const boxed = sampled.filter((entry) => Math.abs(entry.area) > 1e-6).map((entry) => ({ ...entry, ...pointsBox(entry.points) }));
   return boxed.map((entry, index, kept) => {
     const holders = kept.filter((other, otherIndex) =>
       otherIndex !== index
@@ -355,8 +373,17 @@ export function outlineString(contours: Contour[]) {
 }
 
 function contoursBounds(contours: Contour[]) {
-  const xs = contours.flatMap((contour) => [contour.start.x, ...contour.segments.map((segment) => segment.x)]);
-  return xs.length ? { min: Math.min(...xs), max: Math.max(...xs) } : { min: 0, max: 0 };
+  let min = Infinity;
+  let max = -Infinity;
+  for (const contour of contours) {
+    if (contour.start.x < min) min = contour.start.x;
+    if (contour.start.x > max) max = contour.start.x;
+    for (const segment of contour.segments) {
+      if (segment.x < min) min = segment.x;
+      if (segment.x > max) max = segment.x;
+    }
+  }
+  return min <= max ? { min, max } : { min: 0, max: 0 };
 }
 
 /** Explains why a file could not be read, in words the editor can show. */
@@ -364,9 +391,9 @@ export class CustomFontError extends Error {}
 
 function coverageGlyphs(coverage: GsubSubtable["coverage"]): number[] {
   if (!coverage) return [];
-  if (coverage.format === 1) return coverage.glyphs;
+  if (coverage.format === 1) return coverage.glyphs ?? [];
   const glyphs: number[] = [];
-  coverage.ranges.forEach((range) => {
+  (coverage.ranges ?? []).forEach((range) => {
     for (let glyph = range.start; glyph <= range.end; glyph += 1) glyphs.push(glyph);
   });
   return glyphs;
@@ -439,7 +466,10 @@ function addArabicForms(font: OpentypeFont, byCharacter: Map<number, OpentypeGly
     if (!base) continue;
     forms.forEach((code, formIndex) => {
       const index = formIndex > 0 && code ? byForm[formIndex]?.get(base) : undefined;
-      if (index) byCharacter.set(code, font.glyphs.get(index));
+      if (index && index > 0 && index < font.glyphs.length) {
+        const glyph = font.glyphs.get(index);
+        if (glyph) byCharacter.set(code, glyph);
+      }
     });
   }
   const ligatures = pairLigatures(gsub, ["rlig", "liga", "calt"]);
@@ -451,8 +481,14 @@ function addArabicForms(font: OpentypeFont, byCharacter: Map<number, OpentypeGly
     if (!alefIndex) continue;
     const isolated = ligatures.get(`${init.get(lam)},${fina.get(alefIndex)}`) ?? ligatures.get(`${lam},${alefIndex}`);
     const final = ligatures.get(`${medi.get(lam)},${fina.get(alefIndex)}`);
-    if (isolated) byCharacter.set(forms[0], font.glyphs.get(isolated));
-    if (final) byCharacter.set(forms[1], font.glyphs.get(final));
+    if (isolated && isolated > 0 && isolated < font.glyphs.length) {
+      const glyph = font.glyphs.get(isolated);
+      if (glyph) byCharacter.set(forms[0], glyph);
+    }
+    if (final && final > 0 && final < font.glyphs.length) {
+      const glyph = font.glyphs.get(final);
+      if (glyph) byCharacter.set(forms[1], glyph);
+    }
   }
 }
 
@@ -461,7 +497,45 @@ function addArabicForms(font: OpentypeFont, byCharacter: Map<number, OpentypeGly
  * decompressor this does not carry, and a collection (.ttc) holds several fonts; both are refused
  * with a reason.
  */
-export type CustomFontScript = "japanese" | "simplified" | "traditional";
+export type CustomFontScript = "japanese" | "simplified" | "traditional" | "korean";
+
+const HANGUL_FIRST = 0xac00;
+const HANGUL_COUNT = 11172;
+
+/** The Hangul syllables, U+AC00 to U+D7A3. */
+function hangulSyllables() {
+  return Array.from({ length: HANGUL_COUNT }, (_, index) => String.fromCharCode(HANGUL_FIRST + index));
+}
+
+/**
+ * How rare a Hangul syllable is, from about 0 (가, 나) to 6.5, by how rare its first consonant,
+ * vowel and final are: the 11,172 syllables do not all fit into MAX_CUSTOM_FONT_CHARACTERS, so the
+ * rarest combinations (a doubled first consonant with a rare vowel and a double final) are left out,
+ * while 한, 하, 없, 않, 읽, 왜, 괜, 됐 are kept. Null for anything else.
+ */
+export function hangulRarity(char: string): number | null {
+  const index = (char.codePointAt(0) ?? 0) - HANGUL_FIRST;
+  if (index < 0 || index >= HANGUL_COUNT) return null;
+  const first = Math.floor(index / 588);
+  const vowel = Math.floor((index % 588) / 28);
+  const final = index % 28;
+  // ㄲ ㄸ ㅃ ㅆ ㅉ ㅋ
+  const firstRarity = [1, 4, 8, 10, 13, 15].includes(first) ? 0.7 : 0;
+  // ㅏ ㅓ ㅗ ㅜ ㅡ ㅣ, then ㅐ ㅔ ㅕ, the rarest ㅒ ㅙ ㅞ, the rest between.
+  const vowelRarity = [0, 4, 8, 13, 18, 20].includes(vowel) ? 0 : [1, 5, 6].includes(vowel) ? 0.3 : [3, 10, 15].includes(vowel) ? 2 : 1;
+  // None; ㄱ ㄴ ㄹ ㅇ; ㅁ ㅂ ㅅ ㅆ; ㄷ ㅈ ㅊ ㅌ ㅍ ㅎ and the common double finals ㄶ ㄺ ㄻ ㄼ ㅀ ㅄ; ㄲ ㅋ; the rest.
+  const finalRarity = final === 0 ? 0
+    : [1, 4, 8, 21].includes(final) ? 1
+      : [16, 17, 19, 20].includes(final) ? 1.5
+        : [6, 7, 9, 10, 11, 15, 18, 22, 23, 25, 26, 27].includes(final) ? 2.5
+          : [2, 24].includes(final) ? 2.8 : 3.5;
+  return firstRarity + vowelRarity + finalRarity;
+}
+
+/** Arabic letters and the forms addArabicForms makes for them (#294): kept ahead of rarer characters. */
+function isArabicCode(code: number) {
+  return (code >= 0x0600 && code <= 0x06ff) || (code >= 0x0750 && code <= 0x077f) || (code >= 0xfb50 && code <= 0xfdff) || (code >= 0xfe70 && code <= 0xfeff);
+}
 
 /** The share of `characters` a font has. */
 function coverage(has: ReadonlySet<string>, characters: Iterable<string>) {
@@ -490,7 +564,10 @@ export function customFontScript(has: ReadonlySet<string>, language = typeof nav
   const traditionalOnly = [...big5.level1].filter((char) => !japanese.has(char) && !gbAll.has(char));
   const simplified = coverage(has, simplifiedOnly) >= 0.8;
   const traditional = coverage(has, traditionalOnly) >= 0.8;
+  const korean = coverage(has, hangulSyllables()) >= 0.8;
   const lang = language.toLowerCase();
+  // A Korean font has the Hangul syllables; a pan-CJK one with them too goes by the browser's language.
+  if (korean && (lang.startsWith("ko") || (!simplified && !traditional))) return "korean";
   if (simplified && traditional) {
     if (lang.startsWith("ja")) return "japanese";
     return /^zh-(tw|hk|mo|hant)/.test(lang) ? "traditional" : "simplified";
@@ -515,14 +592,66 @@ export function customFontRanks(has: ReadonlySet<string>, language?: string): (c
   for (let code = 0xa0; code <= 0xff; code++) latin.push(String.fromCharCode(code));
   const gb = gb2312Characters();
   const big5 = big5Characters();
-  if (script === "simplified") tiers.push([...latin, ...gb.symbols, ...gb.level1], gb.level2, japaneseCommon, big5.level1);
-  else if (script === "traditional") tiers.push([...latin, ...gb.symbols, ...big5.level1], japaneseCommon, big5.level2, gb.level1);
-  else tiers.push(japaneseCommon, level2JapaneseCharacters());
+  // Arabic letters with the forms made for them: in a large font they came after the CJK block by code point and were cut off.
+  const arabic = has.has("\u0627") ? [...has].filter((char) => isArabicCode(char.codePointAt(0) ?? 0)) : [];
+  let hangulTier = -1;
+  if (script === "simplified") tiers.push([...latin, ...gb.symbols, ...gb.level1], arabic, gb.level2, japaneseCommon, big5.level1);
+  else if (script === "traditional") tiers.push([...latin, ...gb.symbols, ...big5.level1], arabic, japaneseCommon, big5.level2, gb.level1);
+  else if (script === "korean") {
+    const jamo: string[] = [];
+    for (let code = 0x3131; code <= 0x318e; code++) jamo.push(String.fromCharCode(code));
+    for (let code = 0x3000; code <= 0x303f; code++) jamo.push(String.fromCharCode(code));
+    tiers.push([...latin, ...jamo], arabic);
+    // The syllables come next, the common ones first (hangulRarity); hanja after them.
+    hangulTier = tiers.length;
+    tiers.push([]);
+  } else tiers.push(japaneseCommon, arabic, level2JapaneseCharacters());
   const rankOf = new Map<string, number>();
   tiers.forEach((tier, index) => {
     for (const char of tier) if (!rankOf.has(char)) rankOf.set(char, index);
   });
-  return (char) => rankOf.get(char) ?? tiers.length;
+  return (char) => {
+    const known = rankOf.get(char);
+    if (known !== undefined) return known;
+    const rarity = hangulTier >= 0 ? hangulRarity(char) : null;
+    return rarity !== null ? hangulTier + rarity / 10 : tiers.length;
+  };
+}
+
+function finiteOr(value: unknown, fallback: number) {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+/**
+ * Returns a copy of an SFNT or WOFF 1.0 font with its COLR/CPAL table directory tags masked so opentype.js skips them,
+ * or null when no such tables are present. We only extract monochrome outlines; opentype.js 2.0.2 reads CPAL's unsigned
+ * numColorRecords with signed parseShort(), throwing RangeError on fonts like Windows Segoe UI Emoji (65,429 records).
+ */
+function withoutColorTables(bytes: ArrayBuffer, signature: string): ArrayBuffer | null {
+  const isWoff = signature === "wOFF";
+  const isSfnt = signature === "\x00\x01\x00\x00" || signature === "true" || signature === "typ1" || signature === "OTTO";
+  if (!isWoff && !isSfnt) return null;
+  const dirStart = isWoff ? 44 : 12;
+  const stride = isWoff ? 20 : 16;
+  if (bytes.byteLength < dirStart) return null;
+  const view = new DataView(bytes);
+  const numTables = Math.min(view.getUint16(isWoff ? 12 : 4, false), Math.floor((bytes.byteLength - dirStart) / stride));
+  const COLR = 0x434f4c52;
+  const CPAL = 0x4350414c;
+  const MASK = 0x5f5f5f5f; // "____"
+  let copy: ArrayBuffer | null = null;
+  let copyView: DataView | null = null;
+  for (let index = 0; index < numTables; index += 1) {
+    const offset = dirStart + index * stride;
+    const tag = view.getUint32(offset, false);
+    if (tag !== COLR && tag !== CPAL) continue;
+    if (!copy) {
+      copy = bytes.slice(0);
+      copyView = new DataView(copy);
+    }
+    copyView!.setUint32(offset, MASK, false);
+  }
+  return copy;
 }
 
 export async function typefaceFromFontFile(bytes: ArrayBuffer, fileName: string, runtime?: ManifoldToplevel): Promise<CustomTypeface> {
@@ -530,54 +659,197 @@ export async function typefaceFromFontFile(bytes: ArrayBuffer, fileName: string,
   const signature = new TextDecoder("latin1").decode(new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength)));
   if (signature === "wOF2") throw new CustomFontError("font-woff2");
   if (signature === "ttcf") throw new CustomFontError("font-collection");
-  const { parse } = await import("opentype.js");
-  let font: ReturnType<typeof parse>;
+  const opentype = await import("opentype.js");
+  const parse = opentype.parse ?? opentype.default?.parse;
+  let font: OpentypeFont;
   try {
     font = parse(bytes);
   } catch {
-    throw new CustomFontError("font-unreadable");
+    const stripped = withoutColorTables(bytes, signature);
+    if (!stripped) throw new CustomFontError("font-unreadable");
+    try {
+      font = parse(stripped);
+    } catch {
+      throw new CustomFontError("font-unreadable");
+    }
   }
-  const englishOrFirst = (record: Record<string, string> | undefined) => record?.en ?? (record ? Object.values(record)[0] : undefined);
-  const name = customFontName(englishOrFirst(font.names.fullName) ?? englishOrFirst(font.names.fontFamily), fileName);
-  const resolution = font.unitsPerEm || 1000;
-  const byCharacter = new Map<number, ReturnType<typeof font.glyphs.get>>();
-  for (let index = 0; index < font.glyphs.length; index += 1) {
-    const glyph = font.glyphs.get(index);
+  const nonBlank = (value: string | undefined) => (value?.replace(/[\u0000-\u001f]/g, "").trim() ? value : undefined);
+  const englishOrFirst = (record: Record<string, string> | undefined) =>
+    nonBlank(record?.en) ?? (record ? Object.values(record).find((value) => nonBlank(value)) : undefined);
+  // opentype.js 2 keeps the names per platform; 1.x merged them by language, so an English name on any platform came
+  // first. Look for English on every platform before taking the first name of any language.
+  const fontNameField = (key: string) => {
+    const platforms = [font.names?.windows, font.names?.macintosh, font.names?.unicode];
+    for (const platform of platforms) {
+      const value = nonBlank(platform?.[key]?.en);
+      if (value) return value;
+    }
+    for (const platform of platforms) {
+      const value = englishOrFirst(platform?.[key]);
+      if (value) return value;
+    }
+    return undefined;
+  };
+  const name = customFontName(fontNameField("fullName") ?? fontNameField("fontFamily"), fileName);
+  const resolution = typeof font.unitsPerEm === "number" && Number.isFinite(font.unitsPerEm) && font.unitsPerEm > 0 ? font.unitsPerEm : 1000;
+  const byCharacter = new Map<number, OpentypeGlyph>();
+  const glyphCount = font.glyphs?.length ?? 0;
+  let unreadableGlyphs = 0;
+  for (let index = 0; index < glyphCount; index += 1) {
+    let glyph: OpentypeGlyph | undefined;
+    try {
+      glyph = font.glyphs.get(index);
+    } catch {
+      unreadableGlyphs += 1;
+      continue;
+    }
+    if (!glyph) continue;
     for (const code of glyph.unicodes ?? (glyph.unicode !== undefined ? [glyph.unicode] : [])) {
       if (!byCharacter.has(code)) byCharacter.set(code, glyph);
     }
   }
-  addArabicForms(font, byCharacter);
+  try {
+    addArabicForms(font, byCharacter);
+  } catch {
+    // A damaged GSUB table must not stop an otherwise readable font.
+  }
+  // A character map may name numbers that are no character (a 32-bit cmap allows them): String.fromCodePoint threw a
+  // bare RangeError for them instead of "font-unreadable" (Antigravity round 32). They are left out.
+  for (const code of [...byCharacter.keys()]) {
+    if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) byCharacter.delete(code);
+  }
   const rank = customFontRanks(new Set([...byCharacter.keys()].map((code) => String.fromCodePoint(code))));
   const codes = [...byCharacter.keys()].sort((a, b) => rank(String.fromCodePoint(a)) - rank(String.fromCodePoint(b)) || a - b).slice(0, MAX_CUSTOM_FONT_CHARACTERS);
   const glyphs: Record<string, TypefaceGlyph> = {};
   for (const code of codes) {
     const glyph = byCharacter.get(code);
     if (!glyph) continue;
-    const contours = normalizeGlyphContours(contoursFromCommands(glyph.path.commands), runtime);
+    // opentype.js parses TTF glyf/loca outlines lazily when glyph.path is read; a broken table offset or
+    // out-of-range composite reference throws RangeError/TypeError here rather than in parse(bytes).
+    let commands: OpentypeGlyph["path"]["commands"];
+    try {
+      commands = glyph.path?.commands ?? [];
+    } catch {
+      unreadableGlyphs += 1;
+      continue;
+    }
+    const rawContours = contoursFromCommands(commands);
+    let contours = normalizeGlyphContours(rawContours, runtime);
+    let o = outlineString(contours);
+    // Merging overlapping strokes replaces curves with straight steps; if one complex ornament or distressed
+    // glyph grows past MAX_GLYPH_OUTLINE_LENGTH, keep its unmerged curves (or omit that single glyph) rather
+    // than storing an outline that checkedTypefaceData would refuse on reload.
+    if (o.length > MAX_GLYPH_OUTLINE_LENGTH && runtime) {
+      contours = normalizeGlyphContours(rawContours);
+      o = outlineString(contours);
+    }
+    if (o.length > MAX_GLYPH_OUTLINE_LENGTH) continue;
     const bounds = contoursBounds(contours);
     glyphs[String.fromCodePoint(code)] = {
-      ha: Math.round(glyph.advanceWidth ?? resolution * 0.6),
-      x_min: Math.round(glyph.xMin ?? bounds.min),
-      x_max: Math.round(glyph.xMax ?? bounds.max),
-      o: outlineString(contours),
+      ha: Math.round(finiteOr(glyph.advanceWidth, resolution * 0.6)),
+      x_min: Math.round(finiteOr(glyph.xMin, bounds.min)),
+      x_max: Math.round(finiteOr(glyph.xMax, bounds.max)),
+      o,
     };
   }
-  if (!Object.values(glyphs).some((glyph) => glyph.o.length > 0)) throw new CustomFontError("font-no-letters");
-  const head = font.tables.head;
+  if (!Object.values(glyphs).some((glyph) => glyph.o.length > 0)) {
+    throw new CustomFontError(unreadableGlyphs > 0 ? "font-unreadable" : "font-no-letters");
+  }
+  const ascender = finiteOr(font.ascender, Math.round(resolution * 0.8));
+  const descender = finiteOr(font.descender, -Math.round(resolution * 0.2));
+  const head = font.tables?.head;
   const data = {
     glyphs,
     familyName: name,
-    ascender: font.ascender,
-    descender: font.descender,
-    underlinePosition: font.tables.post?.underlinePosition ?? -100,
-    underlineThickness: font.tables.post?.underlineThickness ?? 50,
-    boundingBox: head ? { xMin: head.xMin, yMin: head.yMin, xMax: head.xMax, yMax: head.yMax } : { xMin: 0, yMin: font.descender, xMax: resolution, yMax: font.ascender },
+    ascender,
+    descender,
+    underlinePosition: finiteOr(font.tables?.post?.underlinePosition, -100),
+    underlineThickness: finiteOr(font.tables?.post?.underlineThickness, 50),
+    boundingBox: {
+      xMin: finiteOr(head?.xMin, 0),
+      yMin: finiteOr(head?.yMin, descender),
+      xMax: finiteOr(head?.xMax, resolution),
+      yMax: finiteOr(head?.yMax, ascender),
+    },
     resolution,
     original_font_information: { format: 0, fullName: name },
     outlinesChecked: OUTLINES_CHECKED,
   } as unknown as FontData;
   return { id: await customFontId(bytes), name, data };
+}
+
+/**
+ * Mends a typeface kept in this browser's database when a single character or header metric fails
+ * `checkedTypefaceData`: oversized or malformed glyphs are dropped while every valid character
+ * (punctuation, digits, letters) stays, and non-finite metrics fall back to safe defaults.
+ * Throws when no drawable glyph remains so a truly damaged record is still skipped.
+ */
+export function sanitizeStoredTypefaceData(raw: unknown): FontData {
+  const data = raw as Record<string, unknown> | null;
+  if (!data || typeof data !== "object") throw new Error("Stored entry is not a font");
+  const rawGlyphs = data.glyphs as Record<string, unknown> | null | undefined;
+  if (!rawGlyphs || typeof rawGlyphs !== "object") throw new Error("Stored font has no glyphs");
+  const resolution = typeof data.resolution === "number" && Number.isFinite(data.resolution) && data.resolution > 0
+    ? data.resolution
+    : 1000;
+  const ascender = finiteOr(data.ascender, Math.round(resolution * 0.8));
+  const descender = finiteOr(data.descender, -Math.round(resolution * 0.2));
+  const rawBox = data.boundingBox as Record<string, unknown> | null | undefined;
+  const boundingBox = {
+    xMin: finiteOr(rawBox?.xMin, 0),
+    yMin: finiteOr(rawBox?.yMin, descender),
+    xMax: finiteOr(rawBox?.xMax, resolution),
+    yMax: finiteOr(rawBox?.yMax, ascender),
+  };
+  const validEntries: Array<[string, TypefaceGlyph]> = [];
+  for (const [character, rawGlyph] of Object.entries(rawGlyphs)) {
+    if ([...character].length !== 1) continue;
+    const glyph = rawGlyph as Record<string, unknown> | null;
+    if (!glyph || typeof glyph !== "object") continue;
+    let o = "";
+    let contours: Contour[] = [];
+    if (glyph.o !== undefined) {
+      if (typeof glyph.o !== "string" || glyph.o.length > MAX_GLYPH_OUTLINE_LENGTH) continue;
+      if (!/^[mlqb0-9eE.\- ]*$/.test(glyph.o)) continue;
+      if (glyph.o.trim()) {
+        const parsed = contoursFromOutline(glyph.o);
+        if (!parsed) continue;
+        contours = parsed;
+      }
+      o = glyph.o;
+    }
+    const bounds = contoursBounds(contours);
+    validEntries.push([
+      character,
+      {
+        ha: Math.round(finiteOr(glyph.ha, resolution * 0.6)),
+        x_min: Math.round(finiteOr(glyph.x_min, bounds.min)),
+        x_max: Math.round(finiteOr(glyph.x_max, bounds.max)),
+        o,
+      },
+    ]);
+  }
+  let keptEntries = validEntries;
+  if (keptEntries.length > MAX_CUSTOM_FONT_CHARACTERS) {
+    const rank = customFontRanks(new Set(keptEntries.map(([char]) => char)));
+    keptEntries = [...keptEntries]
+      .sort(([a], [b]) => rank(a) - rank(b) || (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0))
+      .slice(0, MAX_CUSTOM_FONT_CHARACTERS);
+  }
+  const glyphs = Object.fromEntries(keptEntries);
+  if (!Object.values(glyphs).some((glyph) => glyph.o.length > 0)) {
+    throw new Error("Stored font has no drawable glyphs");
+  }
+  return {
+    ...data,
+    glyphs,
+    resolution,
+    ascender,
+    descender,
+    underlinePosition: finiteOr(data.underlinePosition, -100),
+    underlineThickness: finiteOr(data.underlineThickness, 50),
+    boundingBox,
+  } as unknown as FontData;
 }
 
 /** The typeface with only the characters in `characters` - what a design keeps. */
@@ -616,6 +888,8 @@ export function checkedTypefaceData(raw: unknown, label: string): FontData {
   if (!box || typeof box !== "object") throw new Error(`${label}.boundingBox is missing`);
   ["xMin", "yMin", "xMax", "yMax"].forEach((key) => finite(box[key], `boundingBox.${key}`));
   finite(data.underlineThickness ?? 0, "underlineThickness");
+  if (data.ascender !== undefined) finite(data.ascender, "ascender");
+  if (data.descender !== undefined) finite(data.descender, "descender");
   const glyphs = data.glyphs as Record<string, unknown> | undefined;
   if (!glyphs || typeof glyphs !== "object") throw new Error(`${label}.glyphs is missing`);
   const entries = Object.entries(glyphs);
@@ -630,6 +904,9 @@ export function checkedTypefaceData(raw: unknown, label: string): FontData {
     if (glyph.o !== undefined) {
       if (typeof glyph.o !== "string" || glyph.o.length > MAX_GLYPH_OUTLINE_LENGTH) throw new Error(`${label} has an invalid outline`);
       if (!/^[mlqb0-9eE.\- ]*$/.test(glyph.o)) throw new Error(`${label} has an outline with unknown commands`);
+      // Each command with its count of numbers, each a finite one: "m 1e400 0" passed the characters above and drew
+      // from infinity (Antigravity round 32).
+      if (glyph.o.trim() && !contoursFromOutline(glyph.o)) throw new Error(`${label} has an invalid outline`);
     }
   }
   return data as unknown as FontData;

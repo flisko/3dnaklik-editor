@@ -4,7 +4,9 @@ import { FOLDING_HANDLE_DEFAULTS, foldingHandlePlan, normalizeFoldingHandleSetti
 import { t } from "@/lib/i18n";
 import { createLocalId } from "@/lib/localIds";
 import { makeShapeFromAsset, toolbarShapeAssets } from "@/lib/shapeCatalog";
-import { canonicalizeShape } from "@/lib/workplaneShapes";
+import { canonicalizeShape, mirrorSign } from "@/lib/workplaneShapes";
+import { carryPreservedShapeMetadata } from "@/lib/shapeMetadataCarry";
+import { carryShapePivot } from "@/lib/rotationPivot";
 import type { ShapeKind, WorkplaneShape } from "@/types/layerling";
 
 /** The handle's colour: one colour for all its parts, as it is printed in one go. */
@@ -91,22 +93,31 @@ export function regeneratedFoldingHandleShape(old: WorkplaneShape, settings: Fol
     ));
     const before = anchor(previous);
     const after = anchor(next);
-    const shift = before.clone().sub(after).applyQuaternion(turn);
+    const shift = before.clone().sub(after)
+      // A mirrored one keeps its mirror, and the anchor's offset mirrors with it (Antigravity round 25).
+      .multiply(new THREE.Vector3(mirrorSign(old.mirrorX), mirrorSign(old.mirrorY), mirrorSign(old.mirrorZ)))
+      .applyQuaternion(turn);
     const middleHeight = (old.elevation ?? 0) + foldingHandlePlan(previous).top / 2 + shift.y;
     place = { x: old.x + shift.x, z: old.z + shift.z, elevation: middleHeight - foldingHandlePlan(next).top / 2 };
   }
-  return canonicalizeShape({
+  return canonicalizeShape(carryShapePivot(old, carryPreservedShapeMetadata(old, {
     ...built,
     id: old.id,
     name: ownName ? old.name : built.name,
+    color: old.color,
+    ...(old.multicolor !== undefined ? { multicolor: old.multicolor } : {}),
     ...place,
     rotation: old.rotation,
     rotationX: old.rotationX,
     rotationZ: old.rotationZ,
+    mirrorX: old.mirrorX,
+    mirrorY: old.mirrorY,
+    mirrorZ: old.mirrorZ,
     hole: old.hole,
     locked: old.locked,
     hidden: old.hidden,
     pinnedSizes: old.pinnedSizes,
     pinnedSelections: old.pinnedSelections,
-  });
+    ...(old.formulas ? { formulas: old.formulas } : {}),
+  })));
 }

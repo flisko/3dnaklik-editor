@@ -1,5 +1,15 @@
 import * as THREE from "three";
 
+/** How far one side of an arc or circle may turn round its centre: a triangle's, rectangle's or hexagon's corners lie on a circle too. */
+const CIRCLE_MAX_STEP = (46 * Math.PI) / 180;
+/**
+ * Maximum ratio between the longest and shortest non-degenerate angular steps, for an edge of few steps only (an
+ * isosceles trapezoid's corners lie on a circle too). A finely divided circle that a cut split at an extra point has
+ * one short step beside the even ones and stays a circle.
+ */
+const CIRCLE_MAX_STEP_RATIO = 2.5;
+const CIRCLE_RATIO_CHECK_BELOW_STEPS = 6;
+
 /**
  * The circle through three points of an edge, or null when the edge is no circle: the centre, the radius
  * and the unit normal of its plane. Every point of the edge has to lie on it (an arc counts, a full ring too).
@@ -22,7 +32,21 @@ export function circleOfEdgePoints(points: readonly THREE.Vector3[]) {
   const unitNormal = normal.clone().normalize();
   const tolerance = Math.max(1e-4, radius * 5e-3);
   const onCircle = points.every((point) => Math.abs(center.distanceTo(point) - radius) <= tolerance && Math.abs(point.clone().sub(center).dot(unitNormal)) <= tolerance);
-  return onCircle ? { center, radius, normal: unitNormal } : null;
+  if (!onCircle) return null;
+  let shortestStep = Infinity;
+  let longestStep = 0;
+  let nonZeroSteps = 0;
+  for (let index = 0; index + 1 < points.length; index += 1) {
+    const step = points[index].clone().sub(center).angleTo(points[index + 1].clone().sub(center));
+    if (!Number.isFinite(step) || step > CIRCLE_MAX_STEP) return null;
+    if (step > 1e-4) {
+      nonZeroSteps += 1;
+      if (step < shortestStep) shortestStep = step;
+      if (step > longestStep) longestStep = step;
+    }
+  }
+  if (nonZeroSteps < 3 || (nonZeroSteps < CIRCLE_RATIO_CHECK_BELOW_STEPS && longestStep > shortestStep * CIRCLE_MAX_STEP_RATIO)) return null;
+  return { center, radius, normal: unitNormal };
 }
 
 /**
@@ -253,6 +277,66 @@ export function closedRoundEdge(points: readonly THREE.Vector3[]) {
   return round?.full ? { points, tolerance: Math.max(1e-6, round.radius * 1e-4) } : null;
 }
 
+/** How far one side of an arc may turn round its centre: a rectangle's or a hexagon's corners lie on a circle too. */
+const ARC_MAX_STEP = (46 * Math.PI) / 180;
+/** How far round an arc must reach, all its sides together, to count. */
+const ARC_MIN_TURN = (20 * Math.PI) / 180;
+/** How much further round one side of an arc may turn than another. */
+const ARC_STEP_SPREAD = 1.5;
+
+/**
+ * The round stretches of an edge that is not round all along (Discussion #2497): the arcs at the ends of a capsule's
+ * outline, between its straight sides, or a rounded corner of a box. A stretch is at least three sides in a row whose
+ * corners lie on one circle, none of them turning further round it than ARC_MAX_STEP. Each comes with the centre,
+ * radius and plane of its circle.
+ */
+export function roundArcsOfEdgePath(points: readonly THREE.Vector3[]) {
+  const fits = (run: readonly THREE.Vector3[]) => {
+    const circle = circleOfEdgePoints(run);
+    if (!circle) return null;
+    let turn = 0;
+    let shortest = Infinity;
+    let longest = 0;
+    for (let index = 0; index + 1 < run.length; index += 1) {
+      const step = run[index].clone().sub(circle.center).angleTo(run[index + 1].clone().sub(circle.center));
+      if (step > ARC_MAX_STEP) return null;
+      turn += step;
+      shortest = Math.min(shortest, step);
+      longest = Math.max(longest, step);
+    }
+    // The sides of an arc turn alike. Two corners of one arc, the straight side and two of the next arc lie on a circle
+    // too, as every isosceles trapezoid does, but the straight side turns far further round it.
+    if (longest > shortest * ARC_STEP_SPREAD) return null;
+    return { circle, turn };
+  };
+  // A closed path may begin anywhere, also inside an arc: it is read round twice, so an arc across its start is found
+  // whole, and of the runs found more than once only the longest is kept (Antigravity on #2497).
+  const extent = points.reduce((most, point) => Math.max(most, point.distanceTo(points[0])), 0);
+  const closed = points.length > 4 && points[0].distanceTo(points[points.length - 1]) <= Math.max(1e-6, extent * 1e-6);
+  const ring = closed ? points.slice(0, -1) : points;
+  const count = ring.length;
+  const walk = closed ? [...ring, ...ring] : ring;
+  const runs: Array<{ from: number; to: number; circle: NonNullable<ReturnType<typeof circleOfEdgePoints>> }> = [];
+  let from = 0;
+  while (from + 3 < walk.length && from < count) {
+    if (!fits(walk.slice(from, from + 4))) {
+      from += 1;
+      continue;
+    }
+    let to = from + 4;
+    while (to < walk.length && (!closed || to - from < count) && fits(walk.slice(from, to + 1))) to += 1;
+    const found = fits(walk.slice(from, to));
+    if (found && found.turn >= ARC_MIN_TURN) runs.push({ from, to, circle: found.circle });
+    // The last corner of one arc may be the first of the next, where two arcs meet without a straight side between.
+    from = to - 1;
+  }
+  const covered = (inner: { from: number; to: number }, outer: { from: number; to: number }) =>
+    [0, count, -count].some((shift) => outer.from <= inner.from + shift && inner.to + shift <= outer.to);
+  return runs
+    .filter((run, index) => !closed || !runs.some((other, at) => at !== index && covered(run, other) && (!covered(other, run) || at < index)))
+    .map((run) => run.circle);
+}
+
 /**
  * Whether a corner only sits on a closed round edge: where the side lines of a faceted cylinder end on its rim, each
  * end is a corner of its line, but on the rim it is just one of its points. A click there means the rim, so its
@@ -293,18 +377,20 @@ export function regularPolygonLoops(paths: readonly (readonly THREE.Vector3[])[]
   // Cells much wider than the tolerance, keyed by number: a point looks into a neighbouring cell only when it lies
   // within the tolerance of its border, so nearly always into its own alone.
   const cell = tolerance * 20;
+  const origin = bounds.getCenter(new THREE.Vector3());
   const grid = new Map<number, number[]>();
   const vertices: THREE.Vector3[] = [];
   const cellKey = (x: number, y: number, z: number) => ((x + 0x8000) * 0x10000 + (y + 0x8000)) * 0x10000 + (z + 0x8000);
-  const reach = (value: number) => {
-    const at = Math.round(value / cell);
-    const off = value - at * cell;
+  const reach = (value: number, base: number) => {
+    const shifted = value - base;
+    const at = Math.round(shifted / cell);
+    const off = shifted - at * cell;
     return [at, off < tolerance - cell / 2 ? -1 : off > cell / 2 - tolerance ? 1 : 0] as const;
   };
   const weld = (point: THREE.Vector3) => {
-    const [cx, sx] = reach(point.x);
-    const [cy, sy] = reach(point.y);
-    const [cz, sz] = reach(point.z);
+    const [cx, sx] = reach(point.x, origin.x);
+    const [cy, sy] = reach(point.y, origin.y);
+    const [cz, sz] = reach(point.z, origin.z);
     for (const dx of sx ? [0, sx] : [0]) for (const dy of sy ? [0, sy] : [0]) for (const dz of sz ? [0, sz] : [0]) {
       const near = grid.get(cellKey(cx + dx, cy + dy, cz + dz));
       if (!near) continue;

@@ -1,3 +1,4 @@
+import type { ArchSolidPlan } from "@/lib/archPartSolid";
 import * as THREE from "three";
 import type { ManifoldToplevel } from "manifold-3d";
 import {
@@ -19,7 +20,7 @@ import { loadedManifoldRuntime, manifoldRevision, requestManifoldRuntime } from 
 import type { WorkplaneShape } from "@/types/layerling";
 
 /**
- * Architectural parts as a shape of the editor (kind "archPart"): the 60 doors, windows, shop fronts, dormers, chimneys,
+ * Architectural parts as a shape of the editor (kind "archPart"): the 62 doors, windows, shop fronts, dormers, chimneys,
  * gargoyles and signs of the catalogue (lib/archParts/engine.ts), each with its settings in the inspector.
  *
  * How a part lies (archPartPose):
@@ -46,6 +47,8 @@ export const ARCH_PART_POSES: readonly ArchPartPose[] = ["mount", "print"];
 export const ARCH_PART_MODELS: readonly ArchPartModel[] = MODELS;
 export const ARCH_PART_CATEGORIES: readonly ArchPartCategory[] = CATEGORIES;
 export const ARCH_PART_DEFAULT_MODEL = "rundbogenfenster";
+/** The brick arch set over a recess (Discussion #2676), whose cutout is the recess's arched top. */
+export const ARCH_PART_RECESS_ARCH = "ziegelbogen_rollschicht";
 
 /**
  * The library's entries, one per style of the catalogue (shapeCatalog.ts): each puts in a part of its style, and the
@@ -62,6 +65,36 @@ export const ARCH_PART_LIBRARY_ENTRIES: readonly { id: string; category: string;
   { id: "archPart", category: "klassisch", model: ARCH_PART_DEFAULT_MODEL, color: "#c8b8a0" },
   { id: "archPart-roof", category: "dach", model: "satteldachgaube", color: "#8f4f3f" },
 ];
+
+/**
+ * How many parts a library entry's style has (Issue #2510): a tile stands for its whole style, and without the number
+ * the nine tiles read as nine parts rather than the 62 they are. 0 for an id that is no building part's entry.
+ */
+export function archPartEntryPartCount(assetId: string): number {
+  return archPartEntryParts().get(assetId)?.length ?? 0;
+}
+
+let entryParts: ReadonlyMap<string, readonly ArchPartModel[]> | null = null;
+/** Each library entry's parts, gathered once (the tiles ask on every render of the toolbar). */
+function archPartEntryParts(): ReadonlyMap<string, readonly ArchPartModel[]> {
+  if (entryParts) return entryParts;
+  const byCategory = new Map<string, ArchPartModel[]>();
+  for (const model of MODELS) {
+    const list = byCategory.get(model.cat);
+    if (list) list.push(model);
+    else byCategory.set(model.cat, [model]);
+  }
+  entryParts = new Map(ARCH_PART_LIBRARY_ENTRIES.map((entry) => [entry.id, byCategory.get(entry.category) ?? []]));
+  return entryParts;
+}
+
+/**
+ * The names of the parts behind a library entry, German and English: the shape search finds a style's tile by a part in
+ * it ("Kran", "Hoist", "Wimperg") as well as by the words of its style.
+ */
+export function archPartEntryPartNames(assetId: string): string[] {
+  return (archPartEntryParts().get(assetId) ?? []).flatMap((model) => [model.name, model.enName]);
+}
 
 /** The model a library entry puts in (the kind's own entry: the round-arched window). */
 export function archPartEntryModel(assetId: string): string {
@@ -88,13 +121,52 @@ export const ARCH_PART_LIMITS = {
   panes: [0, 5],
   arch: [12, 100],
   smokeDia: [3.5, 10],
+  /** The upper end is that of the largest part; a part takes up to archPartBarWidthMax. */
+  barWidth: [0.4, 34],
   roofAngle: [25, 58],
   wall: [0.8, 30],
   clearance: [0, 2],
+  /** The number behind "1:" of a model scale. */
+  scale: [10, 500],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export const ARCH_PART_DEFAULTS = { smokeDia: 5, clearance: 0.2, brickDepth: 1.4 } as const;
 export const ARCH_PART_MAX_TEXT = 24;
+
+/**
+ * The model scale the catalogue's own sizes fit (Discussion #2855): O, 1:45. A door of the catalogue is about
+ * 25 x 46 mm with its frame, which is 1.1 x 2.1 m there. A part without a scale of its own is at this one.
+ */
+export const ARCH_PART_DRAWN_SCALE = 45;
+
+/** The model railway scales the part's settings offer by name; any other is typed in as the number behind "1:". */
+export const ARCH_PART_SCALES = [
+  { id: "O", ratio: 45 },
+  { id: "H0", ratio: 87 },
+  { id: "TT", ratio: 120 },
+  { id: "N", ratio: 160 },
+] as const;
+
+/**
+ * A scale as a part keeps it: the number behind "1:" within its limits, or undefined for the scale the catalogue is
+ * drawn at and for nonsense, so a part at 1:45 is saved as it always was.
+ */
+export function normalizeArchPartScale(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  const [lo, hi] = ARCH_PART_LIMITS.scale;
+  const scale = Math.round(Math.min(hi, Math.max(lo, value)) * 100) / 100;
+  return scale === ARCH_PART_DRAWN_SCALE ? undefined : scale;
+}
+
+/** The scale a part is at: its own, else the one the catalogue is drawn at. */
+export function archPartScale(fields: Pick<WorkplaneShape, "archPartScale">): number {
+  return normalizeArchPartScale(fields.archPartScale) ?? ARCH_PART_DRAWN_SCALE;
+}
+
+/** A size scaled by a factor and kept to a hundredth of a millimetre; a factor of 1 leaves it as it is. */
+function scaledSize(value: number, factor: number) {
+  return factor === 1 ? value : Math.round(value * factor * 100) / 100;
+}
 
 /** The fields of a shape the part is built from. */
 export type ArchPartFields = Pick<
@@ -103,13 +175,17 @@ export type ArchPartFields = Pick<
   | "archPartWidth"
   | "archPartHeight"
   | "archPartRelief"
+  | "archPartScale"
   | "archPartPanes"
   | "archPartArch"
   | "archPartOpenPanes"
   | "archPartLightHole"
   | "archPartHollow"
+  | "archPartPotUpright"
   | "archPartSmokeDia"
+  | "archPartBarWidth"
   | "archPartText"
+  | "archPartTextBothSides"
   | "archPartRoofAngle"
   | "archPartWall"
   | "archPartClearance"
@@ -123,13 +199,17 @@ export const ARCH_PART_FIELD_KEYS = [
   "archPartWidth",
   "archPartHeight",
   "archPartRelief",
+  "archPartScale",
   "archPartPanes",
   "archPartArch",
   "archPartOpenPanes",
   "archPartLightHole",
   "archPartHollow",
+  "archPartPotUpright",
   "archPartSmokeDia",
+  "archPartBarWidth",
   "archPartText",
+  "archPartTextBothSides",
   "archPartRoofAngle",
   "archPartWall",
   "archPartClearance",
@@ -159,18 +239,25 @@ export function normalizeArchPartText(value: unknown): string | undefined {
 export function archPartParams(fields: ArchPartFields): ArchPartParams {
   const model = archPartModelOf(fields.archPartModel);
   const d = model.defaults;
+  // At another scale the part's own sizes start smaller or larger by that much; a size set by hand is taken as it is.
+  const factor = ARCH_PART_DRAWN_SCALE / archPartScale(fields);
+  const w = clampTo(fields.archPartWidth, ARCH_PART_LIMITS.width, scaledSize(d.w, factor));
+  const h = clampTo(fields.archPartHeight, ARCH_PART_LIMITS.height, scaledSize(d.h, factor));
   return {
-    w: clampTo(fields.archPartWidth, ARCH_PART_LIMITS.width, d.w),
-    h: clampTo(fields.archPartHeight, ARCH_PART_LIMITS.height, d.h),
+    w,
+    h,
     wall: clampTo(fields.archPartWall, ARCH_PART_LIMITS.wall, d.wall),
-    relief: clampTo(fields.archPartRelief, ARCH_PART_LIMITS.relief, d.relief),
+    relief: clampTo(fields.archPartRelief, ARCH_PART_LIMITS.relief, scaledSize(d.relief, factor)),
     panes: Math.round(clampTo(fields.archPartPanes, ARCH_PART_LIMITS.panes, d.panes)),
     arch: clampTo(fields.archPartArch, ARCH_PART_LIMITS.arch, d.arch),
     windowEmpty: fields.archPartOpenPanes !== false,
     lightHole: fields.archPartLightHole !== false,
     chimneyHollow: fields.archPartHollow !== false,
+    chimneyPotUpright: fields.archPartPotUpright === true,
     smokeDia: clampTo(fields.archPartSmokeDia, ARCH_PART_LIMITS.smokeDia, ARCH_PART_DEFAULTS.smokeDia),
+    barWidth: archPartBarWidth(fields.archPartBarWidth, { w, h }),
     signText: normalizeArchPartText(fields.archPartText) ?? model.defaultText,
+    signBothSides: model.mount === "wallSign" && fields.archPartTextBothSides === true,
     roofAngle: clampTo(fields.archPartRoofAngle, ARCH_PART_LIMITS.roofAngle, d.roofAngle),
     clearance: clampTo(fields.archPartClearance, ARCH_PART_LIMITS.clearance, ARCH_PART_DEFAULTS.clearance),
     brickDepth: ARCH_PART_DEFAULTS.brickDepth,
@@ -178,18 +265,120 @@ export function archPartParams(fields: ArchPartFields): ArchPartParams {
   };
 }
 
+/** The three sizes that make a part larger or smaller as a whole: the scale and "Keep proportions" change them together. */
+const ARCH_PART_SIZE_FIELDS = [
+  ["archPartWidth", "width"],
+  ["archPartHeight", "height"],
+  ["archPartRelief", "relief"],
+] as const;
+
+/**
+ * The fields that bring a part to another scale (Discussion #2855): the scale itself, and each size set by hand scaled
+ * along within its limits. A size the part has from its catalogue entry stays unset and follows the scale by itself.
+ */
+export function archPartScalePatch(fields: ArchPartFields, scale: unknown): Partial<ArchPartFields> {
+  const next = normalizeArchPartScale(scale);
+  const factor = archPartScale(fields) / (next ?? ARCH_PART_DRAWN_SCALE);
+  const patch: Partial<ArchPartFields> = { archPartScale: next };
+  for (const [key, limit] of ARCH_PART_SIZE_FIELDS) {
+    const own = fields[key];
+    if (typeof own === "number" && Number.isFinite(own)) patch[key] = clampTo(scaledSize(own, factor), ARCH_PART_LIMITS[limit], own);
+  }
+  return patch;
+}
+
+/**
+ * A new width or height with the proportions kept (Discussion #2855): the other of the two and the relief change by
+ * the same factor. The factor stops where the width or the height would leave its limits, so the two keep their
+ * ratio; the relief, whose limits are much narrower, is only held within them. Any other change is passed on as it is.
+ */
+export function archPartProportionPatch(fields: ArchPartFields, patch: Partial<ArchPartFields>): Partial<ArchPartFields> {
+  const changed = (["archPartWidth", "archPartHeight"] as const).filter((key) => typeof patch[key] === "number");
+  if (changed.length !== 1) return patch;
+  const params = archPartParams(fields);
+  const [wLo, wHi] = ARCH_PART_LIMITS.width;
+  const [hLo, hHi] = ARCH_PART_LIMITS.height;
+  const asked = changed[0] === "archPartWidth" ? (patch.archPartWidth as number) / params.w : (patch.archPartHeight as number) / params.h;
+  if (!Number.isFinite(asked) || asked <= 0) return patch;
+  const factor = Math.min(wHi / params.w, hHi / params.h, Math.max(wLo / params.w, hLo / params.h, asked));
+  return {
+    ...patch,
+    archPartWidth: clampTo(scaledSize(params.w, factor), ARCH_PART_LIMITS.width, params.w),
+    archPartHeight: clampTo(scaledSize(params.h, factor), ARCH_PART_LIMITS.height, params.h),
+    archPartRelief: clampTo(scaledSize(params.relief, factor), ARCH_PART_LIMITS.relief, params.relief),
+  };
+}
+
+/**
+ * The widest bars a part takes: 3 mm, and on a large part twice the width its bars have by themselves, which is already
+ * beyond 3 mm from a smaller side of about 71 mm on. Under 15 mm it is a fifth of the smaller side (never under 1 mm):
+ * wider bars stood out of the frame on some parts.
+ */
+export function archPartBarWidthMax(params: Pick<ArchPartParams, "w" | "h">): number {
+  const large = 2 * archPartAutoBarWidth(params);
+  if (large > 3) return Math.min(ARCH_PART_LIMITS.barWidth[1], Math.ceil(large));
+  return Math.min(3, Math.max(1, Math.min(params.w, params.h) / 5));
+}
+
+/**
+ * A bar width of the part's own within its limits, or undefined for bars sized to the part. 0 or nonsense means "sized to
+ * the part" too, so clearing the field gives the automatic bars back.
+ */
+export function archPartBarWidth(value: number | undefined, size: Pick<ArchPartParams, "w" | "h">): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  return clampTo(value, [ARCH_PART_LIMITS.barWidth[0], archPartBarWidthMax(size)], value);
+}
+
+/**
+ * The bar width the generator uses when the part has none of its own: the frame is a tenth of the smaller side (at least
+ * 1.4 mm) and the bars 42 % of it, at least 0.75 mm. It is what the setting shows until it is changed.
+ */
+export function archPartAutoBarWidth(params: Pick<ArchPartParams, "w" | "h">): number {
+  const frame = Math.max(1.4, Math.min(params.w, params.h) * 0.1);
+  return Math.max(0.75, frame * 0.42);
+}
+
+/**
+ * The parts whose muntins, glazing bars or lead cames follow the bar width (tests/unit/archPart.test.ts builds every
+ * part with two widths and checks this list against what changes).
+ */
+export const ARCH_PART_BAR_MODELS: ReadonlySet<string> = new Set([
+  "cottage_rautenblei_steinpfosten", "cottage_stable_door", "cottage_vordach_eingang",
+  "cottage_bruchstein_sprossenfenster", "cottage_rundbogen_klein", "cottage_reetgaube_eyebrow",
+  "klinker_stichbogen_t_fenster", "klinker_stichbogen_oberlichttuer", "stichbogen_bretterlaeden_gitter",
+  "franz_bogenfenster_schlussstein", "bistro_glastuer_schlussstein", "hotel_bogensprossenfenster",
+  "symmetrische_ladenfront", "rechteckfenster_bretterlaeden", "engl_ladenfront", "viktorian_zwillingsbogen",
+  "arkadenbogen", "schiebefenster_georgian", "viktorian_kastenerker", "fabrik_rundbogen_strahlen",
+  "fabrik_nebentuer_faecher", "fabrikfenster_stichbogen", "industrietor_schiebe", "sheddach_oberlicht",
+  "western_falsefront", "western_verandatuere", "western_sprossenfenster", "spitzbogenfenster",
+  "gotik_zwillingslanzette", "gotik_rosette", "rundbogenfenster", "sprossenfenster_laeden", "blumenkastenfenster",
+  "rundfenster", "oberlichttuer", "stadthaustuer_quader_oberlicht", "erker", "satteldachgaube", "spitzgaube", "rundgaube", "schleppgaube",
+]);
+
+/** Whether the bar width changes the part as it is set: the town house door has bars only in a divided skylight. */
+export function archPartShowsBarWidth(model: ArchPartModel, panes: number): boolean {
+  return ARCH_PART_BAR_MODELS.has(model.id) && (model.id !== "stadthaustuer_quader_oberlicht" || panes >= 2);
+}
+
 /** Which of the settings mean something for this model. */
 export function archPartOffers(model: ArchPartModel) {
   return {
     arch: Boolean(model.hasArch),
     panes: true,
+    /** Muntins or glazing bars whose width can be set. */
+    bars: ARCH_PART_BAR_MODELS.has(model.id),
     glass: Boolean(model.hasGlass),
     lightHole: Boolean(model.hasGlass),
     chimney: Boolean(model.isChimney),
     text: Boolean(model.hasSign),
+    /** A hanging sign, seen from both ways along the street: its text on both sides of the board. */
+    textBothSides: model.mount === "wallSign",
     roof: model.mount === "roof",
-    /** A cutout to make: a light behind its panes, an opening under a dormer, or a flue down through the roof. */
-    cutout: Boolean(model.hasGlass) || model.mount === "roof",
+    /**
+     * A cutout to make: a light behind its panes, an opening under a dormer, a flue down through the roof, or the
+     * arched top of the recess under the brick arch.
+     */
+    cutout: Boolean(model.hasGlass) || model.mount === "roof" || model.id === ARCH_PART_RECESS_ARCH,
     /** Whether the print pose differs from the mount pose. */
     printPose: model.mount === "wallSign" || Boolean(model.isChimney) || model.id === "cottage_aussenkamin",
   };
@@ -222,6 +411,8 @@ export type ArchPartBuild = {
   natural: { width: number; height: number; depth: number };
   /** A point of the generator's frame in this one; null in a pose the generator turned itself (print). */
   toLocal: ((x: number, y: number, z: number) => Vec3) | null;
+  /** The print pose needs the same transform for its CAD sections, without clipping at the mount. */
+  printPoint?: (x: number, y: number, z: number) => Vec3;
 };
 
 const buildCache = new Map<string, ArchPartBuild>();
@@ -266,7 +457,7 @@ export function archPartBuild(fields: ArchPartFields): ArchPartBuild {
   const model = archPartModelOf(fields.archPartModel);
   const params = archPartParams(fields);
   const pose: ArchPartPose = fields.archPartPose === "print" ? "print" : "mount";
-  const scene = buildScene(model, params, true, false);
+  const scene = buildScene(model, params, true, false, true);
   const map = poseMap(model, params, pose);
   const source = map ? scene.part : orientPartForPrintBed(scene.part, model, params);
   const tris = source.stlTris;
@@ -295,6 +486,7 @@ export function archPartBuild(fields: ArchPartFields): ArchPartBuild {
     colors[index * 3 + 1] = color[1];
     colors[index * 3 + 2] = color[2];
   });
+  const print = source.posePoint;
   const build: ArchPartBuild = {
     model,
     params,
@@ -304,6 +496,10 @@ export function archPartBuild(fields: ArchPartFields): ArchPartBuild {
     pieces: Int32Array.from(source.stlPieces),
     colors,
     natural: { width: Math.max(0.01, maxX - minX), height: Math.max(0.01, maxY - baseY), depth: Math.max(0.01, maxZ - minZ) },
+    printPoint: print ? (x,y,z) => {
+      const [px,py,pz] = print(x,y,z);
+      return [px - cx, py - baseY, pz - cz];
+    } : undefined,
     toLocal: map
       ? (x, y, z) => {
           const [px, py, pz] = map(x, y, z);
@@ -411,34 +607,61 @@ function shellsOf(positions: ArrayLike<number>, pieces: ArrayLike<number>): Shel
   }
   const closed: Shells["closed"] = [];
   const rest: number[] = [];
+  // Appended in a loop: spread into push, a piece of more than about 130,000 triangles overflows the call stack (V8).
+  const append = (into: number[], items: readonly number[]) => {
+    for (let index = 0; index < items.length; index += 1) into.push(items[index]);
+  };
   for (const [piece, triangles] of byPiece) {
     if (piece < 0) {
-      rest.push(...triangles);
+      append(rest, triangles);
       continue;
     }
     const shell = welded(positions, triangles);
     if (shell.closed) closed.push(shell);
-    else rest.push(...triangles);
+    else append(rest, triangles);
   }
   const open: number[] = [];
   // Loose triangles and pieces left open may still close together (a pyramid roof drawn face by face).
   for (const group of connectedGroups(positions, rest)) {
     const shell = welded(positions, group);
     if (shell.closed) closed.push(shell);
-    else open.push(...group);
+    else append(open, group);
   }
   return { closed, open };
 }
 
+/** How far (mm) each closed piece of a part grows on its inner sides where pieces only touch (see unionArchPartShells). */
+const ARCH_PART_TOUCH_OVERLAP = 1e-3;
+
 /**
- * The closed shells joined into one body by Manifold, cut off below y = 0 with `trim`; null when it refuses them. Nine
- * numbers per triangle.
+ * The joined body: `positions` its triangles, nine numbers each, as the view draws them; `points` and `corners` the same
+ * body as the kernel made it, its triangles sharing their points; `open` the triangles of the pieces left open.
  */
-export function unionArchPartShells(runtime: ManifoldToplevel, positions: ArrayLike<number>, pieces: ArrayLike<number>, trim = false): { positions: Float32Array; open: number[] } | null {
+type JoinedArchPart = { positions: Float32Array; points: Float32Array; corners: Uint32Array; open: number[] };
+
+/**
+ * The closed shells joined into one body by Manifold, cut off below y = 0 with `trim`; null when it refuses them. Where
+ * pieces only touch (a dormer's roof resting on its walls), they are joined again with each shell grown by
+ * ARCH_PART_TOUCH_OVERLAP only on sides strictly inside the plain body's outer box, so that the body is one piece
+ * (#2899) without shifting its outer dimensions.
+ */
+export function unionArchPartShells(runtime: ManifoldToplevel, positions: ArrayLike<number>, pieces: ArrayLike<number>, trim = false): JoinedArchPart | null {
   const { closed, open } = shellsOf(positions, pieces);
   const made: { delete(): void }[] = [];
+  const collapse = (raw: ReturnType<ManifoldToplevel["Manifold"]["union"]>) => {
+    let joined = raw;
+    // Bricks that only touch along a line (rings of different counts) leave shells without volume; they are dropped.
+    const parts = joined.decompose();
+    made.push(...parts);
+    const solid = parts.filter((piece) => Math.abs(piece.volume()) > 1e-6);
+    if (parts.length > 1 && solid.length && solid.length < parts.length) {
+      joined = runtime.Manifold.compose(solid);
+      made.push(joined);
+    }
+    return { joined, count: solid.length };
+  };
   try {
-    const solids = [];
+    const solids: ReturnType<ManifoldToplevel["Manifold"]["ofMesh"]>[] = [];
     for (const shell of closed) {
       const mesh = new runtime.Mesh({ numProp: 3, vertProperties: Float32Array.from(shell.points), triVerts: Uint32Array.from(shell.corners), tolerance: 1e-5 });
       mesh.merge();
@@ -453,22 +676,70 @@ export function unionArchPartShells(runtime: ManifoldToplevel, positions: ArrayL
       }
     }
     if (!solids.length) return null;
-    let joined = runtime.Manifold.union(solids);
-    made.push(joined);
+    let plainJoined = runtime.Manifold.union(solids);
+    made.push(plainJoined);
     if (trim) {
-      joined = joined.trimByPlane([0, 1, 0], 0);
-      made.push(joined);
+      plainJoined = plainJoined.trimByPlane([0, 1, 0], 0);
+      made.push(plainJoined);
+    }
+    const plain = collapse(plainJoined);
+    // Pieces that only touch stay apart in the kernel; joined with other parts later they meet along faces of no
+    // thickness, where the kernel lays its triangles awry. Grown by a thousandth of a millimetre only on sides strictly
+    // inside the plain body's outer box, they overlap and become one piece without moving the part's outer dimensions.
+    let joined = plain.joined;
+    if (plain.count > 1) {
+      const outer = plain.joined.boundingBox();
+      const grownSolids: typeof solids = [];
+      for (const solid of solids) {
+        let piece = solid;
+        if (trim) {
+          piece = solid.trimByPlane([0, 1, 0], 0);
+          made.push(piece);
+          if (piece.isEmpty()) continue;
+        }
+        const b = piece.boundingBox();
+        const lo0 = b.min[0] > outer.min[0] + 1e-6 ? b.min[0] - ARCH_PART_TOUCH_OVERLAP : b.min[0];
+        const lo1 = b.min[1] > outer.min[1] + 1e-6 ? b.min[1] - ARCH_PART_TOUCH_OVERLAP : b.min[1];
+        const lo2 = b.min[2] > outer.min[2] + 1e-6 ? b.min[2] - ARCH_PART_TOUCH_OVERLAP : b.min[2];
+        const hi0 = b.max[0] < outer.max[0] - 1e-6 ? b.max[0] + ARCH_PART_TOUCH_OVERLAP : b.max[0];
+        const hi1 = b.max[1] < outer.max[1] - 1e-6 ? b.max[1] + ARCH_PART_TOUCH_OVERLAP : b.max[1];
+        const hi2 = b.max[2] < outer.max[2] - 1e-6 ? b.max[2] + ARCH_PART_TOUCH_OVERLAP : b.max[2];
+        if (lo0 === b.min[0] && lo1 === b.min[1] && lo2 === b.min[2] && hi0 === b.max[0] && hi1 === b.max[1] && hi2 === b.max[2]) {
+          grownSolids.push(piece);
+          continue;
+        }
+        const sx = b.max[0] - b.min[0] > 1e-9 ? (hi0 - lo0) / (b.max[0] - b.min[0]) : 1;
+        const sy = b.max[1] - b.min[1] > 1e-9 ? (hi1 - lo1) / (b.max[1] - b.min[1]) : 1;
+        const sz = b.max[2] - b.min[2] > 1e-9 ? (hi2 - lo2) / (b.max[2] - b.min[2]) : 1;
+        const tx = lo0 - b.min[0] * sx;
+        const ty = lo1 - b.min[1] * sy;
+        const tz = lo2 - b.min[2] * sz;
+        const moved = piece.transform([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, tx, ty, tz, 1] as Parameters<typeof piece.transform>[0]);
+        made.push(moved);
+        grownSolids.push(moved);
+      }
+      if (grownSolids.length) {
+        const grownRaw = runtime.Manifold.union(grownSolids);
+        made.push(grownRaw);
+        const grown = collapse(grownRaw);
+        if (grown.count < plain.count) joined = grown.joined;
+      }
     }
     const mesh = joined.getMesh();
     const out = new Float32Array(mesh.triVerts.length * 3);
+    const points = new Float32Array(mesh.numVert * 3);
     for (let i = 0; i < mesh.triVerts.length; i += 1) {
       const at = mesh.triVerts[i] * mesh.numProp;
       out[i * 3] = mesh.vertProperties[at];
       out[i * 3 + 1] = mesh.vertProperties[at + 1];
       out[i * 3 + 2] = mesh.vertProperties[at + 2];
     }
+    for (let v = 0; v < mesh.numVert; v += 1) {
+      for (let k = 0; k < 3; k += 1) points[v * 3 + k] = mesh.vertProperties[v * mesh.numProp + k];
+    }
+    const corners = Uint32Array.from(mesh.triVerts);
     (mesh as unknown as { delete?: () => void }).delete?.();
-    return { positions: out, open };
+    return { positions: out, points, corners, open };
   } catch {
     return null;
   } finally {
@@ -496,7 +767,10 @@ function picked(positions: ArrayLike<number>, triangles: readonly number[]) {
   return out;
 }
 
-function joinedPositions(positions: Float32Array, pieces: Int32Array, joinOpen: boolean, trim: boolean) {
+const joinedCache = new WeakMap<ManifoldToplevel, Map<string, JoinedArchPart | null>>();
+
+/** The pieces joined by the kernel (kept for the last few under `cacheKey`); null before it has loaded or when it refuses them. */
+function joinedBody(positions: Float32Array, pieces: Int32Array, trim: boolean, cacheKey?: string): JoinedArchPart | null {
   const runtime = loadedManifoldRuntime();
   if (!runtime) {
     try {
@@ -504,9 +778,28 @@ function joinedPositions(positions: Float32Array, pieces: Int32Array, joinOpen: 
     } catch {
       // Where the kernel cannot be fetched (a unit test), the pieces stay as they are.
     }
-    return positions;
+    return null;
+  }
+  if (cacheKey === undefined) return unionArchPartShells(runtime, positions, pieces, trim);
+  let byKey = joinedCache.get(runtime);
+  if (!byKey) {
+    byKey = new Map();
+    joinedCache.set(runtime, byKey);
+  }
+  const cached = byKey.get(cacheKey);
+  if (cached !== undefined) {
+    byKey.delete(cacheKey);
+    byKey.set(cacheKey, cached);
+    return cached;
   }
   const joined = unionArchPartShells(runtime, positions, pieces, trim);
+  byKey.set(cacheKey, joined);
+  while (byKey.size > BUILD_CACHE_SIZE) byKey.delete(byKey.keys().next().value!);
+  return joined;
+}
+
+function joinedPositions(positions: Float32Array, pieces: Int32Array, joinOpen: boolean, trim: boolean, cacheKey?: string) {
+  const joined = joinedBody(positions, pieces, trim, cacheKey);
   if (!joined) return positions;
   if (!joinOpen || !joined.open.length) return joined.positions;
   const open = picked(positions, joined.open);
@@ -516,20 +809,45 @@ function joinedPositions(positions: Float32Array, pieces: Int32Array, joinOpen: 
   return out;
 }
 
+/** What the part (or its cutout) is joined from, the key it is kept under, and how its box stretches it. */
+function joinSource(shape: ArchPartFields & Sized) {
+  if (shape.archPartCutout) {
+    const cutout = archPartCutoutBuild(shape);
+    const key = `cutout|${buildKey({ ...shape, archPartCutout: undefined, archPartPose: "mount" })}`;
+    return { positions: cutout.positions, pieces: cutout.pieces, trim: false, key, stretch: stretchOf(cutout.natural, shape) };
+  }
+  const build = archPartBuild(shape);
+  // In the mount pose the plane glued on is y = 0: what runs on below it goes.
+  const trim = build.toLocal !== null;
+  return { positions: build.positions, pieces: build.pieces, trim, key: `part|${buildKey(shape)}|${trim ? 1 : 0}`, stretch: stretchOf(build.natural, shape) };
+}
+
+/**
+ * The part's body as the kernel joined it, its triangles sharing their points (`corners`, three per triangle, into
+ * `points`, three numbers each), without the pieces left open, and how its box stretches it per axis; null before the
+ * kernel has loaded. The points are the kernel's own, not stretched: moved or scaled in 32 bits they would fold the
+ * hair-thin triangles of the union over, and the kernel would mend those when it reads them in.
+ *
+ * A tool that builds a solid of the part takes this rather than its triangles: welding the triangles again by where
+ * their points lie also glues together points the kernel kept apart (along those hair-thin triangles), and the kernel
+ * then mends that by laying a triangle across an opening, a stray pane in a dormer's window grouped with its roof
+ * (#2899).
+ */
+export function archPartIndexedBody(shape: ArchPartFields & Sized): { points: Float32Array; corners: Uint32Array; stretch: Vec3 } | null {
+  const source = joinSource(shape);
+  const joined = joinedBody(source.positions, source.pieces, source.trim, source.key);
+  if (!joined || !joined.corners.length) return null;
+  return { points: joined.points, corners: joined.corners, stretch: source.stretch };
+}
+
 /**
  * The part's triangles at the size of its box, nine numbers each: one closed body once the kernel has loaded.
  * `withOpen` adds the few pieces that are not closed (a flat lid on a chimney pot) for the view; a solid for the export
  * and the booleans leaves them out.
  */
 export function archPartTriangles(shape: ArchPartFields & Sized, withOpen = true): Float32Array {
-  if (shape.archPartCutout) {
-    const cutout = archPartCutoutBuild(shape);
-    return stretched(joinedPositions(cutout.positions, cutout.pieces, withOpen, false), stretchOf(cutout.natural, shape));
-  }
-  const build = archPartBuild(shape);
-  // In the mount pose the plane glued on is y = 0: what runs on below it goes.
-  const joined = joinedPositions(build.positions, build.pieces, withOpen, build.toLocal !== null);
-  return stretched(joined, stretchOf(build.natural, shape));
+  const source = joinSource(shape);
+  return stretched(joinedPositions(source.positions, source.pieces, withOpen, source.trim, source.key), source.stretch);
 }
 
 /** A piece of a part as "Separate parts" takes it out: all of the part in one colour of the catalogue. */
@@ -645,9 +963,16 @@ function addRoofFlue(mb: MeshBuilder, cx: number, cz: number, r: number, tanA: n
 /** The cutout of a part in the generator's frame: what goes through the wall or the roof behind it. */
 function cutoutMesh(model: ArchPartModel, params: ArchPartParams, scene: ArchPartScene) {
   const mb = new MeshBuilder();
+  mb.prisms = new Map();
   const color: Color = [0.98, 0.52, 0.16];
   // Just past the face glued on, so the cut opens the wall's face; the part sits on that face and is not touched.
   const over = 0.05;
+  if (model.id === ARCH_PART_RECESS_ARCH) {
+    // The recess's arched top under the brick arch (Discussion #2676): the opening from the springing line up, as deep
+    // as the wall setting, which here is the recess's depth; a hair lower, so it joins the recess's own hole below.
+    for (const loop of scene.holeList) addLoopPrism(mb, loop.map(([x, y]) => [x, y <= 1e-9 ? -0.05 : y]), -params.wall, over, color);
+    return mb;
+  }
   if (model.mount !== "roof") {
     if (params.lightHole && model.hasGlass) for (const loop of scene.lightList) addLoopPrism(mb, loop, -params.wall - 1, over, color);
     return mb;
@@ -702,6 +1027,7 @@ export function archPartCutoutBuild(fields: ArchPartFields) {
   const natural = { width: Math.max(0.01, maxX - minX), height: Math.max(0.01, maxY - minY), depth: Math.max(0.01, maxZ - minZ) };
   return {
     positions: raw,
+    prisms: mesh.prisms,
     pieces: Int32Array.from(mesh.stlPieces),
     natural,
     /** Its box's middle less the part's box's middle, in the part's frame at natural size. */
@@ -733,4 +1059,122 @@ export function archPartOutlines(shape: ArchPartFields & Sized): Vec3[][] {
       return [x * sx, y * sy, z * sz] as Vec3;
     }),
   );
+}
+
+/** Maximum distinct prism ids sent to `archPartSolid` so exact prepare stays under ~4 s and faster than mesh sewing. */
+export const ARCH_SOLID_MAX_IDS = 250;
+function polygonArea2D(pts: readonly [number, number][]) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const j = (i + 1) % pts.length;
+    a += pts[i][0] * pts[j][1] - pts[j][0] * pts[i][1];
+  }
+  return a * 0.5;
+}
+
+/** 0 = disjoint, 1 = strict interior crossing, 2 = touch or collinear overlap. */
+function segCross2D(a: readonly [number, number], b: readonly [number, number], c: readonly [number, number], d: readonly [number, number]) {
+  const rx = b[0] - a[0], ry = b[1] - a[1];
+  const sx = d[0] - c[0], sy = d[1] - c[1];
+  const denom = rx * sy - ry * sx;
+  const qpx = c[0] - a[0], qpy = c[1] - a[1];
+  if (Math.abs(denom) < 1e-12) {
+    if (Math.abs(qpx * ry - qpy * rx) > 1e-9) return 0;
+    const r2 = rx * rx + ry * ry;
+    if (r2 < 1e-14) return 0;
+    const t0 = (qpx * rx + qpy * ry) / r2;
+    const t1 = ((d[0] - a[0]) * rx + (d[1] - a[1]) * ry) / r2;
+    return Math.max(t0, t1) > 1e-7 && Math.min(t0, t1) < 1 - 1e-7 ? 2 : 0;
+  }
+  const t = (qpx * sy - qpy * sx) / denom;
+  const u = (qpx * ry - qpy * rx) / denom;
+  if (t > 1e-7 && t < 1 - 1e-7 && u > 1e-7 && u < 1 - 1e-7) return 1;
+  if (t >= -1e-7 && t <= 1 + 1e-7 && u >= -1e-7 && u <= 1 + 1e-7) return 2;
+  return 0;
+}
+
+/** Whether a 2D prism outline has non-zero area and no self-intersections other than a splittable bowtie quad. */
+function isUsableOutline2D(raw: readonly (readonly number[])[], allowBowtieQuad: boolean): boolean {
+  const pts: [number, number][] = [];
+  for (const p of raw) {
+    if (p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) return false;
+    const prev = pts[pts.length - 1];
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 1e-7) pts.push([p[0], p[1]]);
+  }
+  while (pts.length > 1 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) <= 1e-7) pts.pop();
+  if (pts.length < 3 || Math.abs(polygonArea2D(pts)) < 1e-7) return false;
+  let strictCrossings = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    for (let j = i + 2; j < pts.length; j += 1) {
+      if (i === 0 && j === pts.length - 1) continue;
+      const hit = segCross2D(a, b, pts[j], pts[(j + 1) % pts.length]);
+      if (hit === 2) return false;
+      if (hit === 1) strictCrossings += 1;
+    }
+  }
+  if (strictCrossings === 0) return true;
+  return allowBowtieQuad && raw.length === 4 && pts.length === 4 && strictCrossings === 1;
+}
+
+/** Send only closed prisms in the editor's frame. If even one piece has no profile the entire part keeps its mesh. */
+export function archSolidPlan(shape: WorkplaneShape): ArchSolidPlan | null {
+  const cut = shape.archPartCutout ? archPartCutoutBuild(shape) : null;
+  const build = archPartBuild(cut ? { ...shape, archPartPose: "mount", archPartCutout: undefined } : shape);
+  const { scene } = build;
+  const toLocal = build.toLocal ?? build.printPoint;
+  const { pieces, natural } = cut ?? build;
+  const known = cut ? cut.prisms : scene.part.prisms;
+  if (!toLocal || !known || !pieces.length) return null;
+  // Keep the worker responsive on a long custom inscription or a very dense brick course.
+  const ids = new Set(pieces);
+  if (ids.size > ARCH_SOLID_MAX_IDS) return null;
+  const [sx, sy, sz] = stretchOf(natural, shape);
+  const [cx, cy, cz] = cut?.offset ?? [0, 0, 0];
+  const prisms: ArchSolidPlan["prisms"] = [];
+  let trim = false;
+  let points = 0;
+  const extras = cut ? undefined : scene.part.loosePrisms;
+  if (ids.has(-1) && !extras?.length) return null;
+  const recipe = Array.from(ids).flatMap((id) => (id === -1 ? (extras ?? []) : [known.get(id)]));
+  const local = (a: number, b: number, c: number) => {
+    const [x, y, z] = toLocal(a, b, c);
+
+    return { x: (x - cx) * sx, y: (y - (cut ? cy + (build.natural.height - natural.height) / 2 : 0)) * sy, z: (z - cz) * sz };
+  };
+  for (const piece of recipe) {
+    if (!piece) return null;
+    const { points: outline, axis, from, to } = piece;
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from + 1e-7) return null;
+    if (!isUsableOutline2D(outline, !piece.top && !piece.bore)) return null;
+    if (piece.top) {
+      if (piece.top.length === 1) {
+        if (piece.top[0].length < 2 || !Number.isFinite(piece.top[0][0]) || !Number.isFinite(piece.top[0][1])) return null;
+      } else if (piece.top.length !== outline.length || !isUsableOutline2D(piece.top, false)) {
+        return null;
+      }
+    }
+    points += outline.length;
+    if (points > 1100) return null;
+    const at = ([a, b]: number[], h: number) => (axis === "z" ? local(a, b, h) : axis === "y" ? local(a, h, b) : local(h, b, a));
+    const base = outline.map((p) => at(p, from));
+    const top = at(outline[0], to);
+    const vector = { x: top.x - base[0].x, y: top.y - base[0].y, z: top.z - base[0].z };
+    if (!cut && build.toLocal && base.some((p) => Math.min(p.y, p.y + vector.y) < -1e-6)) trim = true;
+    if (piece.bore) {
+      const { x, z, radius } = piece.bore;
+      if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius <= 1e-7) return null;
+      const ys = axis === "y" ? [from, to] : outline.map((p) => p[1]);
+      const y = Math.min(...ys) - 1;
+      const height = Math.max(...ys) + 1 - y;
+      if (!Number.isFinite(height) || height <= 1e-7) return null;
+      const origin = local(x, y, z),
+        i = local(x + 1, y, z),
+        j = local(x, y, z - 1),
+        k = local(x, y + 1, z);
+      const matrix = (["x", "y", "z"] as const).flatMap((a) => [i[a] - origin[a], j[a] - origin[a], k[a] - origin[a], origin[a]]);
+      prisms.push({ base, vector, bore: { radius, height, matrix } });
+    } else prisms.push({ base, vector, top: piece.top?.map((p) => at(p, to)) });
+  }
+  return { prisms, trim };
 }

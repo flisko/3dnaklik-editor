@@ -18,7 +18,7 @@ Si tu navegador lo permite, en la página de inicio aparece un aviso con {{ui:in
 
 Puedes cerrar el aviso de la página de inicio con {{ui:installHint.dismiss}}. Si abres por segunda vez la aplicación instalada en Chrome o Edge, trae al frente la ventana que ya está abierta en lugar de abrir otra.
 
-En un ordenador, un layerling instalado con Chrome o Edge se registra además como programa para los archivos `.lyl`: un doble clic en un diseño, en el explorador de archivos, lo abre en layerling, y [[Ctrl]]+[[S]] guarda en ese mismo archivo. En Android no funciona, porque allí el navegador no permite asociar tipos de archivo a las aplicaciones web instaladas; abre el diseño con {{ui:dashboard.importGeometry}} en la página de inicio.
+En un ordenador, un layerling instalado con Chrome o Edge se registra además como programa para los archivos `.lyl`: un doble clic en un diseño, en el explorador de archivos, lo abre en layerling, y [[Ctrl]]+[[S]] guarda en ese mismo archivo. Hace lo mismo con los archivos `.stl` y `.3mf`, que se abren como un diseño nuevo, igual que con {{ui:dashboard.importGeometry}} en la página de inicio. Para que layerling sea el programa predeterminado para ellos, elígelo en Abrir con y deja que el sistema lo use siempre. En Android no funciona, porque allí el navegador no permite asociar tipos de archivo a las aplicaciones web instaladas; abre el diseño con {{ui:dashboard.importGeometry}} en la página de inicio.
 
 ## Actualizaciones
 
@@ -30,7 +30,7 @@ Cuando layerling está abierto en varias pestañas, se vigilan unas a otras: si 
 
 ## Idioma y aspecto
 
-El idioma se elige arriba a la derecha, en la lista de idiomas. El tema, a su lado, ofrece {{ui:theme.short.system}} (sigue al sistema operativo), {{ui:theme.short.light}}, {{ui:theme.short.dark}} y {{ui:theme.short.graphite}}, un gris oscuro neutro.
+El idioma se elige arriba a la derecha, en la lista de idiomas. El tema, a su lado, ofrece {{ui:theme.short.system}} (sigue al sistema operativo), {{ui:theme.short.light}}, {{ui:theme.short.silver}}, {{ui:theme.short.dark}} y {{ui:theme.short.graphite}}, un gris oscuro neutro.
 
 Si solo necesitas unos pocos, {{ui:common.languageChoose}} al final de la lista deja solo los que marques; {{ui:common.languageShowAll}} los devuelve todos.
 
@@ -43,6 +43,17 @@ layerling es software libre (AGPL-3.0) y puedes hacerlo funcionar en tu propio o
 - **Exportación estática:** El resultado son archivos normales que cualquier servidor web puede servir. Tienen que ir en la raíz de una dirección (`https://layerling.example.com/` o `http://192.168.0.5:8080/`), no en una subcarpeta ni abiertos desde el disco; el README explica los pasos. Con una carpeta `store` con permiso de escritura junto a `index.html` y PHP en el servidor, se convierte además en el almacenamiento compartido de los diseños.
 
 El puente MCP para asistentes de IA solo existe en el servidor de desarrollo o en una copia que alojes tú mismo y que lo active: consulta [Construir con una IA](chapter:ai-with-mcp).
+
+## Usar layerling en colegios y clases
+
+layerling no necesita cuenta ni registro, así que una clase puede empezar de inmediato en el navegador o en la aplicación instalada sin conexión. Los códigos de clase integrados, los inicios de sesión de alumnos o las listas de seguimiento de tutoriales no forman parte de layerling a propósito, pero sus ajustes y opciones de servidor cubren las configuraciones habituales de un aula:
+
+- **Controles familiares y una barra de herramientas despejada:** {{ui:workspace.classicLook}} configura el plano de trabajo blanco, la cuadrícula milimétrica, las líneas de arista y la luz superior conocidos de Tinkercad, y {{ui:workspace.selectBeforeMoving}} evita arrastres accidentales. Para cursos más jóvenes, {{ui:workspace.simpleMode}} (un enlace terminado en `?mode=simple`, o `LAYERLING_SIMPLE_MODE=always` en un servidor) reduce la cinta y la biblioteca de formas a las herramientas esenciales, agranda los botones y quita los enlaces externos de la página de inicio. En un servidor propio, `LAYERLING_EDITOR_PROFILE` permite adaptar herramientas concretas de la cinta y valores predeterminados para cada clase.
+- **Diseños de partida e instrucciones de la práctica:** Un archivo `.lyl` no solo lleva los cuerpos 3D y su historial, sino también [notas](chapter:measuring-and-notes) fijadas en el plano de trabajo o en las piezas y [{{ui:editor.attachments}}](chapter:files-and-saving) (fichas de trabajo en `.md`, `.txt`, imágenes o PDF). Entrega un archivo `.lyl` inicial a medio hacer para que el alumnado lo abra, o déjalo en una carpeta compartida del servidor donde elijan {{ui:dashboard.openCopy}} para que cada estudiante trabaje en su propia copia sin alterar la plantilla.
+- **Almacenamiento central en la red o el servidor del centro:** En ordenadores compartidos del aula donde se borran los datos del navegador o el alumnado cambia de puesto, ejecuta layerling con `LAYERLING_SHARED_PROJECTS_DIR` y `LAYERLING_NEW_DESIGNS_ON_SERVER=always` (consulta [`docs/docker`](https://github.com/henmedia/layerling/blob/main/docs/docker/README.md)) para que {{ui:dashboard.newOnServer}} quede fijo activado y cada diseño se guarde como archivo `.lyl` en el servidor.
+- **Carpetas separadas por estudiante y revisión docente:** En una red local de aula de confianza, las subcarpetas por grupo o estudiante dentro de la carpeta compartida del servidor permiten al docente abrir cualquier diseño directamente desde la página de inicio cuando alguien necesita ayuda. Donde cada estudiante deba iniciar sesión y ver únicamente sus propios archivos, coloca delante de layerling un proxy inverso con autenticación (HTTP Basic Auth o el inicio de sesión único del centro, como Authelia, oauth2-proxy o Cloudflare Access) y define `LAYERLING_USER_HEADER`: cada estudiante obtiene una carpeta aislada `.users/<user>/`, mientras que el profesorado puede revisar, copiar archivos en ella o abrir cualquier `.users/<user>/*.lyl` desde el directorio del servidor.
+- **Acceso para docentes:** Pon en `LAYERLING_TEACHERS` los nombres de inicio de sesión de los docentes, separados por comas (por ejemplo `LAYERLING_TEACHERS=profe@escuela.es`). Su pestaña del servidor muestra entonces una carpeta {{ui:shared.studentsFolder}} con las carpetas de todos los alumnos, solo lectura: al abrir el diseño de un alumno se crea una copia en la carpeta propia del docente, y el archivo del alumno queda como está.
+- **Una herramienta de clases ya hecha:** [classling](https://github.com/ProggroP/classling) es un proyecto independiente (AGPL-3.0), no forma parte de layerling y no lo hemos probado. Los profesores crean clases con un código, los alumnos entran con el código de la clase y un apodo, sin correo electrónico, y los profesores reparten diseños de partida y ven el trabajo de todos. Funciona en un alojamiento PHP normal delante de la exportación de layerling sin modificar y usa `LAYERLING_USER_HEADER` y `LAYERLING_TEACHERS`.
 
 ## Ayuda y comentarios
 

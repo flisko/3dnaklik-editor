@@ -40,14 +40,14 @@ Kostenlos, ohne Konto, ohne Installation: **https://layerling.com/** öffnen und
 
 ## Was du damit machen kannst
 
-- **Bauen, wie du es kennst** – Formen auf die Platte ziehen, zu Löchern machen, gruppieren, ausrichten, an anderen Teilen einrasten, mit Alt-Ziehen kopieren. Genaue Maße und Positionen eintippen, wenn du sie brauchst, die Arbeitsebene auf jede Fläche legen, Formen auf schräge Flächen setzen.
+- **Bauen, wie du es kennst** – Formen auf die Platte ziehen, zu Löchern machen, gruppieren, ausrichten, an anderen Teilen einrasten, mit Alt-Ziehen kopieren. Genaue Maße und Positionen eintippen, wenn du sie brauchst, die Arbeitsebene auf jede Fläche legen, Formen auf schräge Flächen setzen. Ordner halten eine lange Objektliste übersichtlich.
 - **Kanten fertig machen** – jede Kante fasen oder verrunden, auch nach innen gewölbt, und später ändern oder wieder entfernen. Die Geometrie bleibt exakt.
 - **Zeichnen und formen** – Skizzen mit genauen Längen und Winkeln, extrudiert, gedreht, entlang eines Pfads gezogen oder zu einem Übergang verbunden; ein Foto in Linien nachgezeichnet. Einen Körper auf gleichmäßige Wand aushöhlen, an einer Ebene teilen oder strecken, versetzen, stanzen, umhüllen, schneiden.
-- **Teile, die zusammenpassen** – Gewinde (metrisch, UNC/UNF, G und NPT), Schrauben, Muttern und Gewindebohrungen, Löcher für Einschmelzmuttern und Magnete, Deckel mit Schnappverschluss oder Riegel, druckfertige Scharniere, Zahnräder und GT2-Riemenscheiben, und eine Spielprüfung vor dem Druck.
-- **Fertige Helfer** – über hundert Formen und Werkzeuge: Gridfinity-Boxen und -Grundplatten, Raspberry-Pi-Platinen und Ausschnitte für Buchsen, Lüfter, Federn, Vasen, Lochmuster und Oberflächentexturen, Gussformen, Ausstechformen, Flexi-Figuren, Namensschilder.
+- **Teile, die zusammenpassen** – Gewinde (metrisch, UNC/UNF, G und NPT), Schrauben, Muttern und Gewindebohrungen, Löcher für Einschmelzmuttern und Magnete, Deckel mit Schnappverschluss, Riegel oder Dichtung, druckfertige Scharniere und Energieketten, Zahnräder (einschließlich Schnecke und gekehltem Schneckenrad), GT2-, Keil- und Seilrollen (mit wahlweisem Anlaufring oder Kugellagersitz), und eine Spielprüfung vor dem Druck.
+- **Fertige Helfer** – über hundert Formen und Werkzeuge: Gridfinity-Boxen und -Grundplatten, Raspberry-Pi-Platinen und Ausschnitte für Buchsen, Lüfter, Federn, Vasen, Lochmuster und Oberflächentexturen, Gussformen, Ausstechformen, Flexi-Figuren, Namensschilder, Text entlang einer Kurve.
 - **Gut drucken** – über 230 Druckerplatten, mehrere Platten pro Entwurf, markierte Überhänge, eine Druckprüfung, die dünne Wände und schwebende Teile findet, Stützrippen, und Bemalen für den Mehrfarbdruck.
 - **Dateien rein, Dateien raus** – STL, OBJ, 3MF, STEP, SVG und DXF importieren und ein heruntergeladenes Netz zu einem exakten Körper machen. STL, 3MF und OBJ mit Farben, STEP, SVG, DXF und eine Zeichnung 1:1 als PDF exportieren.
-- **Deine Arbeitsweise** – 27 Sprachen, Millimeter oder Zoll, Maustasten wie im Slicer, 3D-Maus, Tablet und Stift, Befehlssuche (Strg+K), eigene Tasten und ein eigenes Menüband, und ein einfacher Modus für Schulklassen.
+- **Deine Arbeitsweise** – 27 Sprachen, Millimeter oder Zoll, Maustasten wie im Slicer oder CAD-Programm, 3D-Maus, Tablet und Stift, Befehlssuche (Strg+K), eigene Tasten und ein eigenes Menüband, und ein einfacher Modus für Schulklassen.
 
 **[Alles, was layerling kann](https://layerling.com/anleitung/alles-auf-einen-blick.html)** – die vollständige Liste, mit jeder Möglichkeit, in der Anleitung.
 
@@ -191,6 +191,8 @@ Befehle im Alltag:
 - **Wieder starten:** `docker compose -f docker/compose.yml up -d`
 - **Aktualisieren** (nach `git pull` oder neuem ZIP): `docker compose -f docker/compose.yml up -d --build`; mit dem fertigen Image `docker compose -f docker/compose.yml pull` und danach `up -d`
 
+**Als App installieren und offline nutzen brauchen https – und den statischen Export.** Ein Browser installiert eine App und hält sie für die Offline-Nutzung nur unter `https://` oder auf `localhost` bereit; unter einer einfachen Adresse wie `http://192.168.x.x:3000` bietet er keins von beidem an (layerling blendet seinen Installationshinweis dort aus). Selbst mit https werden die Offline-Dateien (`sw.js`) nur in den statischen Export geschrieben (siehe [Statisches Hosting](#statisches-hosting-reine-dateien-auf-einem-webserver)), nicht in dieses Image, das die Serverversion ausführt. Zum Installieren und für die Offline-Nutzung im Netz lieferst du den statischen Export über https aus; für eine https-Adresse vor dem Container nimmst du einen Reverse-Proxy wie Caddy oder nginx mit Zertifikat (etwa von mkcert).
+
 Das Image führt `node apps/web/server.js` im Produktionsmodus aus, die MCP-Brücke ist dort also aus, solange du sie nicht einschaltest (siehe [Eine KI an eine Kopie auf NAS oder Server lassen](#eine-ki-an-eine-kopie-auf-nas-oder-server-lassen)). Für einen
 gemeinsamen Projektordner ein beschreibbares Verzeichnis einbinden und in `compose.yml` `LAYERLING_SHARED_PROJECTS_DIR`
 auf den Pfad im Container setzen, an dem es eingebunden ist, etwa `./shared-projects:/shared-projects` mit
@@ -200,7 +202,9 @@ Der Container läuft als der Benutzer mit der Nummer 999, und dieser muss in den
 
 Damit jeder Entwurf in diesem Ordner liegt und keiner im Browser, gibt es eine vollständige Anleitung auf Englisch und Deutsch mit eigener Compose-Datei und einem Update-Skript, das die Einstellungen prüft, den Ordner sichert und ein fehlgeschlagenes Update zurückrollt: [docs/docker](docs/docker/README.md), geschrieben von Jürgen Keller. Mit `LAYERLING_NEW_DESIGNS_ON_SERVER: "always"` landet alles, was einen Entwurf anlegt, im Serverordner: die Kachel, das Öffnen oder Importieren einer Datei, das Wiederherstellen einer Sicherung (mit ihren Ordnern), das Duplizieren und ein Stand aus dem Verlauf; Neuer Ordner auf der Startseite legt einen Serverordner an.
 
-Das Farbschema, das Leute beim ersten Besuch bekommen, legst du mit `LAYERLING_DEFAULT_THEME` fest: `system`, `light`, `dark` oder `graphite` (auf demselben Weg, in `compose.yml` oder in der Umgebung von `npm run start`). Wer layerling schon geöffnet hat, behält das Schema, das sein Browser bereits hat, und jeder kann es weiter mit dem Umschalter ändern. Ohne die Einstellung folgt das Schema dem System. Eine Kopie, die als reine Dateien ausgeliefert wird, hat keinen Server, der sie lesen könnte, dort gilt sie nicht.
+Das Farbschema, das Leute beim ersten Besuch bekommen, legst du mit `LAYERLING_DEFAULT_THEME` fest: `system`, `light`, `dark`, `graphite` oder `silver` (auf demselben Weg, in `compose.yml` oder in der Umgebung von `npm run start`). Wer layerling schon geöffnet hat, behält das Schema, das sein Browser bereits hat, und jeder kann es weiter mit dem Umschalter ändern. Ohne die Einstellung folgt das Schema dem System. Eine Kopie, die als reine Dateien ausgeliefert wird, hat keinen Server, der sie lesen könnte, dort gilt sie nicht.
+
+Für Schulklassen oder Kurse mit Kindern startet `LAYERLING_SIMPLE_MODE` layerling im einfachen Modus: Das Menüband behält die Werkzeuge, die ein Kurs braucht, die Formenbibliothek eine kurze Liste, die Knöpfe sind größer, und die Startseite zeigt die Entwürfe ohne Neuigkeiten, ohne Begrüßungstext und ohne Links aus layerling hinaus. `true` ist der Anfangswert für alle, die noch nicht gewählt haben (in den Einstellungen gibt es einen Schalter, und zum Verlassen des Modus muss man dort zwei Sekunden gedrückt halten), `always` gilt für alle und nimmt den Schalter weg. Ein Link, der auf `?mode=simple` endet, schaltet ihn auf dem Gerät ein, das ihn öffnet, und `?mode=full` wieder aus. Gesetzt wird es auf demselben Weg wie die anderen, und eine als reine Dateien ausgelieferte Kopie hat keinen Server, der es lesen könnte (der Link und die Einstellung funktionieren dort trotzdem).
 
 Ist der gemeinsame Ordner eingerichtet, lässt `LAYERLING_NEW_DESIGNS_ON_SERVER` neue Entwürfe auf dem Server beginnen: `true` ist der Anfangswert für alle, die noch nicht gewählt haben (sie können **Neue Entwürfe auf dem Server** auf der Startseite abwählen), `always` gilt für alle und sperrt den Haken. Es wird auf demselben Weg gesetzt, und eine als reine Dateien ausgelieferte Kopie hat keinen Server, der es lesen könnte.
 
@@ -313,6 +317,8 @@ der Webserver beschreiben darf, und layerling bietet dieselbe gemeinsame Ablage 
 Ordner, bleibt die Funktion unsichtbar, und die Kurzanleitung im Editor sagt, wie man sie einschaltet. Der Webserver muss
 PHP können.
 
+PHP begrenzt Uploads ab Werk (`upload_max_filesize` und `post_max_size`, wenige Megabyte), und ein großer Entwurf oder eine Sicherung vieler Entwürfe kann größer sein. `store.php` nennt dann die Grenze, an die es gestoßen ist, und worauf sie steht; erhöhe beide in der `php.ini` oder im Docker-Image über eine Datei wie `uploads.ini` in `/usr/local/etc/php/conf.d/` (`upload_max_filesize = 512M`, `post_max_size = 512M`).
+
 Der Ordner hat **keine Anmeldung**: Wer die Seite erreicht, kann darin lesen, schreiben und löschen. Im Heimnetz oder in
 der Werkstatt ist genau das der Zweck; auf einer öffentlich erreichbaren Seite schütze ihn oder lege ihn nicht an.
 
@@ -332,6 +338,17 @@ beschreibbar.
 
 Beim Ausliefern daran denken: Wer den Export mit einer Option spiegelt, die Überzähliges löscht – `rsync --delete`,
 `robocopy /MIR`, WinSCP `-delete` –, muss `store` ausdrücklich ausnehmen. Sonst räumt jedes Update die Projekte weg.
+
+### Schule und Unterricht
+
+Für Schulklassen, Kurse und Makerspaces greifen die Optionen oben zu einem vollständigen Unterrichts-Setup ineinander (siehe auch [layerling in Schule und Unterricht](https://layerling.com/anleitung/offline-und-installieren.html#layerling-in-schule-und-unterricht) in der Anleitung):
+
+- **Aufgeräumte Oberfläche und Tinkercad-Ansicht:** Mit `LAYERLING_SIMPLE_MODE=always` (oder `?mode=simple` in der Adresse) zeigt das Menüband nur die Grundwerkzeuge mit größeren Knöpfen und ohne externe Links; über `LAYERLING_EDITOR_PROFILE` ([Editor-Profile](#editor-profile)) lassen sich Werkzeuge und Vorgaben pro Klasse gezielt festlegen. In den Einstellungen richtet **Klassisches Aussehen** Raster, Kantenlinien und Beleuchtung wie in Tinkercad ein, und **Vor dem Verschieben auswählen** verhindert versehentliches Ziehen.
+- **Zentrale Ablage statt Browser-Speicher:** Mit `LAYERLING_SHARED_PROJECTS_DIR` und `LAYERLING_NEW_DESIGNS_ON_SERVER=always` ([`docs/docker`](docs/docker/README.md)) landet jeder Entwurf als `.lyl`-Datei auf dem Schul- oder Cloud-Server statt im lokalen Browser einzelner Schulrechner.
+- **Übungsvorlagen und Aufgabenblätter:** Halbfertige `.lyl`-Dateien können angeheftete **Notizen** auf der Arbeitsfläche oder an Körpern sowie **Anhänge** (`.md`, `.txt`, Bilder oder PDF) mit der Aufgabenstellung enthalten. Im gemeinsamen Server-Ordner öffnen Schülerinnen und Schüler sie über **Kopie öffnen**, oder du teilst die `.lyl`-Datei direkt aus.
+- **Eigene Schülerordner und Einblick für Lehrkräfte:** Im vertrauenswürdigen Klassennetz genügen Unterordner pro Klasse oder Namen, damit die Lehrkraft Entwürfe direkt auf der Startseite öffnen kann. Für getrennte Anmeldungen schaltest du einen Reverse Proxy mit Anmeldung (HTTP Basic Auth oder Schul-SSO wie Authelia, oauth2-proxy oder Cloudflare Access) davor und setzt `LAYERLING_USER_HEADER`: Jede angemeldete Person sieht nur ihren Ordner `.users/<Benutzer>/`, während die Lehrkraft auf dem Server alle `.users/<Benutzer>/*.lyl`-Dateien einsehen, Vorlagen hineinkopieren oder Entwürfe direkt öffnen kann. Eigene Klassencodes, eine Benutzerverwaltung in layerling selbst oder LMS-Fortschrittslisten sind nicht enthalten.
+- **Zugang für Lehrkräfte:** Trage in `LAYERLING_TEACHERS` die Anmeldenamen der Lehrkräfte ein, durch Kommas getrennt (zum Beispiel `LAYERLING_TEACHERS=lehrer@schule.de`). Ihr Server-Reiter zeigt dann einen Ordner **Schüler** mit den Ordnern aller Schülerinnen und Schüler, nur zum Lesen: Öffnen legt eine Kopie im eigenen Ordner der Lehrkraft an, und die Datei des Schülers bleibt, wie sie ist.
+- **Ein Klassenwerkzeug um layerling herum:** Eine Seite, die deine Installation in einem `<iframe>` zeigt, kann einen Entwurf der angemeldeten Person öffnen und erfährt, wenn einer gespeichert wurde, sofern du ihre Herkunft in `LAYERLING_EMBED_HOST_ORIGINS` einträgst (zum Beispiel `LAYERLING_EMBED_HOST_ORIGINS=https://klasse.example.org`, mehrere durch Kommas getrennt). Leer ist es aus; siehe [`docs/EMBEDDING.md`](docs/EMBEDDING.md).
 
 ## An layerling arbeiten
 
@@ -359,6 +376,8 @@ Ordner ein Terminal öffnen und mit `npm install` beginnen.
 
 Dann `http://127.0.0.1:3000/` öffnen. Lass das Terminal offen, solange du die App benutzt; `Strg+C` beendet den
 Entwicklungsserver.
+
+Um den Entwicklungsserver von einem anderen Rechner über einen Namen wie `http://myhost.local:3000/` zu öffnen, trägst du diesen Namen vor dem Start in die Umgebungsvariable `LAYERLING_ALLOWED_DEV_ORIGINS` ein (mehrere Namen durch Kommas getrennt, `*.local` für jeden Namen auf `.local`). Ohne sie antwortet der Entwicklungsserver nur auf `localhost` und `127.0.0.1`. Der statische Export und `npm run start` brauchen das nicht.
 
 Unter Linux und macOS erledigt `scripts/start-layerling.sh` den täglichen Start: Es aktualisiert zuerst den Ordner (übersprungen, wenn du darin Dateien geändert hast), startet den Server, wartet, bis er antwortet, und öffnet dann den Browser. Aufrufen kannst du es von überall, etwa `~/layerling/scripts/start-layerling.sh`. Es braucht Git und Node.js wie oben. Läuft layerling auf dem Port schon, öffnet es nur den Browser, statt einen zweiten Server zu starten. Hält ein anderes Programm Port 3000, starte es mit `PORT=3100 scripts/start-layerling.sh`. Ausprobiert ist es unter Debian Linux (ohne Desktop, der Browserschritt gibt dort nur die Adresse aus) und in einer Windows-Shell; macOS ist ungetestet – wenn es bei dir hakt, sag es bitte in den Diskussionen.
 
@@ -558,6 +577,18 @@ hervorragendes Projekt und der Grund, warum es dieses hier gibt.
 
 Tinkercad ist eine Marke von Autodesk, Inc. layerling ist ein unabhängiges Projekt und steht in keiner Verbindung zu Autodesk, wird nicht von Autodesk unterstützt oder gesponsert.
 
+### Der Name layerling und die offizielle Seite
+
+Der Code ist freie Software unter der AGPL: Du darfst ihn kopieren, ändern und betreiben, wenn du die Lizenz einhältst. Die
+Lizenz gibt dir kein Recht, den Namen „layerling“, das Logo oder das Erscheinungsbild für ein anderes Produkt zu nutzen
+(siehe Abschnitt 7e der Lizenz, der diesen Vorbehalt erlaubt). Wenn du einen Fork oder eine Kopie veröffentlichst, gib ihr
+bitte einen eigenen Namen und ein eigenes Logo und sag deutlich, dass es eine unabhängige Fassung ist und nicht die
+offizielle.
+
+Die einzige offizielle Seite ist **https://layerling.com**. Andere Seiten, die den Namen nutzen oder den Editor einbetten,
+werden nicht von diesem Projekt betrieben, und wir können nicht für das einstehen, was sie tun. layerling braucht kein
+Konto und hat keine Konten in sozialen Netzwerken: Ein Profil, das sich „layerling official“ nennt, sind nicht wir.
+
 ## Lizenz
 
 Copyright (C) 2026 layerling contributors.
@@ -569,3 +600,5 @@ only** (`AGPL-3.0-only`) – derselben Lizenz wie das Original. Siehe [LICENSE](
 Wenn du layerling änderst und die geänderte Fassung über ein Netz zugänglich machst, verpflichtet dich Abschnitt 13 der
 Lizenz, den entsprechenden Quelltext anzubieten. Genau dafür trägt das Dashboard einen **Source**-Verweis: Setze beim
 Bauen `NEXT_PUBLIC_SOURCE_CODE_URL` auf die öffentliche Adresse des Quelltextes, aus dem dein Build entstanden ist.
+
+Die Übersetzung in englische Braille-Kurzschrift Grad 2 (UEB) nutzt [liblouis](https://github.com/liblouis/liblouis) 3.40.0 (unverändert nach WebAssembly gebaut in `apps/web/public/liblouis/`), lizenziert unter der **GNU Lesser General Public License v2.1 or later** (`LGPL-2.1-or-later`; siehe `apps/web/public/liblouis/COPYING.LESSER`).

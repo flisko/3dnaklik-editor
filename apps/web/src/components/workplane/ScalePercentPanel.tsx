@@ -25,15 +25,7 @@ export type ScalePercentSettings = {
   axis: ModelScaleAxis;
 };
 
-export const DEFAULT_SCALE_PERCENT_SETTINGS: ScalePercentSettings = {
-  percent: 100,
-  mode: "together",
-  by: "percent",
-  ratio: 87,
-  useRealSize: false,
-  realSize: 10_000,
-  axis: "height",
-};
+export { DEFAULT_SCALE_PERCENT_SETTINGS } from "@/components/workplane/panelDefaults";
 
 type SelectionSize = { width: number; depth: number; height: number };
 
@@ -49,7 +41,9 @@ export function scalePercentToApply(settings: ScalePercentSettings, selectionSiz
 
 /** The original's size is typed in metres, or in feet with imperial units: nobody measures a tree in millimetres. */
 function realSizeUnit(workspace: WorkplaneWorkspaceSettings) {
-  return workspace.units === "Imperial" ? { label: "ft", millimetres: 304.8 } : { label: "m", millimetres: 1000 };
+  return workspace.units === "Imperial"
+    ? { label: "ft", millimetres: 304.8, parseWorkspace: { units: "Imperial", scale: "1:1 (feet)" } as const }
+    : { label: "m", millimetres: 1000, parseWorkspace: { units: "Metric (Default)", scale: "1:1000 (meters)" } as const };
 }
 
 /** 87, 22.5: no trailing zeros. */
@@ -64,6 +58,7 @@ function formatRatio(ratio: number) {
 export function ScalePercentPanel({
   targetName,
   count,
+  zones = 0,
   selectionSize,
   settings,
   workspace,
@@ -74,6 +69,8 @@ export function ScalePercentPanel({
 }: {
   targetName: string;
   count: number;
+  /** How many keep-shape zones reach into the selection (keepShapeZone.ts): their part keeps its size. */
+  zones?: number;
   /** The size of the box the selection takes up, in millimetres. */
   selectionSize: SelectionSize;
   settings: ScalePercentSettings;
@@ -166,6 +163,8 @@ export function ScalePercentPanel({
         </div>
       ) : null}
 
+      {zones > 0 ? <p className="edge-modifier-note keep-shape-zone-note" data-testid="scale-percent-zones">{t("scalePercent.zones", { count: zones })}</p> : null}
+
       {error ? <p className="edge-modifier-error" role="alert">{error}</p> : null}
 
       <div className="edge-modifier-footer">
@@ -198,7 +197,7 @@ function ModelScaleFields({
   const percent = scalePercentToApply(settings, selectionSize);
   const inRange = modelScalePercentInRange(percent);
   const unit = lengthDisplayUnit(workspace).label;
-  const scaled = (value: number) => formatLengthMm(value * percent / 100, workspace.accuracy);
+  const scaled = (value: number) => formatLengthMm(value * percent / 100, workspace.accuracy, workspace);
   // Enter in a field applies at once, with the value just typed (#760).
   const applyWith = (patch: Partial<ScalePercentSettings>) => {
     const next = scalePercentToApply({ ...settings, ...patch }, selectionSize);
@@ -289,6 +288,7 @@ function ModelScaleFields({
             coarse={{ step: 0.5, max: 50 }}
             decimals={3}
             unit={real.label}
+            parseWorkspace={real.parseWorkspace}
             workspace={workspace}
             onEnter={(value) => applyWith({ realSize: value * real.millimetres })}
             onChange={(value) => onChange({ realSize: value * real.millimetres })}

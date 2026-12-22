@@ -79,7 +79,7 @@ Le istruzioni dettagliate per ciascun client sono nel [README su GitHub](https:/
 
 Una copia ospitata da te può consentire a un client IA di controllare via rete gli editor aperti. Questa funzione è disattivata per impostazione predefinita, perché chiunque possa controllare il collegamento può leggere e modificare i progetti aperti. Sul server imposta `LAYERLING_MCP_REMOTE` su `true` e `LAYERLING_MCP_TOKEN` su un segreto di almeno 16 caratteri (per l’immagine Docker, inseriscili nella sezione `environment:` del file compose; non serve ricostruire l’immagine). Apri una scheda dell’editor di quella copia e lasciala aperta; poi fornisci al client MCP l’indirizzo e lo stesso token: `LAYERLING_URL=http://nas:3000` e `LAYERLING_MCP_TOKEN=<il token>`.
 
-Solo un client in possesso del token può elencare o controllare gli editor. Le pagine dell’editor non richiedono il token, ma vengono riconosciute solo se raggiunte tramite un indirizzo o un nome utilizzabile esclusivamente nella tua rete (un indirizzo IP, un nome senza punto oppure uno che termina in `.local` o `.lan`). Se usi un dominio reale dietro un proxy inverso, aggiungilo a `LAYERLING_MCP_ALLOWED_HOSTS`. Usa la funzione su una rete di cui ti fidi e attiva HTTPS quando il collegamento esce da quella rete. Il README contiene tutti i dettagli.
+Solo un client in possesso del token può elencare o controllare gli editor. Le pagine dell’editor non richiedono il token, ma vengono riconosciute solo se raggiunte tramite un indirizzo o un nome utilizzabile esclusivamente nella tua rete (un indirizzo IP, un nome senza punto oppure uno che termina in `.local`, `.lan`, `.home`, `.internal`, `.localdomain`, `.home.arpa` o `.localhost`). Se usi un dominio reale dietro un proxy inverso, aggiungilo a `LAYERLING_MCP_ALLOWED_HOSTS`. Usa la funzione su una rete di cui ti fidi e attiva HTTPS quando il collegamento esce da quella rete. Il README contiene tutti i dettagli.
 
 ## Cosa può fare l’IA
 
@@ -102,7 +102,7 @@ L’IA usa le stesse funzioni che hai a disposizione, attraverso lo stesso perco
 | `layerling_add_font` | Aggiunge un font personalizzato per il testo da un file TrueType, OpenType o WOFF. Il font resta nel browser e il progetto conserva solo le lettere dalla A alla Z, dalla a alla z e le altre che usa. |
 | `layerling_list_fonts` | Elenca i font integrati e quelli personalizzati, con ID e nome. |
 | `layerling_import_mesh` | Importa nel progetto una mesh di triangoli. |
-| `layerling_update_object` | Modifica dimensioni, posizione, colore, nome, tipo pieno o foro e tutte le altre proprietà della forma, compreso il bordo delle lettere di un testo. |
+| `layerling_update_object` | Modifica dimensioni, posizione, colore, nome, tipo pieno o foro e tutte le altre proprietà della forma, compreso il bordo delle lettere di un testo.; la cartella dell'elenco oggetti |
 | `layerling_align_objects` | Allinea gli oggetti tra loro. |
 | `layerling_scale_objects` | Ridimensiona gli oggetti in percentuale, tutti insieme oppure ciascuno attorno alla propria posizione, oppure a una scala modellistica come 1:87. |
 | `layerling_lay_flat` | Appoggia un oggetto sul piano usando una delle sue facce. |
@@ -112,10 +112,10 @@ L’IA usa le stesse funzioni che hai a disposizione, attraverso lo stesso perco
 | `layerling_magnet_pocket` | scava una sede per un magnete tondo (da 2 × 1 a 12 × 3 mm o misura propria) con un pozzetto per la colla più stretto sotto, in una faccia piana o nella parete esterna di un cilindro o tubo, dopo lo stesso controllo, e la stessa sede di fronte nel pezzo che tocca; ognuna resta un foro raggruppato con il suo pezzo |
 | `layerling_sweep_sketch` | Estende una sezione rettangolare o circolare lungo un percorso di punti, creando un corpo esatto; se il percorso è chiuso, crea un anello. |
 | `layerling_push_face` | Estende una faccia piana o crea una tasca al suo interno, anche su più facce di uno stesso corpo insieme (`targetFaces`), impostando un margine dal bordo e il raggio degli angoli; la nuova parte è un corpo da schizzo raggruppato con il corpo originale. |
-| `layerling_paint` | dipinge parti di un corpo in colori propri per stampare in più colori (Dipingi): riempire una faccia fino agli spigoli vivi, una macchia rotonda o un lazo tracciato in una vista piana; cancellare, togliere tutto; salvato con il corpo e scritto in un 3MF come facce dipinte |
+| `layerling_paint` | dipinge parti di un corpo in colori propri per stampare in più colori (Dipingi): riempire una faccia fino agli spigoli vivi, una macchia rotonda, una pennellata lungo un percorso, una fascia orizzontale a un'altezza, un lazo tracciato in una vista piana oppure riempire piccole lacune isolate; cancellare, togliere tutto; salvato con il corpo e scritto in un 3MF come facce dipinte |
 | `layerling_support_rib` | mette una nervatura di supporto sottile sotto la faccia inferiore di un pezzo stampato inclinato su uno spigolo, con ponti alti un layer (Nervatura di supporto) |
 | `layerling_stencil_bridges` | trattiene le parti di una piastra attraversata da un testo che cadrebbero, con ponticelli raggruppati con la piastra, larghi e alti come indicato (Ponticelli per stencil) |
-| `layerling_mate_faces` | Accosta una faccia di un oggetto a quella di un altro, facendole combaciare o allineandole a filo. |
+| `layerling_mate_faces` | Accosta una faccia di un oggetto a quella di un altro, facendole combaciare o allineandole a filo, allinea due facce rotonde sullo stesso asse oppure sposta un punto (o fino a tre coppie di punti) su punti di destinazione. |
 | `layerling_open_group` | Apre un gruppo per modificare le parti singolarmente, anche se si trova dentro un altro gruppo già aperto. |
 | `layerling_close_group` | Chiude il gruppo (con «Fine») oppure annulla l’operazione. |
 | `layerling_add_to_group` | mette oggetti sciolti in un gruppo senza aprirlo |
@@ -125,12 +125,12 @@ L’IA usa le stesse funzioni che hai a disposizione, attraverso lo stesso perco
 | `layerling_boolean_cut` | Sottrae i fori dai solidi. |
 | `layerling_intersect_objects` | Conserva solo la parte comune agli oggetti (intersezione). |
 | `layerling_hull_objects` | Avvolge gli oggetti in un unico corpo convesso, come con la pellicola termoretraibile (involucro). |
-| `layerling_cookie_cutter` | makes a cookie cutter from the objects: a wall and a rim round the outline (Cookie cutter) |
-| `layerling_flexi_joints` | cuts a flat body into links with joints printed in place that swing to the sides (Flexi joints) |
-| `layerling_make_lid` | makes a lid for a body open at the top: pushed in, over the top or flat, with the fit you choose and magnets if you like (Lid) |
-| `layerling_make_mold` | makes a mold or a die from a master: a two-part mold to cast in, a silicone pour box, an open mold, or a stamp and die for sheet (Mold & die) |
-| `layerling_make_cable_channel` | runs a round channel for a cable through a body from an entry to an exit, finding the way itself with gentle bends (Cable channel) |
-| `layerling_loft_sketches` | joins two sketch bodies into a loft from one outline to the other (Loft sketches) |
+| `layerling_cookie_cutter` | crea uno stampino per biscotti dagli oggetti: una parete con tagliente e un bordo attorno al contorno specchiato (Stampino per biscotti) |
+| `layerling_flexi_joints` | taglia un corpo piatto in maglie con giunti stampati in posizione che oscillano di lato o si piegano su e giù (Giunti flexi) |
+| `layerling_make_lid` | crea un coperchio per un corpo aperto in alto: a incastro, sovrapposto o piatto, con l'accoppiamento scelto e, se vuoi, con magneti (Coperchio) |
+| `layerling_make_mold` | crea uno stampo o una matrice da un master: uno stampo in due parti per colare (anche in quattro parti, colato attraverso la giunzione, con foro per stoppino), una cassaforma per silicone, uno stampo a guscio in silicone con il suo guscio, uno stampo con anima per un recipiente, due vaschette per colare le metà di uno stampo, uno stampo in gesso a più pezzi per la colata di barbottina con le casseforme stampate per colarli, uno stampo aperto oppure un timbro e una matrice per fogli; indica che cosa miscelare (Stampo e matrice) |
+| `layerling_make_cable_channel` | fa passare un canale rotondo per un cavo attraverso un corpo da un ingresso a un'uscita, trovando da solo il percorso con curve dolci (Canale per cavi) |
+| `layerling_loft_sketches` | unisce due corpi da schizzo in un loft da un contorno all'altro (Loft tra schizzi) |
 | `layerling_separate_parts` | Separa una forma nelle sue parti distinte; un corpo da schizzo viene diviso in un corpo per contorno. |
 | `layerling_split_objects` | Taglia a metà solidi o fori con un piano. |
 | `layerling_list_edges` | Elenca gli spigoli CAD reali di un oggetto. |
@@ -143,15 +143,16 @@ L’IA usa le stesse funzioni che hai a disposizione, attraverso lo stesso perco
 | `layerling_list_faces` | Elenca le facce di un corpo CAD esatto. |
 | `layerling_delete_faces` | Elimina le facce e chiude l’apertura. |
 | `layerling_array_objects` | Crea copie in fila, a griglia o disposte in cerchio. |
-| `layerling_bundle_objects` | Raggruppa gli oggetti come con Ctrl+B: si spostano insieme, mantengono colore e tipo e vengono esportati separatamente. |
+| `layerling_bundle_objects` | Riunisce gli oggetti in un insieme come con Ctrl+B: si spostano uniti, mantengono colore e tipo e vengono esportati separatamente. |
 | `layerling_layer_text` | Trasforma un testo in una serie di livelli per la stampa multicolore (lettere, bordi più larghi e piastra senza fori) oppure ricostruisce la serie, con foro per portachiavi, angoli per livello e bordo delle lettere arrotondato o smussato. Se fornisci un elenco di nomi, crea un’etichetta per ciascuno.; `flush` affonda gli strati in quello inferiore così che tutti i colori finiscano su un'unica faccia piana (true, false o una profondità da 0,2 a 5 mm) |
 | `layerling_text_block` | crea un blocco di testo: un testo diventa la prima di più righe, ognuna un testo a sé sotto quella sopra, allineate a sinistra, al centro o a destra, ogni riga uguale o più piccola |
 | `layerling_layer_icon` | Trasforma un’icona SVG (il testo del file o un corpo da schizzo estruso) in un’etichetta a livelli per la stampa multicolore — icona, bordi più larghi e piastra senza fori — oppure la ricrea con una nuova larghezza o nuovi livelli. Se specifichi una quantità, riempie la piastra con copie.; `flush` affonda gli strati in quello inferiore così che tutti i colori finiscano su un'unica faccia piana (true, false o una profondità da 0,2 a 5 mm) |
 | `layerling_create_qr_code` | Crea un codice QR da un testo o da un indirizzo web, come {{ui:shape.qrCode}} nella raccolta di forme: il solo codice, in rilievo su una piastra oppure inciso, con correzione degli errori, larghezza, altezza e zona libera; può anche creare un foro. Avvisa se un modulo è più piccolo di 0,8 mm. |
 | `layerling_create_tool_insert` | Crea un vassoio con sedi adattate agli attrezzi, come {{ui:shape.toolInsert}} nella libreria delle forme: da una foto degli attrezzi su un foglio di carta (A4, Letter e altri formati, oppure con gli angoli del foglio indicati) o da un disegno SVG, con lo spazio attorno agli attrezzi, la profondità delle sedi, il fondo, gli incavi per le dita, e come blocco per una scatola o un cassetto oppure come contenitore Gridfinity. |
-| `layerling_create_sbc_board` | Posiziona una scheda SBC in grandezza reale, come {{ui:shape.sbcBoard}} nella raccolta di forme: Raspberry Pi 5, 4, 3 B+, Zero 2 W o BIGTREETECH Pi, con fori e connettori, il gioco attorno ai connettori sul bordo, la posizione e come foro per ritagliare un case |
-| `layerling_create_fan` | Posiziona una ventola in grandezza reale, come {{ui:shape.fan}} nella raccolta di forme: la radiale 5015 o l'assiale 30 x 10; ingresso, uscita e fori delle viti possono sporgere per attraversare una parete |
+| `layerling_create_sbc_board` | Posiziona una scheda SBC in grandezza reale, come {{ui:shape.sbcBoard}} nella raccolta di forme: 27 schede tra cui Raspberry Pi, Pico, Arduino, ESP32 e BIGTREETECH Pi, con fori e connettori, il gioco attorno ai connettori sul bordo, la posizione e come foro per ritagliare un case |
+| `layerling_create_fan` | Posiziona una ventola in grandezza reale, come {{ui:shape.fan}} nella raccolta di forme: 16 ventole radiali e assiali (come la radiale 5015 o l'assiale 30 x 10); ingresso, uscita e fori delle viti possono sporgere per attraversare una parete |
 | `layerling_create_folding_handle` | posiziona una maniglia ribaltabile, come {{ui:shape.foldingHandle}} nella raccolta di forme: stampata già montata con supporti e perni, su una faccia o incassata in una vaschetta sua |
+| `layerling_create_energy_chain` | posiziona una catena portacavi, come {{ui:shape.energyChain}} nella libreria di forme: le maglie a spirale stampate in un pezzo, 10 × 15 o 15 × 20, con terminali e sportelli se richiesti |
 | `layerling_reference_image` | aggiunge un'immagine di riferimento da un'immagine, come {{ui:import.referenceImage}}, oppure ne sposta, ruota, calibra (due punti dell'immagine e la loro distanza reale), rende trasparente o blocca una: una guida che non viene mai esportata né stampata; `trace` trasforma la parte scura o chiara in un corpo di schizzo appoggiato sopra |
 | `layerling_measure_section` | Misura su un piano di sezione tra due punti agganciati al contorno: spessore delle pareti, spazi e accoppiamenti. |
 | `layerling_show_overhangs` | Attiva o disattiva la visualizzazione dei sovrasbalzi, ne imposta l’angolo e indica per ogni corpo l’area che richiederebbe supporti. |
@@ -164,6 +165,9 @@ L’IA usa le stesse funzioni che hai a disposizione, attraverso lo stesso perco
 | `layerling_add_reference_points` | Aggiunge punti di riferimento — al centro, agli angoli o nei punti medi degli spigoli degli oggetti, oppure in posizioni precise — a cui si agganciano le forme. |
 | `layerling_list_reference_points` | Elenca i punti di riferimento con i rispettivi ID e posizioni. |
 | `layerling_remove_reference_points` | Elimina i punti di riferimento indicati tramite ID oppure li elimina tutti. |
+| `layerling_add_guide_lines` | aggiunge linee guida tratteggiate parallele agli spigoli della faccia superiore (con scostamento in mm) o tra coordinate esatte |
+| `layerling_list_guide_lines` | elenca le linee guida con i rispettivi id ed estremi |
+| `layerling_remove_guide_lines` | elimina linee guida per id o tutte insieme |
 | `layerling_list_notes` | legge le note dell'utente con il testo, il corpo a cui è fissata ciascuna e se è una richiesta per l'IA |
 | `layerling_wait_for_notes` | attende che tu spunti {{ui:note.forAi}} su una nota e passa subito la richiesta |
 | `layerling_add_note` | mette una nota sul modello, fissata a un oggetto o libera sul piano |
@@ -171,34 +175,36 @@ L’IA usa le stesse funzioni che hai a disposizione, attraverso lo stesso perco
 | `layerling_remove_notes` | elimina note per id |
 | `layerling_inspect_errors` | Mostra l’ultimo messaggio e l’ultimo errore, oltre a tutti i messaggi e gli errori della sessione. |
 | `layerling_wrap_around_cylinder` | Avvolge attorno a un cilindro un corpo appoggiato in piano, per esempio un SVG o un testo, verso l’esterno oppure verso l’interno come incisione. |
-| `layerling_take_rotation_as_zero` | usa come zero la posizione attuale di una mesh ruotata: il corpo non si muove, i suoi angoli sono 0; un gruppo semplice viene raggruppato di nuovo dove si trova, i suoi pezzi mantengono le misure |
+| `layerling_take_rotation_as_zero` | usa come zero la posizione attuale di una mesh ruotata: il corpo non si muove, i suoi angoli sono 0; un gruppo semplice viene raggruppato di nuovo dove si trova, i suoi pezzi mantengono le misure; con `point` e `normal` di una faccia piana allinea invece il riquadro a quella faccia senza spostare il corpo (anche a 0°) |
 | `layerling_texture_surface` | Applica una texture di superficie a un corpo: scanalature, zigrinatura, nido d’ape o bugnature, per una presa migliore o per l’aspetto, e in seguito la modifica o la rimuove. |
 | `layerling_simplify_mesh` | Riduce il numero di triangoli di una mesh importata, mantenendo una percentuale o un numero preciso di triangoli. |
 | `layerling_make_exact` | Trasforma una mesh importata in un corpo CAD esatto: piani, cilindri, coni, sfere e tori diventano facce vere, così gli spigoli si arrotondano in modo pulito e STEP li porta. |
 | `layerling_save_custom_shape` | Salva i corpi come forma personalizzata, sul server o nel browser, per inserirli in altri progetti. |
+| `layerling_new_design_from_selection` | Crea un nuovo progetto con solo i corpi selezionati (o `ids`), lasciando invariato il progetto aperto. |
 | `layerling_list_custom_shapes` | Elenca le forme personalizzate salvate sul server e nel browser. |
 | `layerling_insert_custom_shape` | Inserisce una forma personalizzata nel progetto aperto, anche in una posizione x/z specifica. |
 | `layerling_delete_custom_shape` | Elimina una forma personalizzata; i corpi già inseriti restano nel progetto. |
 | `layerling_show_workplane` | Nasconde o mostra il piano con la griglia, per esempio per fotografare la parte inferiore (modifica solo la vista). |
 | `layerling_focus_mode` | attiva e disattiva la modalità concentrazione: nasconde la riga del titolo e il piè di pagina per avere più spazio (solo la cornice dell’editor) |
+| `layerling_view_mode` | attiva e disattiva l'anteprima (barre e pannelli via, il piano di lavoro resta) o la presentazione (solo il modello, a schermo intero) |
 | `layerling_detail_level` | legge o imposta il livello di dettaglio dell'editor o dello schizzo: quanti aiuti vengono disegnati attorno al modello (solo la vista) |
 | `layerling_set_section_view` | Apre la vista lungo un piano di sezione per mostrare l’interno; non taglia realmente il pezzo (modifica solo la vista). |
 | `layerling_measurements` | mostra o nasconde le misurazioni del metro a nastro e le elenca con le loro lunghezze, e nasconde o mostra le misure attorno alla selezione come [[Q]], e digita una lunghezza per una di esse, che sposta il corpo alla sua estremità come un clic sul numero |
-| `layerling_measure_angle` | misura un angolo come il goniometro: al vertice di tre punti o tra due facce piane, e lo mostra nella vista |
-| `layerling_saved_view` | Salva la vista corrente con il tasto 7, 8, 9 o 0 e la richiama in seguito, come con Maiusc+tasto e poi il tasto (modifica solo la vista). Imposta anche la vista di avvio dei nuovi progetti. |
+| `layerling_measure_angle` | misura un angolo come il goniometro: al vertice di tre punti, tra due facce piane o di una linea rispetto agli assi, e lo mostra nella vista |
+| `layerling_saved_view` | Salva la vista corrente con il tasto 7, 8, 9 o 0 e la richiama in seguito, come con Maiusc+tasto e poi il tasto (modifica solo la vista). Imposta anche la vista di avvio dei nuovi progetti. Con frame ingrandisce o riduce la vista finché gli oggetti indicati, o tutti quelli visibili, la riempiono, come F. |
 | `layerling_build_plates` | Elenca, aggiunge, nomina, ordina e toglie i piatti di stampa, sposta oggetti su un piatto e li distribuisce sui piatti, come la barra dei piatti. |
 | `layerling_clear_history` | Elimina definitivamente tutti i passaggi annullabili, come il pulsante «Elimina cronologia» nella vista Cronologia; richiede `confirm: true`. |
 | `layerling_delete_history_steps` | elimina per sempre singoli stati della cronologia, mai quello attuale, come il cestino accanto a un passaggio nell'elenco della vista cronologia; richiede `steps` e `confirm: true` |
 | `layerling_list_backups` | elenca i backup automatici (Versioni precedenti) del progetto aperto, o con `all: true` di tutti i progetti di questo browser |
 | `layerling_open_backup` | apre un backup tramite il suo `id` come nuovo progetto, mai legato al file originale |
-| `layerling_set_history_view` | Mostra uno stato precedente del progetto, come la vista Cronologia. Il progetto vero e proprio non viene modificato; gli strumenti di modifica restano in attesa finché la vista non viene chiusa. |
+| `layerling_set_history_view` | Mostra uno stato precedente del progetto, come la vista Cronologia. Il progetto vero e proprio non viene modificato; gli strumenti di modifica rispondono con un errore finché la vista non viene chiusa. |
 | `layerling_restore_from_history` | Ripristina nel progetto come copie gli oggetti di uno stato precedente, comprese le parti all’interno dei gruppi, come «Inserisci nel progetto» nella vista Cronologia; l’operazione è un singolo passaggio annullabile. |
 | `layerling_export_section_svg` | Restituisce in formato SVG, in scala 1:1, i contorni sul piano di sezione, usando gli stessi corpi dell’esportazione. |
 | `layerling_sketch_from_section` | Crea uno schizzo dai contorni su un piano di sezione, appoggiato sulla sezione: aperto nell'editor per modificarlo, oppure costruito subito come corpo di un'altezza data. |
 | `layerling_sketch_from_face` | crea uno schizzo dal contorno di un lato piano di un oggetto, fori compresi, appoggiato su quel lato: aperto nell'editor per modificarlo, oppure costruito subito come corpo di un'altezza data. |
 | `layerling_sketch_from_outline` | crea uno schizzo dal contorno di oggetti interi visti perpendicolarmente al piano di lavoro attuale, appoggiato su di esso: aperto nell'editor da modificare, o costruito subito come corpo di un'altezza data |
 | `layerling_export_drawing` | Crea il disegno tecnico dell’esportazione «2D»: tre viste in scala 1:1 su un foglio ISO, con dimensioni complessive e tabella dei fori circolari, in formato SVG testuale o PDF. |
-| `layerling_export_mesh` | Esporta i corpi della finestra di esportazione in formato STL, 3MF, OBJ, SVG (vista dall’alto, impronta, spigoli visibili o la vista attuale come linee) o DXF per il taglio laser, in un percorso del computer o come base64. |
+| `layerling_export_mesh` | Esporta i corpi della finestra di esportazione in formato STL, 3MF, OBJ, STEP, SVG (vista dall’alto, impronta, spigoli visibili o la vista attuale come linee) o DXF per il taglio laser, in un percorso del computer o come base64. Un file esistente viene sostituito solo con `overwrite`. |
 | `layerling_save_project` | Salva l’intero progetto modificabile come file `.lyl` in un percorso del computer su cui è in esecuzione il server MCP, senza finestra di dialogo. Un file esistente viene sostituito solo con `overwrite`; il salvataggio avviene tramite un file temporaneo e non modifica la destinazione di [[Ctrl]]+[[S]] nell’editor. |
 | `layerling_open_project` | Apre come nuovo progetto un file `.lyl` salvato, da un percorso del computer su cui è in esecuzione il server MCP, come quando apri tu il file. Il nuovo progetto non è collegato al file: per riscrivere le modifiche si usa `layerling_save_project` con lo stesso percorso e `overwrite`. |
 | `layerling_list_attachments` | elenca i file allegati al progetto (nome, tipo, dimensione), come li mostra il pannello Attachments |

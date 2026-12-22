@@ -11,6 +11,7 @@ import {
   favoriteColumns,
   moveFavoriteTool,
   moveFavoriteToolTo,
+  readFavoriteTools,
   setFavoriteTool,
   setFavoritesCollapsed,
   setFavoritesColumns,
@@ -18,10 +19,12 @@ import {
   type FavoriteTools,
 } from "@/lib/favoriteTools";
 import { t } from "@/lib/i18n";
-import { markEscapeHandled } from "@/lib/escapeHandled";
+import { modalHoldsKeys } from "@/lib/editorKeyTargets";
+import { escapeWasHandled, markEscapeHandled } from "@/lib/escapeHandled";
 import { moveMenuFocus } from "@/lib/menuKeys";
 import { capturePointer } from "@/lib/pointerCapture";
 import { useMovablePanel, type MovablePanelOptions } from "@/lib/useMovablePanel";
+import { endedNearStart, noteDragStart } from "@/lib/wiggleClick";
 
 /** One favourite as the ribbon draws it: its button, made where the tool is known, and the group it comes from. */
 export type FavoriteItem = { id: string; label: string; group?: string; node: ReactNode };
@@ -44,6 +47,14 @@ function FavoriteSlots({ items, vertical }: { items: FavoriteItem[]; vertical: b
    */
   const touchRef = useRef<{ pointerId: number; id: string; x: number; y: number; timer: number; lifted: boolean; moved: boolean } | null>(null);
   const swallowClickRef = useRef(false);
+  // The button a mouse drag began on, and whether that drag moved a favourite (#2920).
+  const pressedRef = useRef<HTMLButtonElement | null>(null);
+  const reorderedRef = useRef(false);
+  const swallowTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (touchRef.current) window.clearTimeout(touchRef.current.timer);
+    if (swallowTimerRef.current !== null) window.clearTimeout(swallowTimerRef.current);
+  }, []);
   // On an iPad a long press on a draggable element starts the system's own drag and cancels the pointer, which ended
   // both the move and the long-press menu: a touch screen moves favourites by holding them instead.
   const [touchScreen] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches);
@@ -54,8 +65,12 @@ function FavoriteSlots({ items, vertical }: { items: FavoriteItem[]; vertical: b
     const rect = (slot.firstElementChild ?? slot).getBoundingClientRect();
     // Dropped on the far half of a button, the favourite goes after it.
     const after = vertical ? y > rect.top + rect.height / 2 : x > rect.left + rect.width / 2;
-    const without = items.map((item) => item.id).filter((entry) => entry !== id);
-    moveFavoriteToolTo(id, without.indexOf(target) + (after ? 1 : 0));
+    // Counted in the whole list: a favourite whose tool is not offered here has no slot but keeps its place in it.
+    const without = readFavoriteTools().ids.filter((entry) => entry !== id);
+    const at = without.indexOf(target);
+    if (at < 0) return;
+    moveFavoriteToolTo(id, at + (after ? 1 : 0));
+    reorderedRef.current = true;
   };
   const dropOn = (event: DragEvent<HTMLDivElement>, target: string) => {
     const id = event.dataTransfer.getData(DRAG_TYPE);
@@ -110,7 +125,11 @@ function FavoriteSlots({ items, vertical }: { items: FavoriteItem[]; vertical: b
     if (!moved) return;
     swallowClickRef.current = true;
     // The click of this tap comes at once or not at all; a mouse click later must not be swallowed.
-    window.setTimeout(() => { swallowClickRef.current = false; }, 400);
+    if (swallowTimerRef.current !== null) window.clearTimeout(swallowTimerRef.current);
+    swallowTimerRef.current = window.setTimeout(() => {
+      swallowTimerRef.current = null;
+      swallowClickRef.current = false;
+    }, 400);
     const slot = slotAt(event.clientX, event.clientY);
     const target = slot?.dataset.favoriteSlot;
     if (slot && target) moveTo(touch.id, target, event.clientX, event.clientY, slot);
@@ -123,7 +142,10 @@ function FavoriteSlots({ items, vertical }: { items: FavoriteItem[]; vertical: b
           className={`favorite-slot${over === item.id ? " drop-target" : ""}${lifted === item.id ? " lifted" : ""}`}
           data-favorite-slot={item.id}
           data-group={item.group}
-          onPointerDown={(event) => onTouchDown(event, item.id)}
+          onPointerDown={(event) => {
+            pressedRef.current = event.target instanceof Element ? event.target.closest("button") : null;
+            onTouchDown(event, item.id);
+          }}
           onPointerMove={onTouchMove}
           onPointerUp={onTouchUp}
           onPointerCancel={endTouch}
@@ -138,6 +160,14 @@ function FavoriteSlots({ items, vertical }: { items: FavoriteItem[]; vertical: b
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = "move";
             event.dataTransfer.setData(DRAG_TYPE, item.id);
+            reorderedRef.current = false;
+            noteDragStart(event);
+          }}
+          onDragEnd={(event) => {
+            setOver(null);
+            const pressed = pressedRef.current;
+            pressedRef.current = null;
+            if (endedNearStart(event) && !reorderedRef.current && pressed && event.currentTarget.contains(pressed)) pressed.click();
           }}
           onDragOver={(event) => {
             if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
@@ -169,7 +199,7 @@ export function FavoritesRibbonGroup({ items, foldBox, sectionProps }: {
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     pressRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    capturePointer(event.currentTarget, event.pointerId);
   };
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const press = pressRef.current;
@@ -199,6 +229,7 @@ export function FavoritesRibbonGroup({ items, foldBox, sectionProps }: {
         onPointerDown={onPointerDown}
         onPointerUp={onPointerUp}
         onPointerCancel={() => { pressRef.current = null; }}
+        onLostPointerCapture={() => { pressRef.current = null; }}
       >
         {t("favorites.title")}
       </div>
@@ -440,7 +471,7 @@ export function FavoriteContextMenu({ menu, favorites, onClose }: { menu: Favori
     };
     // Ahead of the editor (capture), which would otherwise take the selection away with the same key (Antigravity, round 21).
     const closeOnKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || event.isComposing || escapeWasHandled(event) || modalHoldsKeys()) return;
       event.preventDefault();
       markEscapeHandled(event);
       if (before?.isConnected && ref.current?.contains(document.activeElement)) before.focus({ preventScroll: true });
@@ -472,7 +503,20 @@ export function FavoriteContextMenu({ menu, favorites, onClose }: { menu: Favori
     </button>
   );
   return createPortal(
-    <div ref={ref} className="favorite-context-menu" role="menu" aria-label={menu.label} style={{ left: spot.left, top: spot.top }} onContextMenu={(event) => event.preventDefault()} onKeyDown={(event) => moveMenuFocus(ref.current, event)}>
+    <div
+      ref={ref}
+      className="favorite-context-menu"
+      role="menu"
+      aria-label={menu.label}
+      style={{ left: spot.left, top: spot.top }}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (moveMenuFocus(ref.current, event)) {
+          event.stopPropagation();
+          event.nativeEvent.stopPropagation();
+        }
+      }}
+    >
       <div className="favorite-context-menu-title">{menu.label}</div>
       {isFavorite
         ? entry(t("favorites.remove"), <StarOff size={16} aria-hidden="true" />, () => setFavoriteTool(menu.id, false))

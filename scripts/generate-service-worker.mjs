@@ -54,14 +54,17 @@ export function precachePaths(relativeFiles) {
     // version.json is what an open page asks for to learn that a new version arrived: never stored.
     if (path === "/sw.js" || path === "/version.json" || path === "/index.txt" || path === "/robots.txt" || path === "/sitemap.xml") continue;
     if (path === "/404.html" || path.startsWith("/404/")) continue;
-    // 3DnaKlik: vercel.json sends this address on to upstream's own page. A redirect to another site cannot be
+    // 3DnaKlik: vercel.json sends these addresses on to upstream's own pages. A redirect to another site cannot be
     // stored, and one file that cannot be stored fails the whole install: no offline copy at all.
-    if (path === "/support.html") continue;
+    if (path === "/support.html" || path === "/logos.html") continue;
     // 3DnaKlik: the landing page's films (about 1 MB each) are for the page, not for working offline.
     if (path.endsWith(".mp4")) continue;
     if (path.startsWith("/_next/static/media/") && path.endsWith(".wasm")) continue;
     // Fetched when a text needs Japanese; the service worker stores it then (FONT_CACHE).
     if (path.startsWith("/fonts/japanese/")) continue;
+    // "What's new" in one language each (scripts/split-whats-new.mjs), about 15 MB for all 27: fetched from the network
+    // when the list opens; offline the program falls back on all languages in one, which is in its own files.
+    if (path.startsWith("/whats-new/")) continue;
     // The guide's pages are small text and worth having offline; its pictures
     // are not, and would triple the download for a page few people open. Every
     // language has its own folder (guideDir in languages.ts), so any top folder
@@ -80,7 +83,7 @@ export function precachePaths(relativeFiles) {
  * site's top-level pages.
  */
 export function isGuidePath(path) {
-  if (/^\/(_next|assets|fonts|occt|404)\//.test(path)) return false;
+  if (/^\/(_next|assets|fonts|occt|liblouis|404)\//.test(path)) return false;
   return /^\/[^/]+\/[^/]+\.html$/.test(path) || /^\/[^/]+\/search-index\.json$/.test(path);
 }
 
@@ -136,8 +139,8 @@ async function hashOf(response) {
 // A copy of this very file in a version kept from before: a file whose name carries its content as it is,
 // any other only if its content hash is the one this version has.
 async function storedCopy(path, olderCaches) {
-  for (const name of olderCaches) {
-    const stored = await (await caches.open(name)).match(path);
+  for (const older of olderCaches) {
+    const stored = await older.match(path);
     if (!stored || !stored.ok) continue;
     if (isImmutable(path)) return stored;
     if (HASHES[path] && (await hashOf(stored)) === HASHES[path]) return stored;
@@ -145,23 +148,37 @@ async function storedCopy(path, olderCaches) {
   return null;
 }
 
+// After a failure nothing more is begun, and what is still under way is waited for: whoever tidies up then
+// does not have files written behind its back.
 async function inTurns(items, count, work) {
   let next = 0;
+  let failure = null;
   await Promise.all(Array.from({ length: Math.min(count, items.length) }, async () => {
-    while (next < items.length) await work(items[next++]);
+    while (!failure && next < items.length) {
+      try {
+        await work(items[next++]);
+      } catch (error) {
+        failure = failure || { error };
+      }
+    }
   }));
+  if (failure) throw failure.error;
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     const guide = await caches.open(GUIDE_CACHE);
-    const olderCaches = (await caches.keys()).filter((name) => name.startsWith("layerling-") && name !== META_CACHE && name !== FONT_CACHE && name !== GUIDE_CACHE && name !== CACHE);
-    const store = async (path, target, key) => {
+    // Opened once for all files, the newest first: that is the one most likely to hold a file as it is now.
+    const olderNames = (await caches.keys()).filter((name) => name.startsWith("layerling-") && name !== META_CACHE && name !== FONT_CACHE && name !== GUIDE_CACHE && name !== CACHE);
+    const olderCaches = await Promise.all(olderNames.reverse().map((name) => caches.open(name)));
+    const addedGuideKeys = [];
+    const store = async (path, target, key, trackGuide = false) => {
       if (await target.match(key)) return;
       const stored = await storedCopy(path, olderCaches);
       if (stored) {
         await target.put(key, stored);
+        if (trackGuide) addedGuideKeys.push(key);
         return;
       }
       // "no-cache" asks the server, so the offline copy never mixes in an older
@@ -170,10 +187,20 @@ self.addEventListener("install", (event) => {
       // As cache.addAll did: one file missing and the new version does not take over.
       if (!response.ok) throw new Error("Could not store " + path + " for offline use: " + response.status);
       await target.put(key, response);
+      if (trackGuide) addedGuideKeys.push(key);
     };
-    await inTurns(PRECACHE, INSTALL_PARALLEL, (path) => store(path, cache, path));
-    await inTurns(GUIDE, INSTALL_PARALLEL, (path) => store(path, guide, guideKey(path)));
-    await self.skipWaiting();
+    try {
+      await inTurns(PRECACHE, INSTALL_PARALLEL, (path) => store(path, cache, path));
+      await inTurns(GUIDE, INSTALL_PARALLEL, (path) => store(path, guide, guideKey(path), true));
+      await self.skipWaiting();
+    } catch (error) {
+      // A half-written new version cache after QuotaExceededError leaves origin storage full and breaks IndexedDB autosaves.
+      if (error && error.name === "QuotaExceededError") {
+        await caches.delete(CACHE).catch(() => {});
+        await Promise.all(addedGuideKeys.map((key) => guide.delete(key).catch(() => {})));
+      }
+      throw error;
+    }
   })());
 });
 
@@ -216,33 +243,42 @@ function isNeverCached(url) {
   return url.pathname.endsWith(".php") || url.pathname.endsWith(".mp4") || url.pathname.startsWith("/api/");
 }
 
-// The guide page a navigation asks for: "/guide/" is its index.html, "/guide/shapes" its shapes.html.
+// The guide page a navigation asks for: "/guide" and "/guide/" are its index.html, "/guide/shapes" its shapes.html.
 function guidePageOf(path) {
   if (GUIDE_FILES.has(path)) return path;
-  const page = path.endsWith("/") ? path + "index.html" : path + ".html";
-  return GUIDE_FILES.has(page) ? page : null;
+  if (path.endsWith("/")) {
+    const index = path + "index.html";
+    return GUIDE_FILES.has(index) ? index : null;
+  }
+  const page = path + ".html";
+  if (GUIDE_FILES.has(page)) return page;
+  const index = path + "/index.html";
+  return GUIDE_FILES.has(index) ? index : null;
 }
 
 async function storedPage(path) {
   const page = guidePageOf(path);
   if (page) return caches.match(guideKey(page), { cacheName: GUIDE_CACHE });
-  return caches.match(PRECACHED.has(path) ? path : "/", { cacheName: CACHE });
+  const html = (path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path) + ".html";
+  const target = PRECACHED.has(path) ? path : PRECACHED.has(html) ? html : "/";
+  return caches.match(target, { cacheName: CACHE });
 }
 
 async function fromNetworkOrStoredPage(request) {
   const url = new URL(request.url);
+  const fresh = fetch(request).catch(() => null);
   let timer;
   const timeout = new Promise((resolve) => {
     timer = setTimeout(() => resolve(null), NAVIGATION_TIMEOUT_MS);
   });
   try {
-    const response = await Promise.race([fetch(request).catch(() => null), timeout]);
-    if (response) return response;
+    const response = await Promise.race([fresh, timeout]);
+    if (response && response.status < 500) return response;
   } finally {
     clearTimeout(timer);
   }
   const stored = await storedPage(url.pathname);
-  return stored || fetch(request);
+  return stored || (await fresh) || fetch(request);
 }
 
 // Files whose name changes with their content never go stale.
@@ -257,16 +293,26 @@ async function storedFirst(request, path) {
 }
 
 // Everything else keeps its name across versions; while online it comes fresh
-// from the server, offline from the stored copy.
+// from the server, offline or after NAVIGATION_TIMEOUT_MS from the stored copy.
+// manifold.js/manifold.wasm and liblouis/ belong together: they always wait for the
+// server while online, so a slow one is never paired with a stored one of
+// another version. A request that timed out is not sent a second time.
 async function networkFirst(request, path) {
+  const fresh = fetch(request).catch(() => null);
+  let timer;
+  const timeout = path.startsWith("/manifold.") || path.startsWith("/liblouis/")
+    ? fresh
+    : new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), NAVIGATION_TIMEOUT_MS);
+      });
   try {
-    const response = await fetch(request);
-    if (response.ok) return response;
-  } catch {
-    // offline - fall through to the stored copy
+    const response = await Promise.race([fresh, timeout]);
+    if (response && response.ok) return response;
+  } finally {
+    clearTimeout(timer);
   }
   const stored = GUIDE_FILES.has(path) ? await caches.match(guideKey(path), { cacheName: GUIDE_CACHE }) : await caches.match(path, { cacheName: CACHE });
-  return stored || fetch(request);
+  return stored || (await fresh) || fetch(request);
 }
 
 // The Japanese typeface: stored by the first fetch, and from then on served from here. The files
@@ -276,17 +322,26 @@ function isJapaneseFont(path) {
 }
 
 async function fontFirst(request, path) {
-  const cache = await caches.open(FONT_CACHE);
-  const stored = await cache.match(path);
-  if (stored) return stored;
+  let cache = null;
+  try {
+    cache = await caches.open(FONT_CACHE);
+    const stored = await cache.match(path);
+    if (stored) return stored;
+  } catch {
+    cache = null;
+  }
   const response = await fetch(request);
-  if (response.ok) {
-    const folder = path.slice(0, path.lastIndexOf("/") + 1);
-    for (const key of await cache.keys()) {
-      const other = new URL(key.url).pathname;
-      if (!other.startsWith(folder)) await cache.delete(key);
+  if (response.ok && cache) {
+    try {
+      const folder = path.slice(0, path.lastIndexOf("/") + 1);
+      for (const key of await cache.keys()) {
+        const other = new URL(key.url).pathname;
+        if (!other.startsWith(folder)) await cache.delete(key);
+      }
+      await cache.put(path, response.clone());
+    } catch {
+      // Storage full or unavailable: still deliver the fetched font without caching it.
     }
-    await cache.put(path, response.clone());
   }
   return response;
 }

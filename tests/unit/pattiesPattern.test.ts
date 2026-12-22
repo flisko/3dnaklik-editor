@@ -406,8 +406,6 @@ describe("Patties: bricks, triangles, diamonds, weave, herringbone, rays and mot
     const arrow = [[-0.8, -0.5, 0.2, -0.5, 0.9, 0, 0.2, 0.3, -0.8, 0.3]];
     const plan = (alternate: PattiesSettings["alternate"]) => pattiesPlan(settingsFor("motif", { count: 4, motif: "custom", motifLoops: arrow, alternate }), 80, 80);
     const same = plan("none"), mirrored = plan("mirror"), turned = plan("turn");
-    expect(mirrored.figures).toHaveLength(same.figures.length);
-    expect(turned.figures).toHaveLength(same.figures.length);
     const rowsOf = (figures: PattiesLoop[]) => [...new Set(figures.map((figure) => Math.round(((box(figure).minY + box(figure).maxY) / 2) * 10)))].sort((a, b) => a - b);
     // Where the tip is against the middle of the figure's box: right of it (1), left of it (-1).
     const points = (figure: PattiesLoop) => {
@@ -415,23 +413,25 @@ describe("Patties: bricks, triangles, diamonds, weave, herringbone, rays and mot
       const middle = figure.reduce((sum, p) => sum + p.x, 0) / figure.length;
       return Math.sign((b.minX + b.maxX) / 2 - middle);
     };
-    let changed = 0;
-    same.figures.forEach((figure, index) => {
-      const b = box(figure), m = box(mirrored.figures[index]), t = box(turned.figures[index]);
-      // Every figure stays in its place and keeps its size, so the bars are as wide as before.
-      expect(m.maxX - m.minX).toBeCloseTo(b.maxX - b.minX, 6);
-      expect(t.maxY - t.minY).toBeCloseTo(b.maxY - b.minY, 6);
-      expect(pattiesLoopArea(mirrored.figures[index])).toBeCloseTo(pattiesLoopArea(figure), 6);
-      expect(pattiesLoopArea(turned.figures[index])).toBeCloseTo(pattiesLoopArea(figure), 6);
-      if (points(mirrored.figures[index]) !== points(figure)) changed += 1;
-    });
+    // Mirrored, every figure keeps its size, so the bars are as wide as before. The rows may stand otherwise, as one's
+    // own figure sets how close they come (#2506). On its head the arrow may come out smaller where that lets the rows
+    // reach into each other (#2715), but all figures of a plate are alike.
+    for (const [figures, like] of [[mirrored.figures, same.figures[0]], [turned.figures, turned.figures[0]]] as const) {
+      const first = box(like);
+      for (const figure of figures) {
+        const b = box(figure);
+        expect(b.maxX - b.minX).toBeCloseTo(first.maxX - first.minX, 6);
+        expect(b.maxY - b.minY).toBeCloseTo(first.maxY - first.minY, 6);
+        expect(pattiesLoopArea(figure)).toBeCloseTo(pattiesLoopArea(like), 6);
+      }
+    }
     // Rows there and back: the figures of every second row point the other way, the others as before.
-    const rows = rowsOf(same.figures);
-    expect(rows.length).toBeGreaterThan(2);
-    expect(changed).toBeGreaterThan(0);
-    expect(changed).toBeLessThan(same.figures.length);
-    expect(mirrored.figures[0]).toEqual(same.figures[0]);
-    expect(turned.figures[0]).toEqual(same.figures[0]);
+    expect(rowsOf(same.figures).length).toBeGreaterThan(2);
+    for (const figures of [mirrored.figures, turned.figures]) {
+      const changed = figures.filter((figure) => points(figure) !== points(same.figures[0])).length;
+      expect(changed).toBeGreaterThan(0);
+      expect(changed).toBeLessThan(figures.length);
+    }
     for (const figures of [mirrored.figures, turned.figures]) {
       for (let i = 0; i < figures.length; i += 1) {
         for (let j = i + 1; j < figures.length; j += 1) expect(loopDistance(figures[i], figures[j])).toBeGreaterThan(1.6 - 1e-6);
@@ -781,5 +781,37 @@ describe("Patties: openings that slope through the plate", () => {
     expect(reach(flat.figures).y).toBeCloseTo(38, 6);
     expect(reach(thick.figures).y).toBeCloseTo(35, 6);
     expect(reach(thick.figures).x).toBeCloseTo(38, 6);
+  });
+});
+
+describe("Patties: thin joints between raised figures (Discussion #2676)", () => {
+  it("lets the bars go down to 0.2 mm only where they are grooves between raised figures", () => {
+    expect(settingsFor("bricks", { mode: "raised", gap: 0.2 }).gap).toBe(0.2);
+    expect(settingsFor("bricks", { mode: "raised", gap: 0.25 }).gap).toBe(0.25);
+    expect(settingsFor("bricks", { mode: "raised", gap: 0.05 }).gap).toBe(0.2);
+    // Where the bars are printed they stay one nozzle line wide.
+    for (const mode of ["stencil", "sunk", "pieces"] as const) {
+      expect(settingsFor("bricks", { mode, gap: 0.25 }).gap, mode).toBe(0.4);
+    }
+    // The width is kept in steps of 0.05 mm, so what was set in tenths before stays as it was.
+    expect(settingsFor("bricks", { mode: "stencil", gap: 1.23 }).gap).toBe(1.25);
+    expect(settingsFor("bricks", { mode: "stencil", gap: 1.2 }).gap).toBe(1.2);
+  });
+
+  it("widens a thin joint to a printable bar when the plate becomes a stencil", () => {
+    const raised = settingsFor("bricks", { mode: "raised", gap: 0.25 });
+    expect(pattiesShapePatch({ patties: raised, width: 30, depth: 12 }, { mode: "stencil" }).patties.gap).toBe(0.4);
+    expect(pattiesShapePatch({ patties: raised, width: 30, depth: 12 }, { count: 10 }).patties.gap).toBe(0.25);
+  });
+
+  it("lays H0 bricks with joints no thinner than asked for", () => {
+    // Bricks of 2.9 x 1 mm on a wall of 30 x 12 mm, as on a model house in H0.
+    const settings = settingsFor("bricks", { mode: "raised", gap: 0.25, count: 10, rows: 11, frame: 0, roundness: 0 });
+    const plan = pattiesPlan(settings, 30, 12);
+    expect(plan.figures.length).toBeGreaterThan(80);
+    const result = bars(plan.outline, plan.figures, 1);
+    expect(result.crossing).toBe(false);
+    expect(result.between).toBeGreaterThanOrEqual(0.25 * 0.97);
+    expect(result.between).toBeLessThan(0.4);
   });
 });

@@ -1,5 +1,6 @@
-import { horizontalPlacementWorkplane, normalizePlacementWorkplane, type PlacementPoint, type PlacementWorkplane } from "@/lib/placementWorkplane";
-import { CORNER_RULER_DEFAULT_ARM_ELEVATION, cornerRulerFrameForWorkplane, cornerRulerPlateArms, keptCornerRulerArms, type CornerRulerAxis, type CornerRulerAxisModes, type CornerRulerFrame, type CornerRulerMode } from "@/lib/rulerDimensions";
+import { horizontalPlacementWorkplane, normalizePlacementWorkplane, type PlacementPoint, type PlacementWorkplane } from "@/lib/placementWorkplaneFrame";
+import { CORNER_RULER_DEFAULT_ARM_ELEVATION, CORNER_RULER_MAX_ARM, CORNER_RULER_MIN_ARM, cornerRulerFrameForWorkplane, cornerRulerPlateArms, keptCornerRulerArms, type CornerRulerAxis, type CornerRulerFrame } from "@/lib/cornerRulerFrame";
+import type { CornerRulerAxisModes, CornerRulerMode } from "@/lib/rulerDimensions";
 
 /**
  * The framing square a design keeps (#829): where it was set, on which workplane, which way its arms point and how it
@@ -24,8 +25,10 @@ export type SavedCornerRuler = {
 };
 
 const CORNER_RULERS_STORAGE_PREFIX = "layerling.cornerRulers.";
-const START_WITH_CORNER_RULER_STORAGE_KEY = "layerling.editor.startWithCornerRuler";
-const START_CORNER_RULER_PLACE_STORAGE_KEY = "layerling.editor.startCornerRulerPlace";
+export const START_WITH_CORNER_RULER_STORAGE_KEY = "layerling.editor.startWithCornerRuler";
+export const START_CORNER_RULER_PLACE_STORAGE_KEY = "layerling.editor.startCornerRulerPlace";
+/** Fired on the window when the browser's start framing square settings change in this tab. */
+export const START_CORNER_RULER_EVENT = "layerling:start-corner-ruler";
 const DEFAULT_ARM_X = 100;
 const DEFAULT_ARM_Z = 80;
 const MODES: readonly CornerRulerMode[] = ["endpoint", "midpoint"];
@@ -36,8 +39,16 @@ function point(value: unknown): PlacementPoint | null {
   return [x, y, z].every((entry) => typeof entry === "number" && Number.isFinite(entry)) ? { x: x!, y: y!, z: z! } : null;
 }
 
+function unitAxis(value: unknown): PlacementPoint | null {
+  const parsed = point(value);
+  if (!parsed) return null;
+  const length = Math.hypot(parsed.x, parsed.y, parsed.z);
+  return length > 1e-6 ? parsed : null;
+}
+
 function arm(value: unknown, fallback: number) {
-  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return fallback;
+  return Math.min(CORNER_RULER_MAX_ARM, Math.max(CORNER_RULER_MIN_ARM, value));
 }
 
 function normalizeRuler(value: unknown): SavedCornerRuler | null {
@@ -45,9 +56,9 @@ function normalizeRuler(value: unknown): SavedCornerRuler | null {
   const entry = value as Record<string, unknown>;
   const corner = point(entry.corner);
   const frame = entry.frame as Record<string, unknown> | undefined;
-  const xAxis = point(frame?.xAxis);
-  const zAxis = point(frame?.zAxis);
-  const normal = point(frame?.normal);
+  const xAxis = unitAxis(frame?.xAxis);
+  const zAxis = unitAxis(frame?.zAxis);
+  const normal = unitAxis(frame?.normal);
   if (!corner || !xAxis || !zAxis || !normal || !entry.workplane) return null;
   const mode = MODES.includes(entry.mode as CornerRulerMode) ? (entry.mode as CornerRulerMode) : undefined;
   const axisModes: CornerRulerAxisModes = {};
@@ -146,6 +157,9 @@ export function writeStartWithCornerRuler(on: boolean) {
   } catch {
     // Without storage new designs start without one, as before.
   }
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent(START_CORNER_RULER_EVENT));
+  }
 }
 
 /**
@@ -168,6 +182,9 @@ export function writeStartCornerRulerPlace(place: StartCornerRulerPlace) {
     else window.localStorage.removeItem(START_CORNER_RULER_PLACE_STORAGE_KEY);
   } catch {
     // Without storage the square starts at the origin.
+  }
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent(START_CORNER_RULER_EVENT));
   }
 }
 

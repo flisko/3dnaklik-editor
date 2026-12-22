@@ -1,20 +1,23 @@
 /// <reference lib="webworker" />
 
+import type { StretchOptions } from "@/lib/stretchPattern";
+import type { WorkplaneWorkspaceSettings } from "@/types/layerling";
 import { splitBoltForShape, type BoltSplitOptions } from "@/lib/boltSplit";
 import { buildMessage } from "@/lib/buildStamp";
 import { checkClearance, type ClearanceOptions } from "@/lib/clearanceCheck";
-import { articulateShapes, type FlexiOptions } from "@/lib/flexiJoints";
+import { articulateShapes, type FlexiLengthWorkspace, type FlexiOptions } from "@/lib/flexiJoints";
 import { lidForShapes, lidRoomsForShapes, lidTopForShapes, type LidOptions } from "@/lib/lidTool";
 import { analyseKeptMoldMaster, analyseMoldForShapes, forgetMoldMaster, moldForShapes, type MoldOptions } from "@/lib/moldTool";
 import { checkPrint, type PrintCheckOptions } from "@/lib/printCheck";
 import { overhangFigures } from "@/lib/overhangFigures";
 import { checkLayers, type LayerCheckOptions } from "@/lib/layerCheck";
+import { splitShapesByColors } from "@/lib/colorSplitShapes";
 import { buildGroupedShapeFromSelection, exportSolidVolume, faceReadPositions, previewSplitConnectors, splitShapeIfCrossed, splitShapeIntoHeightBands } from "@/lib/editorBooleans";
 import { getManifoldRuntime, setManifoldAssetBase } from "@/lib/editorMeshCore";
 import { packValue, packedTransfer, unpackValue, viewTransfer } from "@/lib/geometryTransfer";
 import { resultMeshes, type GeometryWorkerRequest, type GeometryWorkerResponse } from "@/lib/geometryWorkerTypes";
 import type { HeightColourPlan } from "@/lib/threemfImport";
-import { meshExportFile, type MeshExportFormat } from "@/lib/meshExportFile";
+import { meshExportFile, type MeshExportFormat, type MeshExportOptions } from "@/lib/meshExportFile";
 import { prepareImportedMeshDisplay } from "@/lib/importedMeshDisplay";
 import { meshOffsetPositions } from "@/lib/meshOffset";
 import { openWallPositions, type ShellOpenWall } from "@/lib/shellOpenWall";
@@ -45,6 +48,9 @@ self.postMessage(buildMessage());
  * shapes along, and forgetting a kept mould master could delete it under a check still reading it.
  */
 let queue: Promise<void> = Promise.resolve();
+
+/** Tasks that read files or forget kept work: they build no body's display mesh, so they need not wait for Manifold. */
+const MANIFOLD_FREE_TASKS = new Set<GeometryWorkerRequest["task"]>(["stl", "obj", "step", "simplifyForget", "moldCheckForget"]);
 self.onmessage = (event: MessageEvent<GeometryWorkerRequest>) => {
   // A request that fails past its own catch (an answer that cannot be sent) must not stop the ones after it.
   queue = queue.then(() => handleRequest(event)).catch(() => undefined);
@@ -57,19 +63,25 @@ async function handleRequest(event: MessageEvent<GeometryWorkerRequest>) {
     await setLanguage(request.language, false);
     const received = new Map<unknown[], number>();
     const args = unpackValue(request.payload, request.buffers, [], received);
+    // A body's display mesh is built in full (Skadis holes, Gridfinity dividers, frames' round ends) only once
+    // Manifold has loaded, and a fresh worker - after a timeout or a called-off request - has not loaded it yet:
+    // without this an export, estimate, face read or overhang figure could take the stand-in mesh, and a STEP
+    // export would leave a Gridfinity bin out (report round 34, 19). Loaded once per worker; a failed load leaves
+    // the task as it was.
+    if (!MANIFOLD_FREE_TASKS.has(request.task)) await getManifoldRuntime().catch(() => null);
     let result: unknown;
     if (request.task === "group") {
       const { selected, triangleLimit } = args as { selected: WorkplaneShape[]; triangleLimit: number };
       result = await buildGroupedShapeFromSelection(selected, triangleLimit);
     } else if (request.task === "split") {
-      const { shape, plane, connectors, stretch } = args as { shape: WorkplaneShape; plane: Pick<ModelSplitPlane, "axis" | "normal" | "position">; connectors?: SplitConnectorOptions; stretch?: number };
-      result = await splitShapeIfCrossed(shape, plane, connectors, stretch);
+      const { shape, plane, connectors, stretch, stretchOptions } = args as { shape: WorkplaneShape; plane: Pick<ModelSplitPlane, "axis" | "normal" | "position">; connectors?: SplitConnectorOptions; stretch?: number; stretchOptions?: StretchOptions };
+      result = await splitShapeIfCrossed(shape, plane, connectors, stretch, stretchOptions);
     } else if (request.task === "splitConnectors") {
       const { targets, plane, connectors } = args as { targets: WorkplaneShape[]; plane: Pick<ModelSplitPlane, "axis" | "normal" | "position">; connectors: SplitConnectorOptions };
       result = await previewSplitConnectors(targets, plane, connectors);
     } else if (request.task === "flexi") {
-      const { targets, options } = args as { targets: WorkplaneShape[]; options: FlexiOptions };
-      result = await articulateShapes(targets, options);
+      const { targets, options, workspace } = args as { targets: WorkplaneShape[]; options: FlexiOptions; workspace?: FlexiLengthWorkspace };
+      result = await articulateShapes(targets, options, workspace);
     } else if (request.task === "clearance") {
       const { source, options } = args as { source: WorkplaneShape[]; options: Partial<ClearanceOptions> };
       result = await checkClearance(source, options);
@@ -89,11 +101,11 @@ async function handleRequest(event: MessageEvent<GeometryWorkerRequest>) {
         },
       });
     } else if (request.task === "lid") {
-      const { targets, options } = args as { targets: WorkplaneShape[]; options: LidOptions };
-      result = await lidForShapes(targets, options);
+      const { targets, options, workspace } = args as { targets: WorkplaneShape[]; options: LidOptions; workspace?: WorkplaneWorkspaceSettings };
+      result = await lidForShapes(targets, options, workspace);
     } else if (request.task === "mold") {
-      const { targets, options } = args as { targets: WorkplaneShape[]; options: MoldOptions };
-      result = await moldForShapes(targets, options);
+      const { targets, options, workspace } = args as { targets: WorkplaneShape[]; options: MoldOptions; workspace?: WorkplaneWorkspaceSettings };
+      result = await moldForShapes(targets, options, workspace);
     } else if (request.task === "moldCheck") {
       const { targets, masterKey, options } = args as { targets?: WorkplaneShape[]; masterKey?: number; options: MoldOptions };
       // The panel's master is built once and kept under its key: the next check comes without the shapes.
@@ -104,6 +116,9 @@ async function handleRequest(event: MessageEvent<GeometryWorkerRequest>) {
     } else if (request.task === "heightBands") {
       const { shape, plan } = args as { shape: WorkplaneShape; plan: HeightColourPlan };
       result = { parts: await splitShapeIntoHeightBands(shape, plan) };
+    } else if (request.task === "colorSplit") {
+      const { targets, depth } = args as { targets: WorkplaneShape[]; depth: number };
+      result = await splitShapesByColors(targets, depth);
     } else if (request.task === "boltSplit") {
       const { shape, options } = args as { shape: WorkplaneShape; options: Partial<BoltSplitOptions> };
       result = await splitBoltForShape(shape, options);
@@ -133,8 +148,8 @@ async function handleRequest(event: MessageEvent<GeometryWorkerRequest>) {
       const { blob, exportedCount, skipped } = await exportShapesToStep(shapes);
       result = { text: await blob.text(), exportedCount, skipped };
     } else if (request.task === "meshExport") {
-      const { shapes, format, title, thumbnail } = args as { shapes: WorkplaneShape[]; format: MeshExportFormat; title: string; thumbnail?: Uint8Array };
-      result = await meshExportFile(shapes, format, title, thumbnail);
+      const { shapes, format, title, thumbnail, options } = args as { shapes: WorkplaneShape[]; format: MeshExportFormat; title: string; thumbnail?: Uint8Array; options?: MeshExportOptions };
+      result = await meshExportFile(shapes, format, title, thumbnail, options);
     } else if (request.task === "estimate") {
       const { source } = args as { source: WorkplaneShape[] };
       result = await exportSolidVolume(source);

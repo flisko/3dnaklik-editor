@@ -79,7 +79,7 @@ Podrobna navodila za vsak odjemalec so v [README na GitHubu](https://github.com/
 
 Kopija, ki jo upravljaš sam, lahko dovoli odjemalcu z umetno inteligenco, da njene odprte urejevalnike upravlja prek omrežja. To je privzeto izklopljeno, saj lahko kdor upravlja most, bere in spreminja odprte načrte. Na strežniku nastavi `LAYERLING_MCP_REMOTE` na `true` in `LAYERLING_MCP_TOKEN` na skrivnost z vsaj 16 znaki (pri sliki Docker pod `environment:` v datoteki Compose; nova gradnja ni potrebna). Odpri zavihek urejevalnika te kopije in ga pusti odprtega, odjemalcu MCP pa daj naslov in isti ključ: `LAYERLING_URL=http://nas:3000` in `LAYERLING_MCP_TOKEN=<ključ>`.
 
-Samo odjemalec s ključem lahko našteje ali upravlja urejevalnike. Strani urejevalnika ga ne potrebujejo, štejejo pa samo pod naslovom ali imenom, ki ga lahko uporablja samo tvoje lastno omrežje (naslov IP, ime brez pike ali tako na `.local` ali `.lan`); prava domena za povratnim posrednikom pride v `LAYERLING_MCP_ALLOWED_HOSTS`. Uporabljaj ga v omrežju, ki mu zaupaš, in HTTPS čez to. Podrobnosti so v README.
+Samo odjemalec s ključem lahko našteje ali upravlja urejevalnike. Strani urejevalnika ga ne potrebujejo, štejejo pa samo pod naslovom ali imenom, ki ga lahko uporablja samo tvoje lastno omrežje (naslov IP, ime brez pike ali tako na `.local`, `.lan`, `.home`, `.internal`, `.localdomain`, `.home.arpa` ali `.localhost`); prava domena za povratnim posrednikom pride v `LAYERLING_MCP_ALLOWED_HOSTS`. Uporabljaj ga v omrežju, ki mu zaupaš, in HTTPS čez to. Podrobnosti so v README.
 
 ## Kaj zna umetna inteligenca
 
@@ -102,7 +102,7 @@ Umetna inteligenca dela z istimi funkcijami kot ti, teče po isti poti kot tvoje
 | `layerling_add_font` | doda lastno pisavo za besedilo, iz datoteke TrueType, OpenType ali WOFF; ostane v brskalniku, načrt obdrži samo črke od A do Z, od a do z in druge uporabljene črke |
 | `layerling_list_fonts` | našteje priložene in lastne pisave, z oznako in imenom |
 | `layerling_import_mesh` | prinese mrežo trikotnikov v načrt |
-| `layerling_update_object` | spremeni mere, lego, barvo, ime, telo ali luknjo in vse, kar oblika še ima, pri besedilu tudi rob črk |
+| `layerling_update_object` | spremeni mere, lego, barvo, ime, telo ali luknjo in vse, kar oblika še ima, pri besedilu tudi rob črk; mapa na seznamu predmetov |
 | `layerling_align_objects` | poravna objekte drug z drugim |
 | `layerling_scale_objects` | poveča objekte za odstotno vrednost, skupaj ali vsak zase ali v modelarsko merilo, npr. 1:87 |
 | `layerling_lay_flat` | položi objekt s ploskvijo na ploščo |
@@ -111,11 +111,11 @@ Umetna inteligenca dela z istimi funkcijami kot ti, teče po isti poti kot tvoje
 | `layerling_thread_insert` | naredi luknjo za vtisnjeni navojni vložek (M2 do M8, 1/4-20 ali lastna velikost) v ravno ploskev ali v zunanjo steno valja ali cevi, potem ko preveri, da sta stena ob luknji in globina za njo dovolj veliki; luknja ostane kot luknja, združena v skupino s telesom |
 | `layerling_magnet_pocket` | izreže ležišče za okrogel magnet (od 2 × 1 do 12 × 3 mm ali lastna velikost) z ožjo jamico za lepilo pod njim v ravno ploskev ali zunanjo steno valja ali cevi, po enakem preverjanju, in enako ležišče nasproti v delu, ki se tam dotika; vsako ostane luknja, združena s svojim delom |
 | `layerling_sweep_sketch` | povleče pravokoten ali okrogel prerez vzdolž poti iz točk kot eno natančno telo; sklenjena pot da obroč |
-| `layerling_push_face` | ravno ploskev potegne navzven ali vanjo izreže žep, ali več ploskev enega telesa hkrati (`targetFaces`), z odmikom od roba in polmerom vogalov; nov del je telo iz skice, združeno v skupino s telesom |
-| `layerling_paint` | pobarva dele telesa v lastnih barvah za tisk v več barvah (Barvanje): zapolni ploskev do ostrih robov, okrogla lisa ali laso v ravnem pogledu; radiranje, odstrani vse; shrani se s telesom in se v 3MF zapiše kot pobarvane ploskve |
+| `layerling_push_face` | ravno ploskev potegne navzven ali vanjo izreže žep, ali več ploskev enega telesa hkrati (`targetFaces`), z odmikom od roba in polmerom vogalov; nov del je telo iz skice, združeno v skupino s telesom, ali samostojno telo s `separate` |
+| `layerling_paint` | pobarva dele telesa v lastnih barvah za tisk v več barvah (Barvanje): zapolni ploskev do ostrih robov, okrogla lisa, poteza čopiča vzdolž poti, vodoraven pas na višini, laso v ravnem pogledu ali zapolni majhne zatavane vrzeli; radiranje, odstrani vse; shrani se s telesom in se v 3MF zapiše kot pobarvane ploskve |
 | `layerling_support_rib` | postavi tanko podporno rebro pod spodnjo ploskev dela, natisnjenega poševno na robu, z mostički, visokimi eno plast (Podporno rebro) |
 | `layerling_stencil_bridges` | drži dele plošče z besedilom, izrezanim skoznjo, ki bi izpadli, z mostički, združenimi s ploščo, v podani širini in višini (Mostički šablone) |
-| `layerling_mate_faces` | položi ploskev enega objekta na ploskev drugega, drugo proti drugemu ali poravnano |
+| `layerling_mate_faces` | položi ploskev enega objekta na ploskev drugega, drugo proti drugemu ali poravnano, postavi dve okrogli ploskvi na eno os ali premakne točko (ali do tri pare točk) na ciljne točke |
 | `layerling_open_group` | odpre skupino, da so njeni deli posamezno spremenljivi, tudi skupino v odprti |
 | `layerling_close_group` | jo spet zapre (»Končano«) ali prekine |
 | `layerling_add_to_group` | doda samostojne predmete v skupino, ne da bi jo odprl |
@@ -125,12 +125,12 @@ Umetna inteligenca dela z istimi funkcijami kot ti, teče po isti poti kot tvoje
 | `layerling_boolean_cut` | reže telesa z luknjami |
 | `layerling_intersect_objects` | obdrži samo to, kar imajo objekti skupnega (presek) |
 | `layerling_hull_objects` | ovije objekte v eno izbočeno telo, kot bi jih skrčili v folijo (ovojnica) |
-| `layerling_cookie_cutter` | makes a cookie cutter from the objects: a wall and a rim round the outline (Cookie cutter) |
-| `layerling_flexi_joints` | cuts a flat body into links with joints printed in place that swing to the sides (Flexi joints) |
-| `layerling_make_lid` | makes a lid for a body open at the top: pushed in, over the top or flat, with the fit you choose and magnets if you like (Lid) |
-| `layerling_make_mold` | makes a mold or a die from a master: a two-part mold to cast in, a silicone pour box, an open mold, or a stamp and die for sheet (Mold & die) |
-| `layerling_make_cable_channel` | runs a round channel for a cable through a body from an entry to an exit, finding the way itself with gentle bends (Cable channel) |
-| `layerling_loft_sketches` | joins two sketch bodies into a loft from one outline to the other (Loft sketches) |
+| `layerling_cookie_cutter` | iz predmetov naredi modelček za piškote: steno z rezilnim robom in rob okoli zrcaljenega obrisa (Modelček) |
+| `layerling_flexi_joints` | razreže plosko telo na člene z zgibi, natisnjenimi na mestu, ki se gibljejo vstran ali zlagajo gor in dol (Flexi zgibi) |
+| `layerling_make_lid` | naredi pokrov za telo, odprto zgoraj: vstavljen, poveznjen ali raven, z izbranim ujemom in po želji z magneti (Pokrov) |
+| `layerling_make_mold` | naredi kalup ali matrico iz modela: dvodelni kalup za ulivanje (tudi štiridelni, ulit skozi šiv, z luknjo za stenj), okvir za vlivanje silikona, tanek silikonski kalup z lupino, kalup z jedrom za posodo, dve ohišji za ulivanje polovic kalupa, mavčni kalup iz delov za vlivanje livne mase z natisnjenimi škatlami za njihovo vlivanje, odprt kalup ali žig in matrico za pločevino; pove, kaj zmešati (Kalup in matrica) |
+| `layerling_make_cable_channel` | spelje okrogel kanal za kabel skozi telo od vstopa do izstopa in sam najde pot z blagimi ovinki (Kabelski kanal) |
+| `layerling_loft_sketches` | poveže dve telesi iz skice v prehod od enega obrisa do drugega (Prehod med skicama) |
 | `layerling_separate_parts` | razstavi obliko z ločenimi deli, telo iz skice na eno telo za vsak obris |
 | `layerling_split_objects` | razdeli telesa ali luknje z ravnino na dva dela |
 | `layerling_list_edges` | našteje prave robove CAD objekta |
@@ -149,9 +149,10 @@ Umetna inteligenca dela z istimi funkcijami kot ti, teče po isti poti kot tvoje
 | `layerling_layer_icon` | iz simbola SVG (besedilo datoteke ali iztisnjeno telo skice) naredi simbolno oznako v plasteh za večbarvni tisk – simbol, širši robovi, plošča brez lukenj – ali jo zgradi znova z novo širino ali plastmi; s številom napolni ploščo s kopijami; `flush` potopi plasti v spodnjo, tako da se vse barve končajo na eni ravni ploskvi (true, false ali globina od 0,2 do 5 mm) |
 | `layerling_create_qr_code` | iz besedila ali spletnega naslova naredi kodo QR kot {{ui:shape.qrCode}} v knjižnici oblik – samo kodo, dvignjeno na plošči ali vgravirano, s popravkom napak, širino, višino, tihim območjem in po želji kot luknjo; opozori, ko je modul manjši od 0,8 mm |
 | `layerling_create_tool_insert` | naredi pladenj z ležišči po meri orodij kot {{ui:shape.toolInsert}} v knjižnici oblik – iz fotografije orodij na listu papirja (A4, Letter in druge velikosti ali s podanimi vogali lista) ali iz risbe SVG, s prostorom okoli orodij, globino ležišč, dnom, vdolbinami za prste, in kot blok za škatlo ali predal ali kot posodo Gridfinity |
-| `layerling_create_sbc_board` | postavi ploščo SBC v pravi velikosti kot {{ui:shape.sbcBoard}} v knjižnici oblik – Raspberry Pi 5, 4, 3 B+, Zero 2 W ali BIGTREETECH Pi, z luknjami in priključki, zračnostjo okoli robnih priključkov, položajem in kot luknjo za izrez ohišja |
-| `layerling_create_fan` | postavi ventilator v pravi velikosti kot {{ui:shape.fan}} v knjižnici oblik – radialni 5015 ali aksialni 30 x 10; vstop, izstop in luknje za vijake lahko segajo ven, da prerežejo steno |
+| `layerling_create_sbc_board` | postavi ploščo SBC v pravi velikosti kot {{ui:shape.sbcBoard}} v knjižnici oblik – 27 plošč, med njimi Raspberry Pi, Pico, Arduino, ESP32 in BIGTREETECH Pi, z luknjami in priključki, zračnostjo okoli robnih priključkov, položajem in kot luknjo za izrez ohišja |
+| `layerling_create_fan` | postavi ventilator v pravi velikosti kot {{ui:shape.fan}} v knjižnici oblik – 16 radialnih puhal in aksialnih ventilatorjev (na primer radialni 5015 ali aksialni 30 × 10); vstop, izstop in luknje za vijake lahko segajo ven, da prerežejo steno |
 | `layerling_create_folding_handle` | postavi zložljiv ročaj za nošenje, kot {{ui:shape.foldingHandle}} v knjižnici oblik: natisnjen že sestavljen z nosilcema in zatičema, na ploskvi ali pogreznjen v lastno korito |
+| `layerling_create_energy_chain` | postavi energijsko verigo, kot {{ui:shape.energyChain}} v knjižnici oblik: členi v spirali, natisnjeni v enem kosu, 10 × 15 ali 15 × 20, po želji s končniki in vratci |
 | `layerling_reference_image` | doda referenčno sliko iz slike kot {{ui:import.referenceImage}} ali eno premakne, zavrti, umeri (dve točki slike in njuna prava razdalja), zbledi ali zaklene - pomoč, ki se nikoli ne izvozi ali natisne; `trace` iz temnega ali svetlega dela naredi telo skice, ki stoji na njej |
 | `layerling_measure_section` | meri na ravnini prereza med dvema točkama, ki se zaskočita na obris – debeline sten, reže, prileganja |
 | `layerling_show_overhangs` | vklopi ali izklopi šrafuro previsov, nastavi kot in za vsako telo navede ploskev, ki bi potrebovala podpore |
@@ -164,6 +165,9 @@ Umetna inteligenca dela z istimi funkcijami kot ti, teče po isti poti kot tvoje
 | `layerling_add_reference_points` | postavi referenčne točke - na sredine, vogale ali sredine robov objektov ali na natančna mesta -, na katere se oblike zaskočijo |
 | `layerling_list_reference_points` | našteje referenčne točke z oznako in lego |
 | `layerling_remove_reference_points` | izbriše referenčne točke po oznaki ali vse |
+| `layerling_add_guide_lines` | doda črtkana vodila vzporedno z robovi zgornje ploskve (z odmikom v mm) ali med točnimi koordinatami |
+| `layerling_list_guide_lines` | izpiše vodila z njihovimi id-ji in krajišči |
+| `layerling_remove_guide_lines` | izbriše vodila po id-ju ali vsa hkrati |
 | `layerling_list_notes` | prebere uporabnikove zapiske z besedilom, telesom, na katero je vsak pripet, in ali je naloga za UI |
 | `layerling_wait_for_notes` | počaka, da pri opombi označite {{ui:note.forAi}}, in zahtevo takoj preda |
 | `layerling_add_note` | postavi zapisek na model, pripet na predmet ali prost na plošči |
@@ -171,30 +175,32 @@ Umetna inteligenca dela z istimi funkcijami kot ti, teče po isti poti kot tvoje
 | `layerling_remove_notes` | izbriše zapiske po id |
 | `layerling_inspect_errors` | pokaže zadnje sporočilo in zadnjo napako, poleg tega sporočila in napake seje |
 | `layerling_wrap_around_cylinder` | ovije ležeče telo, na primer SVG ali besedilo, okoli valja, navzven ali kot gravuro navznotraj |
-| `layerling_take_rotation_as_zero` | vzame trenutno lego zasukane mreže kot 0: telo ostane na mestu, njegovi koti so 0; navadna skupina se znova združi tam, kjer stoji, njeni deli obdržijo mere |
+| `layerling_take_rotation_as_zero` | vzame trenutno lego zasukane mreže kot 0: telo ostane na mestu, njegovi koti so 0; navadna skupina se znova združi tam, kjer stoji, njeni deli obdržijo mere; s `point` in `normal` ravne ploskve namesto tega poravna okvir po tej ploskvi, ne da bi premaknil telo (tudi pri 0°) |
 | `layerling_texture_surface` | nanese na telo površinsko teksturo: utore, narebričenje, satovje ali izbokline, za boljši oprijem ali za videz, pozneje pa jo tudi spremeni ali odstrani |
 | `layerling_simplify_mesh` | zmanjša število trikotnikov uvožene mreže, na delež v odstotkih ali na število trikotnikov |
 | `layerling_make_exact` | uvoženo mrežo spremeni v natančno telo CAD: ravnine, valji, stožci, krogle in torusi postanejo prave ploskve, da se robovi čisto zaokrožijo in jih STEP nosi |
 | `layerling_save_custom_shape` | shrani telesa kot lastno obliko, na strežniku ali v brskalniku, da jih vstavi v druge načrte |
+| `layerling_new_design_from_selection` | ustvari nov načrt samo iz izbranih teles (ali `ids`), odprti načrt ostane nespremenjen |
 | `layerling_list_custom_shapes` | našteje lastne oblike na strežniku in v brskalniku |
 | `layerling_insert_custom_shape` | vstavi lastno obliko v odprti načrt, po želji na mesto x/z |
 | `layerling_delete_custom_shape` | odstrani lastno obliko; vstavljena telesa ostanejo |
 | `layerling_show_workplane` | skrije ploščo z njeno mrežo in jo spet prikaže, na primer za sliko spodnje strani (samo pogled) |
 | `layerling_focus_mode` | vklopi in izklopi način osredotočenja: skrije naslovno vrstico in nogo za več prostora (le okvir urejevalnika) |
+| `layerling_view_mode` | vklopi in izklopi predogled (vrstice in plošče skrite, delovna ravnina ostane) ali predstavitev (samo model, cel zaslon) |
 | `layerling_detail_level` | prebere ali nastavi raven podrobnosti urejevalnika ali skice: koliko pomožnih prikazov se riše okoli modela (samo pogled) |
 | `layerling_set_section_view` | prereže pogled vzdolž ravnine, da se vidi notranjost (samo pogled, nič se ne razreže) |
 | `layerling_measurements` | prikaže ali skrije meritve merilnega traku in jih našteje z njihovimi dolžinami, ter skrije ali prikaže mere okoli izbora kot [[Q]], in vnese dolžino za eno od njih, kar premakne telo na njenem koncu kot klik na število |
-| `layerling_measure_angle` | izmeri kot, kakor kotomer: v oglišču treh točk ali med dvema ravnima ploskvama, in ga pokaže v pogledu |
-| `layerling_saved_view` | shrani trenutni pogled pod tipko 7, 8, 9 ali 0 in se vrne nanj, kot Shift+tipka in tipka (samo pogled); nastavi tudi začetni pogled novih osnutkov |
+| `layerling_measure_angle` | izmeri kot, kakor kotomer: v oglišču treh točk, med dvema ravnima ploskvama ali črte glede na osi, in ga pokaže v pogledu |
+| `layerling_saved_view` | shrani trenutni pogled pod tipko 7, 8, 9 ali 0 in se vrne nanj, kot Shift+tipka in tipka (samo pogled); nastavi tudi začetni pogled novih osnutkov; s frame približa ali oddalji pogled, da ga izbrani predmeti ali vsi vidni zapolnijo, kot F |
 | `layerling_build_plates` | našteje, doda, poimenuje, razvrsti in odstrani tiskalne plošče, premakne predmete na ploščo in jih razporedi po ploščah, kot vrstica plošč |
 | `layerling_clear_history` | za vedno izbriše vse korake razveljavitve, kot gumb »Izbriši zgodovino« v pogledu zgodovine; potrebuje `confirm: true` |
 | `layerling_delete_history_steps` | trajno izbriše posamezna stanja zgodovine, nikoli trenutnega, kot koš ob koraku na seznamu pogleda zgodovine; potrebuje `steps` in `confirm: true` |
 | `layerling_list_backups` | navede samodejne varnostne kopije (Prejšnje različice) odprtega projekta, z `all: true` pa vseh projektov v tem brskalniku |
 | `layerling_open_backup` | odpre varnostno kopijo po njenem `id` kot nov projekt, nikoli vezan na izvirno datoteko |
-| `layerling_set_history_view` | pogleda nazaj na prejšnje stanje projekta, kot pogled zgodovine (pravi načrt ostane nedotaknjen; orodja, ki spreminjajo, počakajo, da se zapre) |
+| `layerling_set_history_view` | pogleda nazaj na prejšnje stanje projekta, kot pogled zgodovine (pravi načrt ostane nedotaknjen; orodja, ki spreminjajo, vrnejo napako, dokler ni zaprt) |
 | `layerling_restore_from_history` | vrne objekte (tudi dele v skupinah) iz prejšnjega stanja v načrt kot kopije, kot »Vrni v načrt« v pogledu zgodovine - en korak, ki ga razveljavitev vzame nazaj |
 | `layerling_export_drawing` | naredi delavniško risbo izvoza »2D«: trije pogledi v merilu 1:1 na listu ISO s skupnimi merami in tabelo okroglih izvrtin, kot besedilo SVG ali PDF |
-| `layerling_export_mesh` | zapiše datoteko izvoznega okna kot STL, 3MF, OBJ, SVG (tloris, odtis, vidni robovi ali trenutni pogled kot črte) ali DXF za lasersko rezanje iz istih teles; na pot v tem računalniku ali kot base64 |
+| `layerling_export_mesh` | zapiše datoteko izvoznega okna kot STL, 3MF, OBJ, STEP, SVG (tloris, odtis, vidni robovi ali trenutni pogled kot črte) ali DXF za lasersko rezanje iz istih teles; na pot v tem računalniku ali kot base64; obstoječa datoteka se zamenja le z `overwrite` |
 | `layerling_save_project` | shrani celoten urejevalni načrt kot datoteko .lyl na pot v računalniku, na katerem teče strežnik MCP, brez pogovornega okna; obstoječa datoteka se zamenja le z `overwrite`, piše se prek začasne datoteke, cilj Ctrl+S v urejevalniku pa ostane, kakršen je bil |
 | `layerling_open_project` | odpre shranjeno datoteko .lyl s poti v računalniku, na katerem teče strežnik MCP, kot nov načrt, tako kot če datoteko odpreš sam; nov načrt ni povezan z datoteko, spremembe zapiše nazaj `layerling_save_project` na isto pot z `overwrite` |
 | `layerling_list_attachments` | našteje datoteke, priložene načrtu (ime, vrsta, velikost), kot jih kaže plošča Priloge |

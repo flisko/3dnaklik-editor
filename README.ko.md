@@ -40,10 +40,10 @@
 
 ## 할 수 있는 일
 
-- **익숙한 방식 그대로 만들기** – 도형을 플레이트에 끌어다 놓고, 구멍으로 바꾸고, 그룹화하고, 정렬하고, 다른 부품에 스냅하고, Alt를 누른 채 드래그하여 복사합니다. 필요하면 정확한 크기와 위치를 입력하고, 어떤 면에든 작업 평면을 놓고, 경사진 면에도 도형을 놓을 수 있습니다.
+- **익숙한 방식 그대로 만들기** – 도형을 플레이트에 끌어다 놓고, 구멍으로 바꾸고, 그룹화하고, 정렬하고, 다른 부품에 스냅하고, Alt를 누른 채 드래그하여 복사합니다. 필요하면 정확한 크기와 위치를 입력하고, 어떤 면에든 작업 평면을 놓고, 경사진 면에도 도형을 놓을 수 있습니다. 긴 객체 목록은 폴더로 깔끔하게 정리합니다.
 - **모서리 다듬기** – 어떤 모서리든 모따기나 모깎기를 할 수 있고, 오목하게 파내는 모깎기도 가능하며, 나중에 바꾸거나 없앨 수 있습니다. 지오메트리는 정밀하게 유지됩니다.
 - **그리고 형태 만들기** – 정확한 길이와 각도의 스케치를 돌출, 회전, 스윕, 로프트로 바디로 만들고, 사진을 선으로 따라 그릴 수도 있습니다. 바디를 균일한 벽 두께로 속 비우기, 평면에서 분할하거나 늘리기, 오프셋, 펀치, 볼록 껍질, 교집합도 가능합니다.
-- **서로 딱 맞는 부품** – 나사산(미터법, UNC/UNF, G, NPT), 나사, 너트, 탭 구멍, 열삽입 인서트와 자석용 구멍, 끼워 맞춤식 또는 걸쇠식 뚜껑, 출력하자마자 움직이는 경첩, 기어와 GT2 풀리, 출력 전 유격 확인.
+- **서로 딱 맞는 부품** – 나사산(미터법, UNC/UNF, G, NPT), 나사, 너트, 탭 구멍, 열삽입 인서트와 자석용 구멍, 끼워 맞춤식, 걸쇠식 또는 패킹이 있는 뚜껑, 출력하자마자 움직이는 경첩과 케이블 체인, 기어(웜 및 오목 웜 휠 구동 포함), GT2·V홈·로프 풀리(선택적 스러스트 링 또는 볼 베어링 시트 포함), 출력 전 유격 확인.
 - **바로 쓰는 도우미** – 100가지가 넘는 도형과 도구: Gridfinity 수납함과 베이스플레이트, Raspberry Pi 보드와 커넥터 홈, 팬, 스프링, 꽃병, 구멍 패턴과 표면 텍스처, 몰드, 쿠키 커터, 플렉시 피규어, 이름표.
 - **출력 잘하기** – 230종이 넘는 프린터 빌드 플레이트, 디자인 하나에 여러 플레이트, 표시되는 오버행, 얇은 벽과 떠 있는 부품을 찾아 주는 출력 점검, 서포트 리브, 다색 출력을 위한 페인트.
 - **가져오기와 내보내기** – STL, OBJ, 3MF, STEP, SVG, DXF를 가져오고, 내려받은 메시를 정밀한 바디로 바꿉니다. STL, 3MF, OBJ는 색상과 함께, 그 밖에 STEP, SVG, DXF와 1:1 도면(PDF)을 내보낼 수 있습니다.
@@ -183,7 +183,7 @@ docker run -d --name layerling -p 3000:3000 -v layerling-thumbnails:/app/.codex/
 
 모든 디자인을 브라우저가 아닌 서버 폴더에만 저장하고 싶다면, 전용 compose 파일과 설정을 검사하고 폴더를 백업하며 업데이트 실패 시 롤백해 주는 업데이트 스크립트를 포함한 영어/독일어 전체 가이드를 참고하세요: Jürgen Keller가 작성한 [docs/docker](docs/docker/README.md). `LAYERLING_NEW_DESIGNS_ON_SERVER: "always"`를 설정하면 새 디자인 타일, 파일 열기/가져오기, 백업 복원(폴더 포함), 복제, 작업 내역에서 상태 꺼내기 등 디자인을 만드는 모든 작업이 서버 폴더로 들어가며 시작 페이지의 새 폴더 만들기도 서버 폴더를 생성합니다.
 
-사용자가 처음 방문했을 때 적용할 색상 테마를 정하려면 `LAYERLING_DEFAULT_THEME`를 `system`, `light`, `dark`, `graphite` 중 하나로 설정하세요(`compose.yml`이나 `npm run start` 환경 변수에 동일하게 지정). 이미 layerling을 열어 본 사용자는 브라우저에 저장된 테마가 유지되며 누구나 테마 전환 스위치로 바꿀 수 있습니다. 설정이 없으면 시스템 테마를 따릅니다. 일반 정적 파일로 제공하는 경우에는 이를 읽을 서버가 없으므로 적용되지 않습니다.
+사용자가 처음 방문했을 때 적용할 색상 테마를 정하려면 `LAYERLING_DEFAULT_THEME`를 `system`, `light`, `dark`, `graphite`, `silver` 중 하나로 설정하세요(`compose.yml`이나 `npm run start` 환경 변수에 동일하게 지정). 이미 layerling을 열어 본 사용자는 브라우저에 저장된 테마가 유지되며 누구나 테마 전환 스위치로 바꿀 수 있습니다. 설정이 없으면 시스템 테마를 따릅니다. 일반 정적 파일로 제공하는 경우에는 이를 읽을 서버가 없으므로 적용되지 않습니다.
 
 어린이 수업이나 워크숍을 위해 `LAYERLING_SIMPLE_MODE`를 설정하면 layerling이 단순 모드로 시작합니다. 리본에는 워크숍에서 쓰는 도구만 남고, 도형 라이브러리는 짧은 목록만 표시되며, 버튼이 커지고, 시작 페이지에는 디자인 목록만 나오고 소식, 환영 문구, 외부 링크가 숨겨집니다. `true`를 지정하면 아직 선택하지 않은 사용자에게 기본값으로 시작하며(설정 창에 전환 스위치가 있고, 해당 모드를 나가려면 2초간 길게 눌러야 함), `always`를 지정하면 모든 사용자에게 강제되며 스위치가 사라집니다. 주소 끝에 `?mode=simple`을 붙이면 해당 기기에서 단순 모드가 켜지고 `?mode=full`로 다시 끌 수 있습니다. 다른 변수와 같은 방식으로 설정하며, 정적 파일 사본에서는 서버가 읽지 못하므로 링크와 설정 스위치만 작동합니다.
 
@@ -270,6 +270,17 @@ PHP는 기본적으로 업로드 용량을 제한하므로(`upload_max_filesize`
 `.htaccess` 여부와 관계없이 외부 주소가 전혀 닿지 않는 웹 루트 바깥에 폴더를 둘 수도 있습니다. Node 서버가 읽는 것과 같은 설정인 `LAYERLING_SHARED_PROJECTS_DIR`에 해당 경로를 지정하세요 — Apache에서는 `SetEnv LAYERLING_SHARED_PROJECTS_DIR /var/layerling-projects`, nginx에서는 `fastcgi_param LAYERLING_SHARED_PROJECTS_DIR /var/layerling-projects;`, Docker에서는 컨테이너 환경 변수로 설정합니다. 그러면 해당 폴더가 `store` 자리를 대신하며, 마찬가지로 폴더가 미리 존재하고 웹 서버가 쓸 수 있어야 합니다.
 
 배포할 때 꼭 기억해야 할 한 가지: `rsync --delete`, `robocopy /MIR`, WinSCP `-delete`처럼 불필요한 파일을 지우는 옵션으로 내보내기 폴더를 미러링한다면 반드시 `store` 폴더를 명시적으로 제외하세요. 그렇지 않으면 업데이트할 때마다 모든 프로젝트가 지워집니다.
+
+### 학교 및 교실 환경
+
+수업, 워크숍, 메이커스페이스에서는 위에서 소개한 옵션들을 조합해 자체 호스팅 교실 환경을 완성할 수 있습니다(사용자 가이드의 [학교와 수업에서 layerling 사용하기](https://layerling.com/guide-ko/offline-and-install.html#using-layerling-in-schools-and-classes)도 함께 참고하세요):
+
+- **집중도를 높인 인터페이스와 Tinkercad 스타일 화면:** `LAYERLING_SIMPLE_MODE=always`를 설정하면(또는 `?mode=simple` 주소로 열면) 외부 링크 없이 버튼이 커진 간소화된 도구 모음이 제공되며, `LAYERLING_EDITOR_PROFILE`([에디터 프로필](#에디터-프로필))을 사용하면 학급별로 표시할 리본 도구와 기본값을 정확히 고를 수 있습니다. 설정에서 **클래식 스타일**을 켜면 Tinkercad와 같은 그리드, 모서리 선, 상단 조명이 적용되고, **선택한 후 이동**을 켜면 실수로 개체를 끌어 옮기는 일을 막아 줍니다.
+- **개별 브라우저 데이터 대신 중앙 저장소 사용:** `LAYERLING_SHARED_PROJECTS_DIR`을 마운트하고 `LAYERLING_NEW_DESIGNS_ON_SERVER=always`([`docs/docker`](docs/docker/README.md))를 설정하면 모든 디자인이 실습실의 개별 브라우저가 아니라 학교 또는 클라우드 서버에 `.lyl` 파일로 저장됩니다.
+- **수업용 시작 자료와 부분 완성 디자인:** 작업 평면이나 바디에 고정된 **메모**와 활동지 **첨부 파일**(`.md`, `.txt`, 이미지 또는 PDF)을 담은 부분 완성 `.lyl` 파일을 공유 폴더에 넣어 두고 학생들이 **사본 열기**를 선택하게 하거나, `.lyl` 파일을 직접 나누어 줄 수 있습니다.
+- **학생별 폴더 분리와 교사 접근:** 신뢰할 수 있는 교실 내부 LAN에서는 학급별 또는 학생별 하위 폴더를 만들어 교사가 시작 페이지에서 어떤 디자인이든 바로 열 수 있습니다. 학생 개별 로그인이 필요하면 layerling 앞단에 인증 리버스 프록시(HTTP Basic Auth 또는 Authelia, oauth2-proxy, Cloudflare Access 같은 학교 SSO)를 두고 `LAYERLING_USER_HEADER`를 설정하세요. 각 학생에게는 자신의 `.users/<user>/` 폴더만 보이며, 교사는 서버에서 모든 `.users/<user>/*.lyl` 파일을 확인하거나 시작 파일을 미리 넣어 두고 열 수 있습니다. layerling 자체 내장 학급 코드, 학생 계정 기능, LMS 튜토리얼 완료 체크리스트는 포함되어 있지 않습니다.
+- **교사 접근:** `LAYERLING_TEACHERS`에 교사들의 로그인 이름을 쉼표로 구분해 넣습니다(예: `LAYERLING_TEACHERS=teacher@school.org`). 그러면 교사의 서버 탭에 모든 학생 폴더가 담긴 **학생** 폴더가 읽기 전용으로 나타납니다. 학생의 디자인을 열면 교사 자신의 폴더에 사본이 만들어지고, 학생의 파일은 그대로 남습니다.
+- **layerling을 감싸는 수업 도구:** `<iframe>`으로 설치본을 감싸는 페이지의 출처(origin)를 `LAYERLING_EMBED_HOST_ORIGINS`에 지정하면(예: `LAYERLING_EMBED_HOST_ORIGINS=https://class.example.org`, 여러 개는 쉼표로 구분) 로그인한 사용자의 디자인을 열고 저장 시 알림을 받을 수 있습니다. 비워 두면 꺼집니다. [`docs/EMBEDDING.md`](docs/EMBEDDING.md)를 참고하세요.
 
 ## layerling 개발 참여하기
 
@@ -464,6 +475,17 @@ layerling은 Formsmith746 및 SketchForge 기여자들이 만든 [SketchForge-3D
 
 Tinkercad는 Autodesk, Inc.의 상표입니다. layerling은 독립적인 프로젝트이며 Autodesk와 제휴하거나 그 보증 또는 후원을 받지 않습니다.
 
+### layerling라는 이름과 공식 사이트
+
+코드는 AGPL에 따른 자유 소프트웨어입니다. 라이선스를 지키는 한 복사, 수정, 실행할 수 있습니다. 하지만 라이선스는
+"layerling"이라는 이름, 로고, 외관을 다른 제품에 사용할 권리를 주지 않습니다(이 유보를 허용하는 라이선스 7e항
+참조). 포크나 사본을 공개한다면 고유한 이름과 로고를 붙이고, 공식판이 아니라 독립된 버전이라는 점을 분명히
+밝혀 주세요.
+
+공식 사이트는 **https://layerling.com** 하나뿐입니다. 이 이름을 쓰거나 에디터를 삽입한 다른 사이트는 이 프로젝트가
+운영하지 않으며, 그 사이트들이 하는 일을 보증할 수 없습니다. layerling은 계정이 필요 없고 소셜 미디어 계정도
+없습니다. "layerling official"이라고 자칭하는 프로필은 저희가 아닙니다.
+
 ## 라이선스
 
 Copyright (C) 2026 layerling contributors.
@@ -472,3 +494,5 @@ Copyright (C) 2026 SketchForge contributors.
 layerling은 SketchForge-3D를 수정한 버전이며, 원저작물과 동일한 **GNU Affero General Public License v3.0 only**(`AGPL-3.0-only`) 라이선스로 배포됩니다. 자세한 내용은 [LICENSE](LICENSE)를 참고하세요.
 
 layerling을 수정하여 네트워크를 통해 다른 사람들이 사용할 수 있게 제공하는 경우, 라이선스 제13조에 따라 해당 수정본의 소스 코드를 제공해야 합니다. 대시보드에는 바로 이 목적을 위한 **Source** 링크가 마련되어 있으므로, 빌드 시 `NEXT_PUBLIC_SOURCE_CODE_URL` 환경 변수에 빌드에 사용된 공개 소스 코드 URL을 설정하세요.
+
+영어 점자 2급(UEB) 번역에는 [liblouis](https://github.com/liblouis/liblouis) 3.40.0(`apps/web/public/liblouis/`에 수정 없이 WebAssembly로 빌드됨)을 사용하며, **GNU Lesser General Public License v2.1 or later**(`LGPL-2.1-or-later`, `apps/web/public/liblouis/COPYING.LESSER` 참조) 라이선스로 배포됩니다.

@@ -1,11 +1,18 @@
-import { checkedTypefaceData, customFontName, isCustomFontId, repairedTypefaceData, textCharacters, typefaceSubset } from "@/lib/customFonts";
+import { CAGED_LADDER_KEYS } from "@/lib/cagedLadder";
+import { ENTRY_STAIRS_KEYS, ENTRY_STAIRS_RAILINGS, ENTRY_STAIRS_STYLES } from "@/lib/entryStairs";
+import { GRATING_PLATFORM_BARS_ALONG, GRATING_PLATFORM_GRATINGS, GRATING_PLATFORM_KEYS, GRATING_PLATFORM_OPENINGS, GRATING_PLATFORM_SWITCHES } from "@/lib/gratingPlatform";
+import { BRICK_ALL_TYPES, BRICK_KEYS, BRICK_LIMITS, BRICK_SCALES, BRICK_STUDS, type BrickNumberKey } from "@/lib/brick";
+import { BRAILLE_KEYS, BRAILLE_LIMITS, BRAILLE_PLATE_MAX_SIZE, isValidBrailleCells, type BrailleNumberKey } from "@/lib/braille";
+import { LYL_CREATED_WITH_VERSION, LYL_MEDIA_TYPE, LYL_THUMBNAIL_FILE } from "@/lib/lylConstants";
+export { LYL_CREATED_WITH_VERSION, LYL_MEDIA_TYPE, LYL_THUMBNAIL_FILE };
+import { checkedTypefaceData, customFontName, isCustomFontId, repairedTypefaceData, sanitizeStoredTypefaceData, textCharacters, typefaceSubset } from "@/lib/customFonts";
 import { normalizeFlushLayer } from "@/lib/flushLayers";
 import { customFontEntry, registerCustomFont } from "@/lib/textFonts";
-import { Inflate, strFromU8, strToU8, unzip } from "fflate";
-import { boundedProjectZip, forgetDeflatedProjectEntries } from "@/lib/boundedProjectZip";
-import { editorHistoryEntry, forgetStringSignatures, hydrateEditorHistoryState, type EditorHistoryEntry } from "@/lib/editorHistory";
+import { AsyncInflate, strFromU8, strToU8 } from "fflate";
+import { inflateBounded } from "@/lib/boundedUnzip";
+import { boundedProjectZip, forgetDeflatedProjectEntries, type LazyZipFile } from "@/lib/boundedProjectZip";
+import { canonicalShapeList, editorHistoryEntry, forgetStringSignatures, hydrateEditorHistoryState, normalizeHistoryPlateChange, onHistoryMeshAdoption, withHistoryPlateChange, type EditorHistoryEntry, type HistoryPlateChange } from "@/lib/editorHistory";
 import { normalizePlacementWorkplane, placementWorkplaneIsBase, type PlacementWorkplane } from "@/lib/placementWorkplane";
-import { importedShapeFromObj } from "@/lib/objImport";
 import { normalizeProjectAsset, sha256Hex } from "@/lib/projectAssets";
 import { canonicalizeShape } from "@/lib/workplaneShapes";
 import { curvedTextMovedOver } from "@/lib/textGeometry";
@@ -14,6 +21,7 @@ import { SURFACE_TEXTURE_DEFAULTS } from "@/lib/surfaceTexture";
 import { KERNING_LETTERS } from "@/lib/textKerning";
 import { isTextEdgeSide, normalizeTextEdge } from "@/lib/textEdge";
 import { normalizeTagBack } from "@/lib/tagBack";
+import { normalizeTextLogo } from "@/lib/textLogo";
 import { isTextKeyring } from "@/lib/textGeometry";
 import { normalizeNotes } from "@/lib/workplaneNotes";
 import {
@@ -24,13 +32,15 @@ import {
   attachmentsFormatVersion,
 } from "@/lib/projectAttachments";
 import { normalizeQrSettings } from "@/lib/qrCode";
+import { normalizeToolInsertRecord } from "@/lib/toolInsert";
 import { FAN_ORDER, MAX_FAN_CLEARANCE, MAX_FAN_REACH } from "@/lib/fans";
 import { FOLDING_HANDLE_LIMITS, FOLDING_HANDLE_MOUNTS } from "@/lib/foldingHandle";
 import { pattiesSettingsProblem } from "@/lib/pattiesPattern";
 import { MAX_SBC_BUTTON_REACH, MAX_SBC_CLEARANCE, MAX_SBC_REACH, MAX_SBC_UP_REACH, MIN_SBC_UP_REACH, SBC_BOARD_ORDER } from "@/lib/sbcBoards";
 import { importedShapeFromStl, stlReadBeforeZUp, type StlReadOptions } from "@/lib/stlImport";
-import { decodeSvgBytes, importedShapeFromSvg } from "@/lib/svgImport";
-import { importedShapeFrom3mf, type ThreeMfReadOptions } from "@/lib/threemfImport";
+import { MAX_TEXT_PATH_POINTS, normalizeTextPath } from "@/lib/textPath";
+import type { SvgReadOptions } from "@/lib/svgImport";
+import type { ThreeMfReadOptions } from "@/lib/threemfImport";
 import { normalizeSelectionSets, readSelectionSets, type SelectionSet } from "@/lib/selectionSets";
 import { normalizeDesignView, normalizeSavedViews, readDesignView, readSavedViews, type DesignView, type SavedDesignViews } from "@/lib/designView";
 import { normalizeDesignDrawingInfo, readDesignDrawingInfo, type DesignDrawingInfo } from "@/lib/drawingInfo";
@@ -45,9 +55,10 @@ import { isThreadProfile } from "@/lib/threadProfiles";
 import { PORT_PROFILES } from "@/lib/portGeometry";
 import { normalizePaintStroke, PAINT_MAX_STROKES } from "@/lib/paint";
 import { MAX_GEAR_TEETH, MIN_GEAR_TEETH } from "@/lib/gearGeometry";
-import { GRIDFINITY_LABEL_FONTS, GRIDFINITY_LABEL_TEXT_KEYS, MAX_GRIDFINITY_LABEL_TEXT_LENGTH, MAX_GRIDFINITY_OUTLINE_POINTS, withoutStaleBaseplateMagnets } from "@/lib/gridfinityGeometry";
+import { GRIDFINITY_LABEL_FONTS, GRIDFINITY_LABEL_OUTSIDE_KEYS, GRIDFINITY_LABEL_TEXT_KEYS, MAX_GRIDFINITY_LABEL_TEXT_LENGTH, MAX_GRIDFINITY_OUTLINE_POINTS, normalizeGridfinityLabelOutside, withoutStaleBaseplateMagnets } from "@/lib/gridfinityGeometry";
 import type { PortProfile } from "@/types/layerling";
 import { normalizeSnapGrid, normalizeWorkspaceSettings } from "@/lib/workplaneSettings";
+import { FLARE_KINDS } from "@/lib/shapeSettingLimits";
 import type { CadDisplayEdge, GridSize, ProjectAsset, ProjectAssetSourceFormat, ProjectAttachment, SketchOperation, SketchRevolveSettings, WorkplaneNote, WorkplaneShape, WorkplaneWorkspaceSettings } from "@/types/layerling";
 
 export const LYL_SCHEMA_ID = "com.layerling.project";
@@ -82,8 +93,7 @@ export const LYL_FILE_TYPES_FORMAT_VERSION = 4;
 export const LYL_SETTING_PICTURES_FORMAT_VERSION = 5;
 export const LYL_NEWEST_READABLE_FORMAT_VERSION = LYL_SETTING_PICTURES_FORMAT_VERSION;
 export const LYL_OLDEST_READABLE_FORMAT_VERSION = 1;
-export const LYL_CREATED_WITH_VERSION = "1.194.0";
-export const LYL_MEDIA_TYPE = "application/vnd.layerling.project+zip";
+// Exported via lylConstants.ts so lightweight start-page UI does not pull the full packer.
 
 export const LYL_LIMITS = {
   archiveBytes: 512 * 1024 * 1024,
@@ -99,9 +109,20 @@ export const LYL_LIMITS = {
 } as const;
 
 const SHAPE_KINDS = new Set([
-  "box", "roundedBox", "cylinder", "slot", "ellipse", "sphere", "sketch", "scribble", "cone", "pyramid", "roof", "text", "roundRoof",
-  "halfSphere", "paraboloid", "curvedCone", "torus", "tube", "bentTube", "star", "heart", "crescent", "sector", "gear", "hirth", "pulley", "patties", "honeycomb", "hinge", "knurl", "dovetail", "skadis", "screwBoss", "snapFit", "latch", "rib", "counterbore", "countersink", "doubleCountersink", "finishingWasher", "teardrop", "port", "loft", "vase", "thread", "spring", "gridfinity", "ring", "wedge", "cove", "archPart", "pictureFrame", "polygon", "icosahedron", "ruler", "mesh",
+  "box", "roundedBox", "cylinder", "slot", "ellipse", "sphere", "sketch", "scribble", "cone", "pyramid", "trapezohedron", "roof", "text", "roundRoof",
+  "halfSphere", "paraboloid", "curvedCone", "head", "torus", "tube", "bentTube", "star", "heart", "crescent", "sector", "gear", "hirth", "pulley", "bearing", "patties", "honeycomb", "hinge", "knurl", "dovetail", "skadis", "screwBoss", "snapFit", "latch", "rib", "counterbore", "countersink", "doubleCountersink", "finishingWasher", "teardrop", "keyhole", "port", "loft", "vase", "thread", "spring", "gridfinity", "ring", "wedge", "cove", "archPart", "pictureFrame", "windowFrame", "vesaPlate", "pipeClamp", "cagedLadder", "entryStairs", "gratingPlatform", "brick", "braille", "polygon", "icosahedron", "ruler", "mesh",
 ]);
+
+/** A pulley's number settings (types/layerling.ts), checked on reading a design. */
+const PULLEY_NUMBER_KEYS = [
+  "pulleyDiameter", "pulleyGrooveAngle", "pulleyGrooveDepth", "pulleyGrooveWidth", "pulleyRopeDiameter", "pulleyThrustRingHeight",
+  "pulleyThrustRingDiameter", "pulleyBearingCount", "pulleyBeltWidth", "pulleyFlange", "pulleyFlangeRise", "pulleyHubHeight", "pulleyHubDiameter",
+] as const;
+
+/** A print-in-place bearing's number settings (types/layerling.ts), checked on reading a design. */
+const BEARING_NUMBER_KEYS = [
+  "bearingBore", "bearingOuterDiameter", "bearingWidth", "bearingClearance", "bearingRidgeDepth",
+] as const;
 
 const FEATURE_TYPES = new Set([
   "group", "boolean-subtraction", "boolean-intersection", "mirror", "sketch-extrusion", "sketch-revolve", "sketch-sweep", "fillet", "chamfer", "chamfillet", "shell", "delete-face", "offset",
@@ -190,6 +211,40 @@ const LYL_MAX_FONTS = 64;
  * shelves that use it, in every undo state, so going back in the history still finds its letters.
  */
 function embeddedFonts(states: WorkplaneShape[][]): LylFontV1[] {
+  const characters = customFontCharacters(states);
+  const fonts: LylFontV1[] = [];
+  for (const [id, used] of characters) {
+    const entry = customFontEntry(id);
+    if (entry) fonts.push({ id, name: entry.name, typeface: typefaceSubset(entry.data, used) });
+  }
+  return fonts.sort((a, b) => a.id.localeCompare(b.id)).slice(0, LYL_MAX_FONTS);
+}
+
+/**
+ * The letters of the fonts of one's own that copied shapes use, for the clipboard: pasted in another tab or after a
+ * reload, a text in a font that came with an opened design (and was never kept in this browser) kept its font
+ * (Antigravity round 31).
+ */
+export function clipboardFonts(shapes: WorkplaneShape[]): LylFontV1[] {
+  return embeddedFonts([shapes]);
+}
+
+/** Registers the fonts a pasted clipboard brought along, as letters only; anything malformed is left out. */
+export function registerClipboardFonts(fonts: unknown[] | undefined) {
+  if (!fonts?.length) return;
+  try {
+    validateFonts(fonts).forEach((font) => registerCustomFont(font, false));
+  } catch {
+    // A clipboard written by hand or by another version: the texts fall back to the default font as before.
+  }
+}
+
+/** The fonts of one's own these states use (all of them, the undo states too): removing one of them from the browser keeps it for the design. */
+export function customFontIdsUsed(states: WorkplaneShape[][]): Set<string> {
+  return new Set(customFontCharacters(states).keys());
+}
+
+function customFontCharacters(states: WorkplaneShape[][]) {
   const characters = new Map<string, Set<string>>();
   const use = (font: string, texts: string[]) => {
     const glyphs = customFontEntry(font)?.data.glyphs as Record<string, unknown> | undefined;
@@ -199,8 +254,13 @@ function embeddedFonts(states: WorkplaneShape[][]): LylFontV1[] {
     texts.forEach((text) => textCharacters(text.trim() || " ", glyphs).forEach((character) => used.add(character)));
     characters.set(font, used);
   };
+  // The text a swappable label of a bin carries as its own (Discussion #2509): it is drawn in the bin's font.
+  let ownTexts = new Map<string, string[]>();
   const visit = (shape: WorkplaneShape) => {
-    if (isCustomFontId(shape.font) && shape.kind === "text") use(shape.font, [shape.text ?? "TEXT"]);
+    // A text or bin stood up or turned is a mesh that keeps its fields and its parametricSource: turning it back builds
+    // its letters again, so they travel too.
+    const kindOrSource = (kind: WorkplaneShape["kind"]) => shape.kind === kind || shape.parametricSource?.kind === kind;
+    if (isCustomFontId(shape.font) && kindOrSource("text")) use(shape.font, [shape.text ?? "TEXT"]);
     // The text on a tag's back has a font of its own, or the tag's: its letters travel with the design as well, also where
     // the same font is on both sides (the letters of both are kept).
     if (shape.textBack && isCustomFontId(shape.textBack.font)) use(shape.textBack.font, [shape.textBack.text]);
@@ -212,20 +272,25 @@ function embeddedFonts(states: WorkplaneShape[][]): LylFontV1[] {
       if (texture?.pattern === "text" && isCustomFontId(texture.textFont)) use(texture.textFont, [typeof texture.textContent === "string" ? texture.textContent : SURFACE_TEXTURE_DEFAULTS.textContent]);
     }
     // A bin's letters (#1308).
-    if (isCustomFontId(shape.gridfinityLabelFont) && shape.kind === "gridfinity") {
-      use(shape.gridfinityLabelFont, [...Object.values(GRIDFINITY_LABEL_TEXT_KEYS).map((key) => shape[key] ?? ""), ...(shape.gridfinityCompartmentLabels ?? []).map((label) => label.text ?? "")]);
+    if (isCustomFontId(shape.gridfinityLabelFont) && kindOrSource("gridfinity")) {
+      use(shape.gridfinityLabelFont, [...Object.values(GRIDFINITY_LABEL_TEXT_KEYS).map((key) => shape[key] ?? ""), ...(shape.gridfinityCompartmentLabels ?? []).map((label) => label.text ?? ""), ...(ownTexts.get(shape.id) ?? [])]);
     }
     shape.groupedShapes?.forEach(visit);
     // The body as it was before a fillet or chamfer: taking the edges back, or changing them, builds its text again.
     shape.edgeTreatmentHistory?.forEach((entry) => visit(entry.before));
   };
-  states.forEach((shapes) => shapes.forEach(visit));
-  const fonts: LylFontV1[] = [];
-  for (const [id, used] of characters) {
-    const entry = customFontEntry(id);
-    if (entry) fonts.push({ id, name: entry.name, typeface: typefaceSubset(entry.data, used) });
-  }
-  return fonts.sort((a, b) => a.id.localeCompare(b.id)).slice(0, LYL_MAX_FONTS);
+  states.forEach((shapes) => {
+    ownTexts = new Map();
+    // Also a label inside a group or bundle, or as it was before a fillet: taking it out builds its letters again.
+    const collect = (shape: WorkplaneShape) => {
+      if (shape.gridfinityLabelOf && shape.gridfinityLabelOwnText) ownTexts.set(shape.gridfinityLabelOf, [...(ownTexts.get(shape.gridfinityLabelOf) ?? []), shape.gridfinityLabelOwnText]);
+      shape.groupedShapes?.forEach(collect);
+      shape.edgeTreatmentHistory?.forEach((entry) => collect(entry.before));
+    };
+    shapes.forEach(collect);
+    shapes.forEach(visit);
+  });
+  return characters;
 }
 
 function validateFonts(fonts: unknown) {
@@ -235,8 +300,18 @@ function validateFonts(fonts: unknown) {
     const font = objectRecord(raw, `fonts[${index}]`);
     if (!isCustomFontId(font.id)) throw new Error(`fonts[${index}].id is invalid`);
     const name = customFontName(stringValue(font.name, `fonts[${index}].name`), "Font");
+    const label = `fonts[${index}].typeface`;
+    let checked: ReturnType<typeof checkedTypefaceData>;
+    try {
+      checked = checkedTypefaceData(font.typeface, label);
+    } catch {
+      // Designs saved before the stricter check may carry `ascender: null` (a NaN written as JSON) or one
+      // oversized glyph; mend them as the browser's font store does instead of refusing the whole design
+      // (Antigravity round 33). A font with no drawable glyph left is still refused.
+      checked = checkedTypefaceData(sanitizeStoredTypefaceData(font.typeface), label);
+    }
     // Letters written by an earlier version may have filled counters; they are put right as they come in.
-    return { id: font.id, name, data: repairedTypefaceData(checkedTypefaceData(font.typeface, `fonts[${index}].typeface`)) };
+    return { id: font.id, name, data: repairedTypefaceData(checked) };
   });
 }
 
@@ -264,6 +339,8 @@ export type LylProjectDocumentV1 = {
       workplane?: PlacementWorkplane;
       /** When the state was recorded, ISO 8601. States from before this field exists have none. */
       recordedAt?: string;
+      /** The build plates' names before and after this step, for a step that changed them with the bodies; most have none. */
+      plates?: HistoryPlateChange;
     }>;
     index: number;
   };
@@ -382,7 +459,7 @@ export type LylProjectPackageSummary = {
 };
 
 /** Reads an imported file again. `stl.yUp` reads an STL as it was read before 1.151.0 (Issue #1518). */
-export type LylSourceImporter = (asset: ProjectAsset, options?: { stl?: StlReadOptions; threemf?: ThreeMfReadOptions }) => Promise<NonNullable<WorkplaneShape["importedMesh"]>>;
+export type LylSourceImporter = (asset: ProjectAsset, options?: { stl?: StlReadOptions; threemf?: ThreeMfReadOptions; svg?: SvgReadOptions }) => Promise<NonNullable<WorkplaneShape["importedMesh"]>>;
 
 export type ImportLylOptions = {
   sourceImporter?: LylSourceImporter;
@@ -405,8 +482,10 @@ function finiteNumber(value: unknown, label: string) {
   return value;
 }
 
+const MAX_DATE_MS = 8.64e15;
+
 function safeTimestamp(value: number, fallback: number) {
-  return Number.isFinite(value) && value > 0 ? value : fallback;
+  return Number.isFinite(value) && value > 0 && value <= MAX_DATE_MS ? value : fallback;
 }
 
 function safeIsoTimestamp(value: number, fallback: number) {
@@ -441,34 +520,104 @@ const SETTING_PICTURE_KEYS = new Set(["imageOwn", "patternImage"]);
 const SETTING_PICTURE_MIN_CHARS = 2048;
 
 /**
+ * Synchronous pre-check for `withSettingPicturesStored`: avoids creating millions of Promises and
+ * object copies when a shape definition (for example dense `paint` stroke arrays) contains no
+ * inline setting picture waiting to be extracted into a package asset.
+ */
+function hasSettingPicture(root: unknown): boolean {
+  if (!root || typeof root !== "object" || ArrayBuffer.isView(root)) return false;
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) continue;
+    if (Array.isArray(value)) {
+      for (let index = 0; index < value.length; index += 1) {
+        const item = value[index];
+        if (item && typeof item === "object" && !ArrayBuffer.isView(item)) stack.push(item);
+      }
+      continue;
+    }
+    const record = value as Record<string, unknown>;
+    for (const key in record) {
+      if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+      const entry = record[key];
+      if (!entry || typeof entry !== "object" || ArrayBuffer.isView(entry)) continue;
+      if (SETTING_PICTURE_KEYS.has(key) && !Array.isArray(entry)) {
+        const picture = entry as Record<string, unknown>;
+        if (typeof picture.data === "string" && picture.data.length >= SETTING_PICTURE_MIN_CHARS && picture.dataAssetId === undefined) return true;
+      }
+      stack.push(entry);
+    }
+  }
+  return false;
+}
+
+/**
  * `value` with the text of every picture of a setting taken out into a file of the package (`dataAssetId` names it).
  * What holds no such picture comes back as it is, the very object; nothing given is changed.
  */
 async function withSettingPicturesStored<T>(value: T, builder: LylArchiveBuilder): Promise<T> {
-  if (!value || typeof value !== "object") return value;
-  if (Array.isArray(value)) {
-    let changed = false;
-    const items: unknown[] = [];
-    for (const item of value) {
-      const next = await withSettingPicturesStored(item, builder);
-      if (next !== item) changed = true;
-      items.push(next);
+  if (!hasSettingPicture(value)) return value;
+  return storeSettingPictures(value, builder);
+}
+
+type SettingPictureFrame = {
+  source: Record<string, unknown> | unknown[];
+  isArray: boolean;
+  keys: string[];
+  index: number;
+  copy: Record<string, unknown> | unknown[] | null;
+  parentKey: string | number | null;
+};
+
+function makeSettingPictureFrame(value: Record<string, unknown> | unknown[], parentKey: string | number | null): SettingPictureFrame {
+  const isArray = Array.isArray(value);
+  return { source: value, isArray, keys: isArray ? [] : Object.keys(value), index: 0, copy: null, parentKey };
+}
+
+async function storeSettingPictures<T>(value: T, builder: LylArchiveBuilder): Promise<T> {
+  if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) return value;
+  const stack: SettingPictureFrame[] = [makeSettingPictureFrame(value as Record<string, unknown> | unknown[], null)];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    if (frame.isArray) {
+      const items = frame.source as unknown[];
+      if (frame.index < items.length) {
+        const itemIndex = frame.index++;
+        const item = items[itemIndex];
+        if (item && typeof item === "object" && !ArrayBuffer.isView(item)) {
+          stack.push(makeSettingPictureFrame(item as Record<string, unknown> | unknown[], itemIndex));
+        }
+        continue;
+      }
+    } else if (frame.index < frame.keys.length) {
+      const key = frame.keys[frame.index++];
+      const record = frame.source as Record<string, unknown>;
+      const entry = record[key];
+      if (!entry || typeof entry !== "object" || ArrayBuffer.isView(entry)) continue;
+      const picture = SETTING_PICTURE_KEYS.has(key) && !Array.isArray(entry) ? entry as Record<string, unknown> : null;
+      if (picture && typeof picture.data === "string" && picture.data.length >= SETTING_PICTURE_MIN_CHARS && picture.dataAssetId === undefined) {
+        const { data, ...rest } = picture;
+        const next = { ...rest, dataAssetId: (await builder.addTextAsset("image", data as string, SETTING_PICTURE_MEDIA_TYPE)).id };
+        ((frame.copy ??= { ...record }) as Record<string, unknown>)[key] = next;
+        continue;
+      }
+      stack.push(makeSettingPictureFrame(entry as Record<string, unknown> | unknown[], key));
+      continue;
     }
-    return changed ? items as T : value;
-  }
-  let copy: Record<string, unknown> | null = null;
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    let next: unknown;
-    const picture = SETTING_PICTURE_KEYS.has(key) && entry && typeof entry === "object" && !Array.isArray(entry) ? entry as Record<string, unknown> : null;
-    if (picture && typeof picture.data === "string" && picture.data.length >= SETTING_PICTURE_MIN_CHARS && picture.dataAssetId === undefined) {
-      const { data, ...rest } = picture;
-      next = { ...rest, dataAssetId: (await builder.addTextAsset("image", data as string, SETTING_PICTURE_MEDIA_TYPE)).id };
-    } else {
-      next = await withSettingPicturesStored(entry, builder);
+    stack.pop();
+    const result = frame.copy ?? frame.source;
+    if (stack.length === 0) return result as T;
+    if (result !== frame.source) {
+      const parent = stack[stack.length - 1];
+      if (parent.isArray) {
+        ((parent.copy ??= (parent.source as unknown[]).slice()) as unknown[])[frame.parentKey as number] = result;
+      } else {
+        ((parent.copy ??= { ...(parent.source as Record<string, unknown>) }) as Record<string, unknown>)[frame.parentKey as string] = result;
+      }
     }
-    if (next !== entry) (copy ??= { ...(value as Record<string, unknown>) })[key] = next;
   }
-  return (copy ?? value) as T;
+  return value;
 }
 
 function extensionForAsset(kind: LylAssetKind, mediaType: string, sourceFormat?: ProjectAssetSourceFormat) {
@@ -486,6 +635,8 @@ function extensionForAsset(kind: LylAssetKind, mediaType: string, sourceFormat?:
   return "bin";
 }
 
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
 function encodeMeshCache(mesh: NonNullable<WorkplaneShape["importedMesh"]>) {
   if (mesh.positions.length > LYL_LIMITS.meshNumbers || (mesh.normals?.length ?? 0) > LYL_LIMITS.meshNumbers) {
     throw new Error("Imported mesh is too large for a layerling project file");
@@ -496,6 +647,19 @@ function encodeMeshCache(mesh: NonNullable<WorkplaneShape["importedMesh"]>) {
   const view = new DataView(bytes.buffer);
   view.setUint32(8, mesh.positions.length, true);
   view.setUint32(12, normalLength, true);
+  if (LITTLE_ENDIAN) {
+    const out = new Float64Array(bytes.buffer, 16, mesh.positions.length + normalLength);
+    let at = 0;
+    for (const value of mesh.positions) {
+      if (!Number.isFinite(value)) throw new Error("Imported mesh contains an invalid coordinate");
+      out[at++] = value;
+    }
+    for (const value of mesh.normals ?? []) {
+      if (!Number.isFinite(value)) throw new Error("Imported mesh contains an invalid normal");
+      out[at++] = value;
+    }
+    return bytes;
+  }
   let offset = 16;
   for (const value of mesh.positions) {
     if (!Number.isFinite(value)) throw new Error("Imported mesh contains an invalid coordinate");
@@ -526,11 +690,15 @@ function decodeMeshCache(bytes: Uint8Array) {
   const normals = normalLength ? new Array<number>(normalLength) : undefined;
   let offset = 16;
   for (let index = 0; index < positionLength; index += 1) {
-    positions[index] = view.getFloat64(offset, true);
+    const value = view.getFloat64(offset, true);
+    if (!Number.isFinite(value)) throw new Error("A derived mesh asset contains an invalid coordinate");
+    positions[index] = value;
     offset += 8;
   }
   for (let index = 0; index < normalLength; index += 1) {
-    (normals as number[])[index] = view.getFloat64(offset, true);
+    const value = view.getFloat64(offset, true);
+    if (!Number.isFinite(value)) throw new Error("A derived mesh asset contains an invalid normal");
+    (normals as number[])[index] = value;
     offset += 8;
   }
   return { positions, normals };
@@ -578,7 +746,9 @@ function decodeDisplayEdges(bytes: Uint8Array): CadDisplayEdge[] {
     if (counted > numbers) throw new Error("A display edge asset is truncated or malformed");
     const points = new Array<number>(length);
     for (let point = 0; point < length; point += 1) {
-      points[point] = view.getFloat64(offset, true);
+      const value = view.getFloat64(offset, true);
+      if (!Number.isFinite(value)) throw new Error("A display edge asset contains an invalid coordinate");
+      points[point] = value;
       offset += 8;
     }
     edges[index] = { points };
@@ -588,16 +758,29 @@ function decodeDisplayEdges(bytes: Uint8Array): CadDisplayEdge[] {
 }
 
 function decodeDataUrl(dataUrl: string) {
-  const match = dataUrl.match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/);
+  if (typeof dataUrl !== "string") throw new Error("Embedded image has an invalid data URL");
+  const match = dataUrl.match(/^data:([^;,]+)?((?:;[^;,]+)*),([\s\S]*)$/);
   if (!match) throw new Error("Embedded image has an invalid data URL");
   const mediaType = match[1] || "application/octet-stream";
-  if (match[2]) {
-    const binary = globalThis.atob(match[3].replace(/\s/g, ""));
+  const params = match[2] ?? "";
+  if (/(?:^|;)base64$/i.test(params)) {
+    let binary: string;
+    try {
+      binary = globalThis.atob(match[3].replace(/\s/g, ""));
+    } catch {
+      throw new Error("Embedded image has an invalid data URL");
+    }
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
     return { mediaType, bytes };
   }
-  return { mediaType, bytes: strToU8(decodeURIComponent(match[3])) };
+  let text = match[3];
+  try {
+    text = decodeURIComponent(text);
+  } catch {
+    // Keep raw text when an inline non-base64 data URL (such as an SVG with width="100%") contains an unescaped '%'.
+  }
+  return { mediaType, bytes: strToU8(text) };
 }
 
 function bytesToDataUrl(bytes: Uint8Array, mediaType: string) {
@@ -608,7 +791,27 @@ function bytesToDataUrl(bytes: Uint8Array, mediaType: string) {
   return `data:${mediaType};base64,${globalThis.btoa(binary)}`;
 }
 
-type EncodedAssetPayload = { bytes: Uint8Array; sha256: string };
+type EncodedAssetPayload = { bytes: Uint8Array | LazyZipFile; sha256: string };
+
+/**
+ * From this size on, the file of a mesh or of its edges is not held between saves (500,000 triangles are 36 MB, and
+ * every step of the history with a mesh of its own held one): only its hash and length stay, and the file is made
+ * again when a save needs it - which is seldom, as its deflated form is kept (boundedProjectZip).
+ */
+const LAZY_ASSET_BYTES = 2 * 1024 * 1024;
+
+function lazyAssetFile(bytes: Uint8Array, encode: () => Uint8Array): LazyZipFile {
+  // The file made for the hash serves the save that asked for it, while nothing else has needed the memory.
+  let made: WeakRef<Uint8Array> | null = new WeakRef(bytes);
+  return {
+    byteLength: bytes.byteLength,
+    read: () => {
+      const kept = made?.deref();
+      made = null;
+      return kept ?? encode();
+    },
+  };
+}
 
 // Encoding and hashing a resource is the most expensive part of an autosave, and
 // shapes keep the same immutable mesh, edge, and asset objects across every undo
@@ -617,12 +820,13 @@ type EncodedAssetPayload = { bytes: Uint8Array; sha256: string };
 // often the project is saved again.
 const encodedAssetPayloads = new WeakMap<object, Promise<EncodedAssetPayload>>();
 
-function encodedAssetPayload(resource: object, encode: () => Uint8Array) {
+function encodedAssetPayload(resource: object, encode: () => Uint8Array, lazy = false) {
   const cached = encodedAssetPayloads.get(resource);
   if (cached) return cached;
-  const pending = (async () => {
+  const pending = (async (): Promise<EncodedAssetPayload> => {
     const bytes = encode();
-    return { bytes, sha256: await sha256Hex(bytes) };
+    const sha256 = await sha256Hex(bytes);
+    return { bytes: lazy && bytes.byteLength >= LAZY_ASSET_BYTES ? lazyAssetFile(bytes, encode) : bytes, sha256 };
   })();
   encodedAssetPayloads.set(resource, pending);
   // A failure is forgotten here, after the entry is in place: `encode` runs before the first await, so a
@@ -632,6 +836,30 @@ function encodedAssetPayload(resource: object, encode: () => Uint8Array) {
   });
   return pending;
 }
+
+/**
+ * A large mesh that an old history step keeps smaller is a new object there (historyMeshRelief.ts), and so is the
+ * plain mesh made of it again on Undo. Their numbers are bit for bit those of the mesh, so its encoded payload holds
+ * for them: without this the first save after each change unpacked the whole mesh again, encoded and hashed it
+ * (a save with a 300,000-triangle mesh took 133–148 ms instead of 4–7 ms, measured in Node). Only the hash and size are taken over; the file itself is encoded from
+ * the new object when the save writes it, so the old mesh is not held here.
+ */
+function adoptEncodedMeshPayload(from: object, to: object) {
+  if (encodedAssetPayloads.has(to)) return;
+  const known = encodedAssetPayloads.get(from);
+  if (!known) return;
+  const mesh = to as NonNullable<WorkplaneShape["importedMesh"]>;
+  const pending = known.then(({ bytes, sha256 }): EncodedAssetPayload => ({
+    sha256,
+    bytes: { byteLength: bytes.byteLength, read: () => encodeMeshCache(mesh) },
+  }));
+  encodedAssetPayloads.set(to, pending);
+  pending.catch(() => {
+    if (encodedAssetPayloads.get(to) === pending) encodedAssetPayloads.delete(to);
+  });
+}
+
+onHistoryMeshAdoption(adoptEncodedMeshPayload);
 
 // The exact-CAD text of a body (its B-rep) is a string, which a WeakMap cannot
 // key, yet every undo state of an unchanged body carries the very same string.
@@ -657,7 +885,12 @@ function forgetTextPayload(text: string) {
 
 async function encodeTextPayload(text: string): Promise<EncodedAssetPayload> {
   const bytes = strToU8(text);
-  return { bytes, sha256: await sha256Hex(bytes) };
+  const sha256 = await sha256Hex(bytes);
+  // A large text (the B-rep of an exact body) is not held as bytes beside the text itself: each history step that
+  // has its own keeps its payload through the remembered state, and 20 steps of a 15 MB body held 300 MB of copies.
+  // As for meshes, only the hash and length stay and the bytes are made again from the text when a save needs them
+  // (Antigravity round 40).
+  return { bytes: bytes.byteLength >= LAZY_ASSET_BYTES ? lazyAssetFile(bytes, () => strToU8(text)) : bytes, sha256 };
 }
 
 function encodedTextPayload(text: string) {
@@ -718,12 +951,15 @@ const PROJECT_TOO_LARGE_TEXT = "Project data exceeds the 64 MB project file limi
  */
 const STATE_ID_PLACEHOLDER = "@@layerling-state-id-5b9e2d@@";
 
+/** Immutable history shape arrays already verified to have unique root and grouped object IDs. */
+const cleanGroupedObjectIds = new WeakSet<readonly WorkplaneShape[]>();
+
 /** The serialized text of a history state and the assets it used, remembered per history entry. */
 const serializedStateCache = new WeakMap<object, {
   sourceKey: string;
   /** The text with STATE_ID_PLACEHOLDER where the id of the state stands. */
   json: string;
-  used: Array<{ record: LylAssetRecordV1; bytes: Uint8Array }>;
+  used: Array<{ record: LylAssetRecordV1; bytes: Uint8Array | LazyZipFile }>;
   /** The indexes of the project file when this state is the active one, worked out the first time it is under an id. */
   indexes?: { stateId: string; value: ReturnType<typeof activeProjectIndexes> };
 }>();
@@ -741,16 +977,16 @@ function renameSerializedState(state: LylStateV1, from: string, to: string) {
 }
 
 class LylArchiveBuilder {
-  readonly files: ArchiveFiles = {};
+  readonly files: Record<string, Uint8Array | LazyZipFile> = {};
   readonly assets: LylAssetRecordV1[] = [];
   readonly sourceIdMap = new Map<string, string>();
   private readonly recordByKindAndHash = new Map<string, LylAssetRecordV1>();
-  private recorded: Array<{ record: LylAssetRecordV1; bytes: Uint8Array }> | null = null;
+  private recorded: Array<{ record: LylAssetRecordV1; bytes: Uint8Array | LazyZipFile }> | null = null;
 
   /** Runs `work` and returns which assets it registered, so a later save can register them again without redoing the work. */
   async recording<T>(work: () => Promise<T>) {
     const previous = this.recorded;
-    const used: Array<{ record: LylAssetRecordV1; bytes: Uint8Array }> = [];
+    const used: Array<{ record: LylAssetRecordV1; bytes: Uint8Array | LazyZipFile }> = [];
     this.recorded = used;
     try {
       return { result: await work(), used };
@@ -760,9 +996,9 @@ class LylArchiveBuilder {
   }
 
   /** Registers assets that a remembered state used; the first registration of an asset wins, as when it is made fresh. */
-  adopt(used: Array<{ record: LylAssetRecordV1; bytes: Uint8Array }>) {
+  adopt(used: Array<{ record: LylAssetRecordV1; bytes: Uint8Array | LazyZipFile }>) {
     for (const { record, bytes } of used) {
-      const key = `${record.kind}:${record.sha256}`;
+      const key = record.kind === "attachment" ? `${record.kind}:${record.mediaType}:${record.sha256}` : `${record.kind}:${record.sha256}`;
       if (this.recordByKindAndHash.has(key)) continue;
       this.files[record.path] = bytes;
       this.assets.push(record);
@@ -778,14 +1014,15 @@ class LylArchiveBuilder {
   ) {
     const { bytes, sha256 } = payload;
     if (bytes.byteLength > LYL_LIMITS.assetBytes) throw new Error(`${options.fileName ?? kind} exceeds the per-asset size limit`);
-    const key = `${kind}:${sha256}`;
+    const key = kind === "attachment" ? `${kind}:${mediaType}:${sha256}` : `${kind}:${sha256}`;
     const existing = this.recordByKindAndHash.get(key);
     if (existing) {
       this.recorded?.push({ record: existing, bytes: this.files[existing.path] ?? bytes });
       return existing;
     }
     const extension = extensionForAsset(kind, mediaType, options.sourceFormat);
-    const id = `${kind}-${sha256.slice(0, 32)}`;
+    const baseId = `${kind}-${sha256.slice(0, 32)}`;
+    const id = this.assets.some((asset) => asset.id === baseId) ? `${kind}-${extension}-${sha256.slice(0, 32)}` : baseId;
     const path = `assets/${kind}/${sha256}.${extension}`;
     const record: LylAssetRecordV1 = {
       id,
@@ -823,8 +1060,9 @@ class LylArchiveBuilder {
     encode: () => Uint8Array,
     mediaType: string,
     options: { fileName?: string; sourceFormat?: ProjectAssetSourceFormat } = {},
+    lazy = false,
   ) {
-    return this.registerAsset(kind, await encodedAssetPayload(resource, encode), mediaType, options);
+    return this.registerAsset(kind, await encodedAssetPayload(resource, encode, lazy), mediaType, options);
   }
 
   async addSources(assets: ProjectAsset[], referencedIds: Set<string>) {
@@ -856,11 +1094,11 @@ class LylArchiveBuilder {
   }
 
   addDerivedMesh(mesh: NonNullable<WorkplaneShape["importedMesh"]>) {
-    return this.addCachedAsset(mesh, "derived-mesh", () => encodeMeshCache(mesh), "application/vnd.layerling.mesh");
+    return this.addCachedAsset(mesh, "derived-mesh", () => encodeMeshCache(mesh), "application/vnd.layerling.mesh", {}, true);
   }
 
   addDisplayEdges(edges: CadDisplayEdge[]) {
-    return this.addCachedAsset(edges, "display-edges", () => encodeDisplayEdges(edges), "application/vnd.layerling.edges");
+    return this.addCachedAsset(edges, "display-edges", () => encodeDisplayEdges(edges), "application/vnd.layerling.edges", {}, true);
   }
 }
 
@@ -1197,17 +1435,168 @@ function activeProjectIndexes(state: LylStateV1) {
   return { features, groups, sketches, exactCad };
 }
 
-function zipAsync(files: ArchiveFiles, level: NonNullable<LylProjectExportInput["compressionLevel"]> = 6, stored?: ReadonlySet<string>, unchanging?: ReadonlySet<string>) {
+function zipAsync(files: Record<string, Uint8Array | LazyZipFile>, level: NonNullable<LylProjectExportInput["compressionLevel"]> = 6, stored?: ReadonlySet<string>, unchanging?: ReadonlySet<string>) {
   return boundedProjectZip(files, level, stored, unchanging);
 }
 
-function unzipAsync(bytes: Uint8Array) {
+/** At most this many large entries are inflated in workers at the same time. */
+const UNZIP_WORKERS = 4;
+/** Compressed slice size streamed to each worker so an entry that expands past its directory size is stopped early. */
+const UNZIP_CHUNK_BYTES = 16 * 1024;
+
+/**
+ * The files of a package (checked by inspectZipBeforeExpansion first), as fflate's `unzip` gives them, `wanted` ones
+ * only. fflate hands every entry of 512 KB and more to a worker of its own, all at once, as a view on the whole
+ * package that is cloned without a transfer list: each worker got a copy of the whole file, 35 workers x 80 MB for a
+ * large design (Antigravity round 31). Here each such entry goes as a copy of its own packed bytes, handed over, and
+ * no more than UNZIP_WORKERS at a time. Small or barely packed entries are inflated here, as fflate does.
+ */
+function unzipArchive(bytes: Uint8Array, wanted?: (name: string) => boolean) {
   return new Promise<ArchiveFiles>((resolve, reject) => {
-    unzip(bytes, (error, files) => {
-      if (error) reject(error);
-      else resolve(files);
-    });
+    const files: ArchiveFiles = Object.create(null);
+    const large: Array<{ name: string; packed: Uint8Array; expanded: number }> = [];
+    const running = new Set<() => void>();
+    let failed = false;
+    const fail = (error: unknown) => {
+      if (failed) return;
+      failed = true;
+      running.forEach((terminate) => terminate());
+      running.clear();
+      reject(error instanceof Error ? error : new Error(String(error)));
+    };
+    try {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let eocd = bytes.byteLength - 22;
+      while (eocd >= 0 && view.getUint32(eocd, true) !== 0x06054b50) eocd -= 1;
+      if (eocd < 0) throw new Error("invalid zip data");
+      const entryCount = view.getUint16(eocd + 10, true);
+      let offset = view.getUint32(eocd + 16, true);
+      const seen = new Set<string>();
+      for (let index = 0; index < entryCount; index += 1) {
+        const method = view.getUint16(offset + 10, true);
+        const packedSize = view.getUint32(offset + 20, true);
+        const expanded = view.getUint32(offset + 24, true);
+        const nameLength = view.getUint16(offset + 28, true);
+        const local = view.getUint32(offset + 42, true);
+        // As fflate reads a name: UTF-8 only where the entry says so.
+        const name = strFromU8(bytes.subarray(offset + 46, offset + 46 + nameLength), !(view.getUint16(offset + 8, true) & 2048));
+        offset += 46 + nameLength + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
+        if (wanted && !wanted(name)) continue;
+        // The same checks as unzipBounded (Antigravity round 32): a local header where the directory points, the packed
+        // bytes inside the file, a stored entry as long as the directory says (its limits were checked on that size),
+        // and no name twice (inspectZipBeforeExpansion reads names as UTF-8, here a name without the flag is Latin-1).
+        if (local + 30 > bytes.byteLength || view.getUint32(local, true) !== 0x04034b50) throw new Error(`'${name}' is damaged`);
+        const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+        if (start + packedSize > bytes.byteLength) throw new Error(`'${name}' is damaged`);
+        if (method === 0 && packedSize !== expanded) throw new Error(`'${name}' holds more than its directory says`);
+        if (seen.has(name)) throw new Error(".lyl package contains an unsafe or duplicate file path");
+        seen.add(name);
+        if (method === 0) files[name] = bytes.slice(start, start + packedSize);
+        else if (method !== 8) throw new Error(`unknown compression type ${method}`);
+        else if (expanded < 524_288 || packedSize > 0.8 * expanded) files[name] = inflateBounded(bytes.subarray(start, start + packedSize), expanded, name);
+        else large.push({ name, packed: bytes.slice(start, start + packedSize), expanded });
+      }
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    let next = 0;
+    const startNext = () => {
+      if (failed) return;
+      if (next >= large.length) {
+        if (running.size === 0) resolve(files);
+        return;
+      }
+      const entry = large[next++];
+      if (entry.packed.byteLength === 0) {
+        files[entry.name] = new Uint8Array(0);
+        startNext();
+        return;
+      }
+      // Stream through AsyncInflate in bounded slices instead of one-shot inflate({ size }): fflate's one-shot inflate
+      // truncates to `size` without failing after decompressing the entire bomb stream.
+      let done = false;
+      let filled = 0;
+      const chunks: Uint8Array[] = [];
+      let inflater: AsyncInflate;
+      const terminate = () => {
+        if (done) return;
+        done = true;
+        inflater.terminate();
+      };
+      try {
+        inflater = new AsyncInflate((error, chunk, final) => {
+          if (done || failed) return;
+          if (error) {
+            done = true;
+            running.delete(terminate);
+            inflater.terminate();
+            fail(error);
+            return;
+          }
+          if (chunk && chunk.byteLength > 0) {
+            if (filled + chunk.byteLength > entry.expanded) {
+              done = true;
+              running.delete(terminate);
+              inflater.terminate();
+              fail(new Error(`'${entry.name}' holds more than its directory says`));
+              return;
+            }
+            chunks.push(chunk);
+            filled += chunk.byteLength;
+          }
+          if (final) {
+            done = true;
+            running.delete(terminate);
+            inflater.terminate();
+            let out: Uint8Array;
+            if (chunks.length === 1 && chunks[0] instanceof Uint8Array) {
+              out = chunks[0];
+            } else {
+              out = new Uint8Array(filled);
+              let cursor = 0;
+              for (const part of chunks) {
+                out.set(part, cursor);
+                cursor += part.byteLength;
+              }
+            }
+            files[entry.name] = out;
+            startNext();
+          }
+        });
+      } catch (error) {
+        fail(error);
+        return;
+      }
+      let at = 0;
+      const pump = () => {
+        if (done || failed) return;
+        const end = Math.min(entry.packed.byteLength, at + UNZIP_CHUNK_BYTES);
+        // AsyncInflate transfers the chunk's ArrayBuffer to its worker, so each slice must own its buffer.
+        const piece = entry.packed.slice(at, end);
+        at = end;
+        try {
+          inflater.push(piece, at >= entry.packed.byteLength);
+        } catch (error) {
+          done = true;
+          running.delete(terminate);
+          inflater.terminate();
+          fail(error);
+        }
+      };
+      inflater.ondrain = () => {
+        if (!done && !failed && at < entry.packed.byteLength) pump();
+      };
+      running.add(terminate);
+      pump();
+    };
+    for (let slot = 0; slot < Math.min(UNZIP_WORKERS, large.length); slot += 1) startNext();
+    if (large.length === 0) resolve(files);
   });
+}
+
+function unzipAsync(bytes: Uint8Array) {
+  return unzipArchive(bytes);
 }
 
 /** Only the project.json of a package, or nothing when it cannot be read; the rest stays packed. */
@@ -1219,16 +1608,18 @@ function unzipProjectJson(bytes: Uint8Array) {
       resolve(null);
       return;
     }
-    unzip(bytes, { filter: (file) => file.name === "project.json" }, (error, files) => {
-      resolve(error ? null : files["project.json"] ?? null);
-    });
+    unzipArchive(bytes, (name) => name === "project.json").then((files) => resolve(files["project.json"] ?? null), () => resolve(null));
   });
+}
+
+function parseJsonBytes(bytes: Uint8Array): unknown {
+  return JSON.parse(strFromU8(bytes).replace(/^\uFEFF/, ""));
 }
 
 function packagedLylMetadata(projectJson: Uint8Array | null): { projectName?: unknown; description?: unknown } | null {
   if (!projectJson) return null;
   try {
-    const metadata = (JSON.parse(strFromU8(projectJson)) as { metadata?: unknown } | null)?.metadata;
+    const metadata = (parseJsonBytes(projectJson) as { metadata?: unknown } | null)?.metadata;
     return metadata && typeof metadata === "object" ? metadata as { projectName?: unknown; description?: unknown } : null;
   } catch {
     return null;
@@ -1251,11 +1642,16 @@ export async function exportLylProject(input: LylProjectExportInput) {
   const hydrated = hydrateEditorHistoryState(input.shapes, input.history, input.historyIndex, "unlimited", normalizeNotes(input.notes), placementWorkplane);
   if (hydrated.entries.length > LYL_LIMITS.states) throw new Error("Project has too many undo states for the project format");
   const exportEntries = hydrated.entries.map((entry) => {
+    if (cleanGroupedObjectIds.has(entry.shapes)) return entry;
     const repaired = repairDuplicateGroupedObjectIds(entry.shapes);
     // `hydrated` entries are already canonical and fingerprinted; only a state that
     // needed an ID repair has to be measured again.
     const idsWereRepaired = repaired.some((shape, index) => shape !== entry.shapes[index]);
-    return idsWereRepaired ? editorHistoryEntry(repaired, entry.selectedIds, normalizeNotes(entry.notes), entry.placementWorkplane, entry.at) : entry;
+    if (!idsWereRepaired) {
+      cleanGroupedObjectIds.add(entry.shapes);
+      return entry;
+    }
+    return withHistoryPlateChange(editorHistoryEntry(repaired, entry.selectedIds, normalizeNotes(entry.notes), entry.placementWorkplane, entry.at), entry.plateChange);
   });
   const builder = new LylArchiveBuilder();
   const stateShapes = exportEntries.map((entry) => entry.shapes);
@@ -1312,7 +1708,8 @@ export async function exportLylProject(input: LylProjectExportInput) {
       stateId,
       selectedObjectIds: [...entry.selectedIds],
       ...(entry.placementWorkplane ? { workplane: entry.placementWorkplane } : {}),
-      ...(typeof entry.at === "number" && Number.isFinite(entry.at) ? { recordedAt: new Date(entry.at).toISOString() } : {}),
+      ...(typeof entry.at === "number" && Number.isFinite(entry.at) && Math.abs(entry.at) <= MAX_DATE_MS ? { recordedAt: new Date(entry.at).toISOString() } : {}),
+      ...(entry.plateChange ? { plates: entry.plateChange } : {}),
     });
   }
 
@@ -1391,7 +1788,7 @@ export async function exportLylProject(input: LylProjectExportInput) {
   // result is the same text JSON.stringify would give for the whole document.
   const projectJson = strToU8(JSON.stringify(document).replace(`"states":${JSON.stringify(STATES_PLACEHOLDER)}`, () => `"states":[${stateTexts.join(",")}]`));
   if (projectJson.byteLength > LYL_LIMITS.projectJsonBytes) throw new Error(PROJECT_TOO_LARGE_TEXT);
-  builder.files["project.json"] = projectJson;
+  builder.files["project.json"] = { byteLength: projectJson.byteLength, read: () => projectJson };
   for (const [path, bytes] of Object.entries(input.extraFiles ?? {})) {
     if (path in builder.files || !safeArchivePath(path)) throw new Error(`Cannot add '${path}' to the project package`);
     builder.files[path] = bytes;
@@ -1406,7 +1803,12 @@ export async function exportLylProject(input: LylProjectExportInput) {
   return zipAsync(Object.fromEntries(Object.entries(builder.files).sort(([a], [b]) => a.localeCompare(b))), input.compressionLevel, stored, unchanging);
 }
 
-function inspectZipBeforeExpansion(bytes: Uint8Array) {
+/**
+ * The directory of a package checked before anything is unpacked. It returns the size each file has once unpacked. With
+ * `totalByCaller` the 1 GB limit on their sum is left to the caller, who adds up only the files it unpacks (a design opened
+ * with its current state only, #2626: the earlier states it drops no longer count).
+ */
+function inspectZipBeforeExpansion(bytes: Uint8Array, options: { totalByCaller?: boolean } = {}) {
   if (bytes.byteLength > LYL_LIMITS.archiveBytes) throw new Error(".lyl file exceeds the 512 MB archive limit");
   if (bytes.byteLength < 22) throw new Error(".lyl file is not a valid package");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -1431,6 +1833,10 @@ function inspectZipBeforeExpansion(bytes: Uint8Array) {
   let expandedBytes = 0;
   let hasProject = false;
   const names = new Set<string>();
+  const sizes = new Map<string, number>();
+  // The files the package holds without deflate (attached photos and PDF files, see exportLylProject), by the name
+  // they are unpacked under: a package written again keeps them so instead of deflating them for nothing.
+  const stored = new Set<string>();
   for (let index = 0; index < entryCount; index += 1) {
     if (offset + 46 > bytes.byteLength || view.getUint32(offset, true) !== 0x02014b50) throw new Error(".lyl package directory is malformed");
     const flags = view.getUint16(offset + 8, true);
@@ -1446,16 +1852,34 @@ function inspectZipBeforeExpansion(bytes: Uint8Array) {
     const name = strFromU8(bytes.subarray(offset + 46, offset + 46 + nameLength));
     if (!safeArchivePath(name) || names.has(name)) throw new Error(".lyl package contains an unsafe or duplicate file path");
     names.add(name);
+    // The checks above read a name as UTF-8, as they always did. unzipArchive reads one without the UTF-8 flag as Latin-1,
+    // so the sizes are kept under that name, added up where two entries come to the same one (#2626, Antigravity).
+    const unpackedAs = flags & 2048 ? name : strFromU8(bytes.subarray(offset + 46, offset + 46 + nameLength), true);
+    sizes.set(unpackedAs, (sizes.get(unpackedAs) ?? 0) + expanded);
+    if (method === 0) stored.add(unpackedAs);
     if (expanded > LYL_LIMITS.assetBytes && name !== "project.json") throw new Error(`Asset '${name}' exceeds the expansion limit`);
     if (name === "project.json") {
       hasProject = true;
       if (expanded > LYL_LIMITS.projectJsonBytes) throw new Error("project.json exceeds the supported size limit");
     }
     expandedBytes += expanded;
-    if (expandedBytes > LYL_LIMITS.expandedBytes) throw new Error(".lyl package expands beyond the 1 GB safety limit");
+    if (expandedBytes > LYL_LIMITS.expandedBytes && !options.totalByCaller) throw new Error(EXPANDED_LIMIT_MESSAGE);
     offset = end;
   }
   if (!hasProject) throw new Error(".lyl package is missing project.json");
+  return { sizes, expandedBytes, stored };
+}
+
+const EXPANDED_LIMIT_MESSAGE = ".lyl package expands beyond the 1 GB safety limit";
+
+/** The 1 GB limit on what is unpacked, for the named files only (with no names, for the whole package). */
+function checkExpandedTotal(inspected: { sizes: Map<string, number>; expandedBytes: number }, names: Iterable<string> | null) {
+  let total = inspected.expandedBytes;
+  if (names) {
+    total = 0;
+    for (const name of names) total += inspected.sizes.get(name) ?? 0;
+  }
+  if (total > LYL_LIMITS.expandedBytes) throw new Error(EXPANDED_LIMIT_MESSAGE);
 }
 
 /**
@@ -1473,7 +1897,7 @@ function unzipBounded(bytes: Uint8Array): ArchiveFiles {
   if (eocd < 0) throw new Error(".lyl package is missing its ZIP directory");
   const entryCount = view.getUint16(eocd + 10, true);
   let offset = view.getUint32(eocd + 16, true);
-  const files: ArchiveFiles = {};
+  const files: ArchiveFiles = Object.create(null);
   for (let index = 0; index < entryCount; index += 1) {
     const method = view.getUint16(offset + 10, true);
     const packed = view.getUint32(offset + 20, true);
@@ -1493,18 +1917,7 @@ function unzipBounded(bytes: Uint8Array): ArchiveFiles {
       files[name] = data.slice();
       continue;
     }
-    const out = new Uint8Array(expanded);
-    let filled = 0;
-    const inflater = new Inflate((chunk) => {
-      if (filled + chunk.byteLength > expanded) throw new Error(`'${name}' holds more than its directory says`);
-      out.set(chunk, filled);
-      filled += chunk.byteLength;
-    });
-    // 16 KB of a stream inflate to at most about 17 MB: no piece runs long before it is checked.
-    const piece = 16 * 1024;
-    for (let at = 0; at < data.byteLength; at += piece) inflater.push(data.subarray(at, Math.min(data.byteLength, at + piece)), at + piece >= data.byteLength);
-    if (data.byteLength === 0) inflater.push(new Uint8Array(0), true);
-    files[name] = filled === expanded ? out : out.subarray(0, filled);
+    files[name] = inflateBounded(data, expanded, name);
   }
   return files;
 }
@@ -1559,6 +1972,31 @@ function validateSketchProfile(value: unknown, label: string) {
   // A line that ends at a point the sketch does not have (#2259: the editor once saved such lines)
   // never drew anything. It is left out here, so the project opens instead of being refused whole.
   if (dangling.size) profile.segments = profile.segments.filter((segment) => !dangling.has(segment));
+  if (profile.images !== undefined) {
+    if (!Array.isArray(profile.images)) throw new Error(`${label}.images must be a list`);
+    const imageIds = new Set<string>();
+    profile.images.forEach((rawImage, index) => {
+      const imageLabel = `${label}.images[${index}]`;
+      const image = objectRecord(rawImage, imageLabel);
+      const id = stringValue(image.id, `${imageLabel}.id`);
+      if (imageIds.has(id)) throw new Error(`${label} contains duplicate image ID '${id}'`);
+      imageIds.add(id);
+      if (image.name !== undefined && typeof image.name !== "string") throw new Error(`${imageLabel}.name must be a string`);
+      if (image.mimeType !== undefined && typeof image.mimeType !== "string") throw new Error(`${imageLabel}.mimeType must be a string`);
+      finiteNumber(image.x, `${imageLabel}.x`);
+      finiteNumber(image.z, `${imageLabel}.z`);
+      if (finiteNumber(image.width, `${imageLabel}.width`) <= 0 || finiteNumber(image.depth, `${imageLabel}.depth`) <= 0) {
+        throw new Error(`${imageLabel} has non-positive dimensions`);
+      }
+      // A picture without its own pixel size (an SVG reports 0 x 0) is drawn as 1 x 1 pixels everywhere: it stays readable.
+      if (finiteNumber(image.pixelWidth, `${imageLabel}.pixelWidth`) < 0 || finiteNumber(image.pixelHeight, `${imageLabel}.pixelHeight`) < 0) {
+        throw new Error(`${imageLabel} has negative pixel dimensions`);
+      }
+      if (image.lockAspect !== undefined && typeof image.lockAspect !== "boolean") throw new Error(`${imageLabel}.lockAspect must be true or false`);
+      if (image.locked !== undefined && typeof image.locked !== "boolean") throw new Error(`${imageLabel}.locked must be true or false`);
+      if (image.opacity !== undefined) finiteNumber(image.opacity, `${imageLabel}.opacity`);
+    });
+  }
   if (profile.silhouette !== undefined && typeof profile.silhouette !== "boolean") throw new Error(`${label}.silhouette must be true or false`);
   if (profile.flush !== undefined && !normalizeFlushLayer(profile.flush)) throw new Error(`${label}.flush must be { depth, height } above 0 and, if it has one, a pocket { grow, join, silhouette }`);
   // Text on an icon tag's back, and the part that fills it.
@@ -1575,7 +2013,8 @@ function validateSketchProfile(value: unknown, label: string) {
   }
 }
 
-const BENT_TUBE_PROFILE_VALUES = new Set(["round", "square", "hexagon", "octagon"]);
+const BENT_TUBE_PROFILE_VALUES = new Set(["round", "square", "hexagon", "octagon", "rectangle"]);
+const BENT_TUBE_INNER_PROFILE_VALUES = new Set(["round", "square", "hexagon", "octagon"]);
 
 /**
  * Missing values are allowed - the geometry falls back to its defaults. A value
@@ -1585,12 +2024,16 @@ function validateBentTubeDefinition(definition: Record<string, unknown>, label: 
   if (definition.bentTubeProfile !== undefined && !BENT_TUBE_PROFILE_VALUES.has(definition.bentTubeProfile as string)) {
     throw new Error(`${label}.bentTubeProfile is invalid`);
   }
-  if (definition.bentTubeInnerProfile !== undefined && definition.bentTubeInnerProfile !== "none" && !BENT_TUBE_PROFILE_VALUES.has(definition.bentTubeInnerProfile as string)) {
+  if (definition.bentTubeInnerProfile !== undefined && definition.bentTubeInnerProfile !== "none" && !BENT_TUBE_INNER_PROFILE_VALUES.has(definition.bentTubeInnerProfile as string)) {
     throw new Error(`${label}.bentTubeInnerProfile is invalid`);
   }
   if (definition.bentTubeSize !== undefined) {
     const size = finiteNumber(definition.bentTubeSize, `${label}.bentTubeSize`);
     if (size <= 0 || size > 1e6) throw new Error(`${label}.bentTubeSize is outside the supported range`);
+  }
+  if (definition.bentTubeProfileWidth !== undefined) {
+    const width = finiteNumber(definition.bentTubeProfileWidth, `${label}.bentTubeProfileWidth`);
+    if (width <= 0 || width > 1e6) throw new Error(`${label}.bentTubeProfileWidth is outside the supported range`);
   }
   if (definition.bentTubeWall !== undefined) {
     const wall = finiteNumber(definition.bentTubeWall, `${label}.bentTubeWall`);
@@ -1628,6 +2071,10 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   if (!SHAPE_KINDS.has(kind)) throw new Error(`${label} has unknown shape type '${kind}'`);
   stringValue(definition.color, `${label}.color`);
   ["x", "z", "size", "width", "depth", "height", "rotation"].forEach((field) => finiteNumber(definition[field], `${label}.${field}`));
+  // (null as well as left out: a number that was not finite came out of JSON as null, and such a file opened before.)
+  for (const field of ["y", "rotationX", "rotationZ"] as const) {
+    if (definition[field] !== undefined && definition[field] !== null) finiteNumber(definition[field], `${label}.${field}`);
+  }
   if ((definition.width as number) <= 0 || (definition.depth as number) <= 0 || (definition.height as number) <= 0) {
     throw new Error(`${label} has non-positive dimensions`);
   }
@@ -1654,7 +2101,26 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   for (const field of ["breakawayBase", "stencilBridge", "hullKeepHoles", "multicolor", "shapeLocked"] as const) {
     if (definition[field] !== undefined && typeof definition[field] !== "boolean") throw new Error(`${label}.${field} must be true or false`);
   }
+  // The folder of the object list it lies in (lib/listFolders).
+  if (definition.listFolder !== undefined && typeof definition.listFolder !== "string") throw new Error(`${label}.listFolder must be a name`);
   if (definition.supportRibFor !== undefined && typeof definition.supportRibFor !== "string") throw new Error(`${label}.supportRibFor must be an id`);
+  // The other links to one body the editor writes as an id (a vase part, a texture fill, a bin's key, clip and swap label).
+  for (const field of ["vasePartOf", "surfaceFillOf", "gridfinityKeyOf", "gridfinityClipOf", "gridfinityLabelOf"] as const) {
+    if (definition[field] !== undefined && typeof definition[field] !== "string") throw new Error(`${label}.${field} must be an id`);
+  }
+  // The slot a swap label was laid out for: a wall, or a compartment as "column,row".
+  if (definition.gridfinityLabelShelf !== undefined && typeof definition.gridfinityLabelShelf !== "string") throw new Error(`${label}.gridfinityLabelShelf must be a name`);
+  // A swap label's own text, in place of its shelf's.
+  if (definition.gridfinityLabelOwnText !== undefined && (typeof definition.gridfinityLabelOwnText !== "string" || definition.gridfinityLabelOwnText.length > MAX_GRIDFINITY_LABEL_TEXT_LENGTH)) {
+    throw new Error(`${label}.gridfinityLabelOwnText must be a string of at most ${MAX_GRIDFINITY_LABEL_TEXT_LENGTH} characters`);
+  }
+  // A Rounded box's own corner radii (Discussion #1470), also on a box frame made of one.
+  if (definition.cornerFillets !== undefined) {
+    const corners = definition.cornerFillets;
+    if (!Array.isArray(corners) || corners.length !== 4 || !corners.every((radius) => typeof radius === "number" && Number.isFinite(radius) && radius >= 0 && radius <= 1e6)) {
+      throw new Error(`${label}.cornerFillets must be four radii`);
+    }
+  }
   // A mold part's master, group and settings (lib/moldTool).
   if (definition.moldOf !== undefined) {
     const mold = objectRecord(definition.moldOf, `${label}.moldOf`);
@@ -1683,11 +2149,21 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   if (definition.textBackFill !== undefined && typeof definition.textBackFill !== "boolean") {
     throw new Error(`${label}.textBackFill must be true or false`);
   }
+  // A name tag's logo (Discussion #2604).
+  if (definition.textLogo !== undefined && !normalizeTextLogo(definition.textLogo)) {
+    throw new Error(`${label}.textLogo must be { rings, size, place, draw } with an outline`);
+  }
   if (definition.textStretch !== undefined && typeof definition.textStretch !== "boolean") {
     throw new Error(`${label}.textStretch must be true or false`);
   }
   if (definition.textVertical !== undefined && typeof definition.textVertical !== "boolean") {
     throw new Error(`${label}.textVertical must be true or false`);
+  }
+  if (definition.textTwoLines !== undefined && typeof definition.textTwoLines !== "boolean") {
+    throw new Error(`${label}.textTwoLines must be true or false`);
+  }
+  if (definition.textPlate !== undefined && typeof definition.textPlate !== "boolean") {
+    throw new Error(`${label}.textPlate must be true or false`);
   }
   if (definition.textKerning !== undefined && typeof definition.textKerning !== "boolean") {
     throw new Error(`${label}.textKerning must be true or false`);
@@ -1703,6 +2179,10 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   // Curved text that closes its circle (#1840).
   if (definition.textFullCircle !== undefined && typeof definition.textFullCircle !== "boolean") {
     throw new Error(`${label}.textFullCircle must be true or false`);
+  }
+  // A text's own curve (Discussion #1853).
+  if (definition.textPath !== undefined && !normalizeTextPath(definition.textPath)) {
+    throw new Error(`${label}.textPath must have 2 to ${MAX_TEXT_PATH_POINTS} points and some length`);
   }
   // The edge of a text's letters (#225): round or chamfer, with a size, on the top unless its side says the bottom or both.
   if (definition.textEdge !== undefined && !normalizeTextEdge(definition.textEdge)) {
@@ -1721,8 +2201,20 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     throw new Error(`${label}.keyringTab must be true or false`);
   }
   // A reference image's see-through (#680): 0.1 to 1, or none on an old picture plate.
-  if (definition.imagePlate !== undefined && !isReferenceImageOpacity((definition.imagePlate as { opacity?: unknown } | null)?.opacity)) {
-    throw new Error(`${label}.imagePlate.opacity must be a number from 0.1 to 1`);
+  if (definition.imagePlate !== undefined) {
+    const plate = objectRecord(definition.imagePlate, `${label}.imagePlate`);
+    if (!isReferenceImageOpacity(plate.opacity)) {
+      throw new Error(`${label}.imagePlate.opacity must be a number from 0.1 to 1`);
+    }
+    if (plate.mimeType !== undefined && typeof plate.mimeType !== "string") {
+      throw new Error(`${label}.imagePlate.mimeType must be a string`);
+    }
+    if (plate.pixelWidth !== undefined && finiteNumber(plate.pixelWidth, `${label}.imagePlate.pixelWidth`) < 0) {
+      throw new Error(`${label}.imagePlate has negative pixel dimensions`);
+    }
+    if (plate.pixelHeight !== undefined && finiteNumber(plate.pixelHeight, `${label}.imagePlate.pixelHeight`) < 0) {
+      throw new Error(`${label}.imagePlate has negative pixel dimensions`);
+    }
   }
   // A pattern plate's settings: an object of known choices and numbers. Each is clamped where it is read, so only
   // what could not be read at all is refused.
@@ -1791,6 +2283,39 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       }
     }
   }
+  // An energy chain's settings: a known size, a whole number of links, and two switches.
+  if (definition.energyChain !== undefined) {
+    const chain = definition.energyChain as { size?: unknown; links?: unknown; windows?: unknown; ends?: unknown } | null;
+    if (!chain || typeof chain !== "object" || Array.isArray(chain) || !["10x15", "15x20"].includes(chain.size as string)) throw new Error(`${label}.energyChain.size must be one of 10x15, 15x20`);
+    if (!(Number.isInteger(chain.links) && (chain.links as number) >= 2 && (chain.links as number) <= 200)) throw new Error(`${label}.energyChain.links is outside the supported range`);
+    if (typeof chain.windows !== "boolean" || typeof chain.ends !== "boolean") throw new Error(`${label}.energyChain.windows and ends must be true or false`);
+    const pinPlay = (chain as { pinPlay?: unknown }).pinPlay;
+    if (pinPlay !== undefined && !(typeof pinPlay === "number" && Number.isFinite(pinPlay) && pinPlay >= 0.2 && pinPlay <= 0.4)) throw new Error(`${label}.energyChain.pinPlay is outside the supported range`);
+  }
+  // A chain piece's note of what it is and where it lay, for its exact body.
+  if (definition.energyChainPart !== undefined) {
+    const part = definition.energyChainPart as { piece?: unknown; origin?: unknown; place?: unknown; settings?: unknown } | null;
+    const numbers = (value: unknown, count: number) => Array.isArray(value) && value.length === count && value.every((item) => typeof item === "number" && Number.isFinite(item));
+    const place = part?.place as { x?: unknown; y?: unknown; angle?: unknown; upright?: unknown } | null | undefined;
+    const placeOk = Boolean(place && typeof place === "object" && !Array.isArray(place))
+      && typeof place!.x === "number" && Number.isFinite(place!.x)
+      && typeof place!.y === "number" && Number.isFinite(place!.y)
+      && typeof place!.angle === "number" && Number.isFinite(place!.angle)
+      && (place!.upright === undefined || typeof place!.upright === "boolean");
+    const settings = part?.settings as { size?: unknown; links?: unknown; windows?: unknown; ends?: unknown; pinPlay?: unknown } | null | undefined;
+    const settingsOk = Boolean(settings && typeof settings === "object" && !Array.isArray(settings))
+      && ["10x15", "15x20"].includes(settings!.size as string)
+      && Number.isInteger(settings!.links) && (settings!.links as number) >= 2 && (settings!.links as number) <= 200
+      && typeof settings!.windows === "boolean" && typeof settings!.ends === "boolean"
+      && (settings!.pinPlay === undefined || (typeof settings!.pinPlay === "number" && Number.isFinite(settings!.pinPlay) && settings!.pinPlay >= 0.2 && settings!.pinPlay <= 0.4));
+    if (!part || typeof part !== "object" || Array.isArray(part) || !["link", "start", "end", "door"].includes(part.piece as string) || !numbers(part.origin, 3) || !placeOk || !settingsOk) {
+      throw new Error(`${label}.energyChainPart is not a chain piece`);
+    }
+  }
+  // A tool insert's settings and pockets (Discussion #2427): at least one closed pocket of finite points. Old projects have none.
+  if (definition.toolInsert !== undefined && !normalizeToolInsertRecord(definition.toolInsert)) {
+    throw new Error(`${label}.toolInsert must hold the insert's settings and its pockets`);
+  }
   // The corners of a text's line (#215): a layer of a name tag can be bevelled or sharp now, so an
   // unknown corner is refused rather than read as sharp.
   const textJoin = (definition.textStroke as { join?: unknown } | undefined)?.join;
@@ -1800,6 +2325,9 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   // A name tag's key ring hole (#215): a known side, a diameter within range, how far beyond the letters it sits; where it was put freely (#598).
   if (definition.textKeyring !== undefined && !isTextKeyring(definition.textKeyring)) {
     throw new Error(`${label}.textKeyring must be a side (left, right or top), a diameter of 1 to 20 mm and an offset, and a free place (#598) with corners of -1 or 1 if it has one`);
+  }
+  if (definition.textKeyring2 !== undefined && !isTextKeyring(definition.textKeyring2)) {
+    throw new Error(`${label}.textKeyring2 must be a side (left, right or top), a diameter of 1 to 20 mm and an offset, and a free place (#598) with corners of -1 or 1 if it has one`);
   }
   if (definition.parametricSource !== undefined) {
     // Was der Koerper vor dem Drehen war. Fehlt oder stimmt hier etwas nicht,
@@ -1831,7 +2359,7 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     if (definition.threadRole !== undefined && !["rod", "screw", "nut", "bore"].includes(definition.threadRole as string)) {
       throw new Error(`${label}.threadRole is invalid`);
     }
-    if (definition.threadHead !== undefined && !["cylinder", "countersunk", "hex", "square", "flange", "wing", "knob"].includes(definition.threadHead as string)) {
+    if (definition.threadHead !== undefined && !["cylinder", "countersunk", "hex", "square", "flange", "wing", "knob", "round", "hammer"].includes(definition.threadHead as string)) {
       throw new Error(`${label}.threadHead is invalid`);
     }
     if (definition.threadHand !== undefined && definition.threadHand !== "right" && definition.threadHand !== "left") {
@@ -1901,13 +2429,21 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     if (definition.threadDrive !== undefined && !["hex", "torx", "phillips", "slot", "robertson", "none"].includes(definition.threadDrive as string)) {
       throw new Error(`${label}.threadDrive is invalid`);
     }
-    for (const field of ["threadHeadDiameter", "threadDriveSize", "threadDriveDepth", "threadCollarHeight", "threadCollarDiameter"] as const) {
+    for (const field of ["threadHeadDiameter", "threadNutSize", "threadWingWidth", "threadKnobNotch", "threadDriveSize", "threadDriveDepth", "threadCollarHeight", "threadCollarDiameter"] as const) {
       if (definition[field] === undefined) continue;
       const value = finiteNumber(definition[field], `${label}.${field}`);
-      if (value < 0 || value > 640) throw new Error(`${label}.${field} is outside the supported range`);
+      // Grips and collars go up to eight times the largest thread.
+      if (value < 0 || value > 1280) throw new Error(`${label}.${field} is outside the supported range`);
+    }
+    if (definition.threadKnobLobes !== undefined) {
+      const lobes = finiteNumber(definition.threadKnobLobes, `${label}.threadKnobLobes`);
+      if (!Number.isInteger(lobes) || lobes < 3 || lobes > 12) throw new Error(`${label}.threadKnobLobes is outside the supported range`);
     }
   }
   if (kind === "pyramid") {
+    if (definition.pyramidCentred !== undefined && typeof definition.pyramidCentred !== "boolean") {
+      throw new Error(`${label}.pyramidCentred must be true or false`);
+    }
     ["topWidth", "topDepth"].forEach((field) => {
       if (definition[field] === undefined) return;
       const value = finiteNumber(definition[field], `${label}.${field}`);
@@ -1963,10 +2499,31 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       const centerHoleSize = finiteNumber(definition.centerHoleSize, `${label}.centerHoleSize`);
       if (centerHoleSize < 0) throw new Error(`${label}.centerHoleSize cannot be negative`);
     }
-    if (!["spur", "helical", "herringbone", "bevel", "internal", "rack"].includes(definition.gearType as string)) throw new Error(`${label}.gearType is invalid`);
+    if (!["spur", "helical", "herringbone", "bevel", "internal", "rack", "worm", "wormWheel", "ratchet"].includes(definition.gearType as string)) throw new Error(`${label}.gearType is invalid`);
     if (definition.gearRim !== undefined) {
       const rim = finiteNumber(definition.gearRim, `${label}.gearRim`);
       if (rim <= 0) throw new Error(`${label}.gearRim must be positive`);
+    }
+    if (definition.wormStarts !== undefined) {
+      const starts = finiteNumber(definition.wormStarts, `${label}.wormStarts`);
+      if (!Number.isInteger(starts) || starts < 1 || starts > 4) throw new Error(`${label}.wormStarts is outside the supported range`);
+    }
+    if (definition.wormDiameterFactor !== undefined) {
+      const factor = finiteNumber(definition.wormDiameterFactor, `${label}.wormDiameterFactor`);
+      if (factor < 6 || factor > 24) throw new Error(`${label}.wormDiameterFactor is outside the supported range`);
+    }
+    if (definition.wormHand !== undefined && definition.wormHand !== "right" && definition.wormHand !== "left") {
+      throw new Error(`${label}.wormHand is invalid`);
+    }
+    if (definition.wormThroated !== undefined && typeof definition.wormThroated !== "boolean") {
+      throw new Error(`${label}.wormThroated must be a boolean`);
+    }
+    if (definition.ratchetToothDepth !== undefined) {
+      const depth = finiteNumber(definition.ratchetToothDepth, `${label}.ratchetToothDepth`);
+      if (depth < 0.15 || depth > 1) throw new Error(`${label}.ratchetToothDepth is outside the supported range`);
+    }
+    if (definition.ratchetDirection !== undefined && definition.ratchetDirection !== "clockwise" && definition.ratchetDirection !== "anticlockwise") {
+      throw new Error(`${label}.ratchetDirection is invalid`);
     }
     if (definition.helixAngle !== undefined) {
       const helixAngle = finiteNumber(definition.helixAngle, `${label}.helixAngle`);
@@ -2087,6 +2644,34 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     const cornerRelief = finiteNumber(definition.cornerRelief, `${label}.cornerRelief`);
     if (cornerRelief < 0 || cornerRelief > 1e6) throw new Error(`${label}.cornerRelief is outside the supported range`);
   }
+  if (FLARE_KINDS.has(kind)) {
+    // A flare at the foot or top (#2486). Lenient on purpose: 0 is none and the geometry clamps the rest.
+    for (const key of ["flareBottom", "flareTop"] as const) {
+      if (definition[key] === undefined) continue;
+      const value = finiteNumber(definition[key], `${label}.${key}`);
+      if (value < 0 || value > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
+    }
+    if (definition.flareChamfer !== undefined && typeof definition.flareChamfer !== "boolean") throw new Error(`${label}.flareChamfer must be true or false`);
+  }
+  if (kind === "keyhole") {
+    // Lenient on purpose: the geometry clamps the values itself; only nonsense is refused.
+    for (const key of ["keyholeShank", "keyholeLip"] as const) {
+      if (definition[key] === undefined) continue;
+      const value = finiteNumber(definition[key], `${label}.${key}`);
+      if (value < -1e6 || value > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
+    }
+  }
+  if (kind === "head") {
+    // Lenient on purpose: the geometry clamps the values itself; only nonsense is refused.
+    for (const key of ["headCrown", "headJaw", "headNeck", "headTop"] as const) {
+      if (definition[key] === undefined) continue;
+      const value = finiteNumber(definition[key], `${label}.${key}`);
+      if (value < -1e6 || value > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
+    }
+    if (definition.headNeckStraight !== undefined && definition.headNeckStraight !== null && typeof definition.headNeckStraight !== "boolean") {
+      throw new Error(`${label}.headNeckStraight must be true or false`);
+    }
+  }
   if (kind === "curvedCone") {
     // Lenient on purpose: the geometry clamps the values itself; only nonsense is refused.
     for (const key of ["curvedConeTop", "curvedConeBend"] as const) {
@@ -2106,6 +2691,7 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   if (kind === "latch") {
     // Lenient on purpose: the geometry clamps the values itself; only nonsense is refused.
     if (definition.latchPart !== undefined && definition.latchPart !== "both" && definition.latchPart !== "pins" && definition.latchPart !== "clip") throw new Error(`${label}.latchPart must be "both", "pins" or "clip"`);
+    if (definition.latchPinsFitBox !== undefined && typeof definition.latchPinsFitBox !== "boolean") throw new Error(`${label}.latchPinsFitBox must be boolean`);
     for (const key of ["latchWidth", "latchGrip", "latchSpacing"] as const) {
       if (definition[key] === undefined) continue;
       const value = finiteNumber(definition[key], `${label}.${key}`);
@@ -2138,10 +2724,10 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     if (definition.gridfinityType !== undefined && definition.gridfinityType !== "bin" && definition.gridfinityType !== "baseplate" && definition.gridfinityType !== "tray") {
       throw new Error(`${label}.gridfinityType is invalid`);
     }
-    for (const key of ["gridfinityLip", "gridfinityMagnets", "gridfinityHalfGrid", "gridfinityLargePlate", "gridfinitySwallowtail", "gridfinitySwallowtailCorners", "gridfinityClipNotches", "gridfinityHalfCells", "gridfinityPuzzle", "gridfinityLabelBack", "gridfinityLabelFront", "gridfinityLabelLeft", "gridfinityLabelRight", "gridfinityScoopBack", "gridfinityScoopFront", "gridfinityScoopLeft", "gridfinityScoopRight", "gridfinityOpenBack", "gridfinityOpenFront", "gridfinityOpenLeft", "gridfinityOpenRight", "gridfinityOverhangSolid", "gridfinityOverhangLipOnGrid", "hingePinless"] as const) {
+    for (const key of ["gridfinityLip", "gridfinityMagnets", "gridfinityHalfGrid", "gridfinityLargePlate", "gridfinitySwallowtail", "gridfinitySwallowtailCorners", "gridfinityTrayRim", "gridfinityLipStoppers", "gridfinityClipNotches", "gridfinityHalfCells", "gridfinityPuzzle", "gridfinityLabelBack", "gridfinityLabelFront", "gridfinityLabelLeft", "gridfinityLabelRight", "gridfinityLabelSwap", "gridfinityScoopBack", "gridfinityScoopFront", "gridfinityScoopLeft", "gridfinityScoopRight", "gridfinityOpenBack", "gridfinityOpenFront", "gridfinityOpenLeft", "gridfinityOpenRight", "gridfinityOverhangSolid", "gridfinityOverhangLipOnGrid"] as const) {
       if (definition[key] !== undefined && typeof definition[key] !== "boolean") throw new Error(`${label}.${key} must be true or false`);
     }
-    for (const key of ["gridfinityLabelBackWidth", "gridfinityClipCount", "gridfinityPuzzleFit", "gridfinityLabelBackLength", "gridfinityLabelBackOffset", "gridfinityLabelFrontWidth", "gridfinityLabelFrontLength", "gridfinityLabelFrontOffset", "gridfinityLabelLeftWidth", "gridfinityLabelLeftLength", "gridfinityLabelLeftOffset", "gridfinityLabelRightWidth", "gridfinityLabelRightLength", "gridfinityLabelRightOffset", "gridfinityLabelCornerSize", "gridfinityLabelTextSize", "gridfinityOverhangBack", "gridfinityOverhangFront", "gridfinityOverhangLeft", "gridfinityOverhangRight", "gridfinityOverhangChamfer", "gridfinityScoopRadius", "gridfinityFloorHeight", "gridfinityLipChamfer", "gridfinityWallThickness", "gridfinityOpeningCornerSize", "gridfinityPaddingBack", "gridfinityPaddingFront", "gridfinityPaddingLeft", "gridfinityPaddingRight", "gridfinityCornerRadius", "gridfinityBinCornerRadius", "gridfinitySwallowtailClearance", "gridfinityCompartmentsX", "gridfinityCompartmentsZ", "gridfinityDividerThickness", "gridfinityDividerHeight"] as const) {
+    for (const key of ["gridfinityLabelBackWidth", "gridfinityClipCount", "gridfinityPuzzleFit", "gridfinityLabelBackLength", "gridfinityLabelBackOffset", "gridfinityLabelFrontWidth", "gridfinityLabelFrontLength", "gridfinityLabelFrontOffset", "gridfinityLabelLeftWidth", "gridfinityLabelLeftLength", "gridfinityLabelLeftOffset", "gridfinityLabelRightWidth", "gridfinityLabelRightLength", "gridfinityLabelRightOffset", "gridfinityLabelCornerSize", "gridfinityLabelTextSize", "gridfinityLabelWedgeAngle", "gridfinityLabelWedgePullBack", "gridfinityLabelWedgePullFront", "gridfinityLabelWedgePullLeft", "gridfinityLabelWedgePullRight", "gridfinityOverhangBack", "gridfinityOverhangFront", "gridfinityOverhangLeft", "gridfinityOverhangRight", "gridfinityOverhangChamfer", "gridfinityScoopRadius", "gridfinityFloorHeight", "gridfinityLipChamfer", "gridfinityWallThickness", "gridfinityOpeningCornerSize", "gridfinityPaddingBack", "gridfinityPaddingFront", "gridfinityPaddingLeft", "gridfinityPaddingRight", "gridfinityCornerRadius", "gridfinityBinCornerRadius", "gridfinitySwallowtailClearance", "gridfinityCompartmentsX", "gridfinityCompartmentsZ", "gridfinityDividerThickness", "gridfinityDividerHeight"] as const) {
       if (definition[key] === undefined) continue;
       const value = finiteNumber(definition[key], `${label}.${key}`);
       // Only an offset runs both ways along a wall.
@@ -2149,6 +2735,9 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     }
     if (definition.gridfinityLabelCorner !== undefined && definition.gridfinityLabelCorner !== "round" && definition.gridfinityLabelCorner !== "chamfer") {
       throw new Error(`${label}.gridfinityLabelCorner is invalid`);
+    }
+    for (const key of Object.values(GRIDFINITY_LABEL_OUTSIDE_KEYS)) {
+      if (definition[key] !== undefined && normalizeGridfinityLabelOutside(definition[key]) === undefined) throw new Error(`${label}.${key} is invalid`);
     }
     // The letters on the shelves (#1308): a text as long as a text shape's, in a built-in font or a font of one's own, whose letters the design brings along.
     for (const key of Object.values(GRIDFINITY_LABEL_TEXT_KEYS)) {
@@ -2273,8 +2862,25 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       // The opening angle may fold the leaf down below lying flat (#1259).
       if ((key !== "hingeAngle" && value < 0) || Math.abs(value) > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
     }
-    for (const key of ["hingeTeardrop", "hingePinTight"] as const) {
+    for (const key of ["hingeTeardrop", "hingePinTight", "hingePinless", "hingeScrewCountersink"] as const) {
       if (definition[key] !== undefined && typeof definition[key] !== "boolean") throw new Error(`${label}.${key} must be true or false`);
+    }
+    // A style or screw head it does not know reads as the default (lib/hingeGeometry), so only what is no name is refused (Antigravity round 38).
+    for (const key of ["hingeStyle", "hingeLeafStyle", "hingeScrewHead"] as const) {
+      if (definition[key] !== undefined && definition[key] !== null && typeof definition[key] !== "string") throw new Error(`${label}.${key} must be a name`);
+    }
+  }
+  if (kind === "pulley" || kind === "hirth" || kind === "gear") {
+    // The centre hole's form (lib/shaftBore) and a Hirth joint's or pulley's teeth are brought within their limits, and a form it
+    // does not know reads as round, when the body is built; so only a value of the wrong type is refused (Antigravity round 38).
+    // Null reads as not set (a number that was NaN is written as null). A gear's teeth and hole are checked above.
+    const numbers = kind === "gear" ? (["boreFlat", "boreTeeth", "boreClearance", "boreRotation"] as const) : (["teeth", "toothSize", "centerHoleSize", "boreFlat", "boreTeeth", "boreClearance", "boreRotation", "hirthSteepFlank"] as const);
+    for (const key of numbers) {
+      if (definition[key] !== undefined && definition[key] !== null) finiteNumber(definition[key], `${label}.${key}`);
+    }
+    if (definition.boreForm !== undefined && definition.boreForm !== null && typeof definition.boreForm !== "string") throw new Error(`${label}.boreForm must be a name`);
+    if (definition.hirthReverse !== undefined && definition.hirthReverse !== null && typeof definition.hirthReverse !== "boolean") {
+      throw new Error(`${label}.hirthReverse must be true or false`);
     }
   }
   if (kind === "torus" && definition.torusTubeRatio !== undefined) {
@@ -2320,9 +2926,167 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   if (kind === "cove" && definition.coveLand !== undefined && finiteNumber(definition.coveLand, `${label}.coveLand`) < 0) {
     throw new Error(`${label}.coveLand must not be below 0`);
   }
+  if (kind === "pulley") {
+    // A pulley (lib/pulleyGeometry): its numbers are brought within their limits, and a groove or bearing it does not
+    // know reads as the default, when it is built; so only a value of the wrong type is refused: a setting that is no
+    // number, a switch that is no boolean, a groove or bearing that is no name (Antigravity round 37). Null reads as
+    // not set, as the pulley reads it (a number that was NaN is written as null).
+    for (const key of PULLEY_NUMBER_KEYS) {
+      if (definition[key] !== undefined && definition[key] !== null) finiteNumber(definition[key], `${label}.${key}`);
+    }
+    if (definition.pulleyThrustRing !== undefined && definition.pulleyThrustRing !== null && typeof definition.pulleyThrustRing !== "boolean") {
+      throw new Error(`${label}.pulleyThrustRing must be a boolean`);
+    }
+    for (const key of ["pulleyGroove", "pulleyBearing"] as const) {
+      if (definition[key] !== undefined && definition[key] !== null && typeof definition[key] !== "string") throw new Error(`${label}.${key} must be a name`);
+    }
+  }
+  if (kind === "bearing") {
+    for (const key of BEARING_NUMBER_KEYS) {
+      if (definition[key] !== undefined && definition[key] !== null) finiteNumber(definition[key], `${label}.${key}`);
+    }
+  }
+  if (kind === "vesaPlate") {
+    // A VESA plate (lib/vesaPlate): the pattern is 75 or 100 (anything else reads as 75), the hole and the corner are brought within their limits when it is built; only what is no number or is out of sense is refused.
+    if (definition.vesaSpacing !== undefined && finiteNumber(definition.vesaSpacing, `${label}.vesaSpacing`) <= 0) throw new Error(`${label}.vesaSpacing must be above 0`);
+    if (definition.vesaHole !== undefined && finiteNumber(definition.vesaHole, `${label}.vesaHole`) <= 0) throw new Error(`${label}.vesaHole must be above 0`);
+    if (definition.vesaCorner !== undefined && finiteNumber(definition.vesaCorner, `${label}.vesaCorner`) < 0) throw new Error(`${label}.vesaCorner must not be below 0`);
+  }
+  if (kind === "windowFrame") {
+    // A window frame (lib/windowFrameGeometry): counts and widths are brought within their limits when it is built; only what is no positive number is refused.
+    for (const key of ["windowFrameColumns", "windowFrameRows", "windowFrameBorder", "windowFrameDivider"] as const) {
+      if (definition[key] !== undefined && finiteNumber(definition[key], `${label}.${key}`) <= 0) throw new Error(`${label}.${key} must be above 0`);
+    }
+  }
+  if (kind === "cagedLadder") {
+    // A caged ladder (lib/cagedLadder): its numbers are brought within their limits when it is built; only what is no number at all, or below 0, is refused.
+    for (const key of CAGED_LADDER_KEYS) {
+      if (definition[key] === undefined) continue;
+      if (key === "ladderCage") {
+        if (typeof definition[key] !== "boolean") throw new Error(`${label}.${key} must be a boolean`);
+      } else if (finiteNumber(definition[key], `${label}.${key}`) < 0) throw new Error(`${label}.${key} must not be below 0`);
+    }
+  }
+  if (kind === "entryStairs") {
+    // Entry stairs (lib/entryStairs): the numbers are brought within their limits when they are built; only what is no number at all, or below 0, and a style or railing it does not know are refused.
+    for (const key of ENTRY_STAIRS_KEYS) {
+      const value = definition[key];
+      if (value === undefined) continue;
+      if (key === "stairsStyle") {
+        if (!ENTRY_STAIRS_STYLES.includes(value as never)) throw new Error(`${label}.${key} must be one of ${ENTRY_STAIRS_STYLES.join(", ")}`);
+      } else if (key === "stairsRailing") {
+        if (!ENTRY_STAIRS_RAILINGS.includes(value as never)) throw new Error(`${label}.${key} must be one of ${ENTRY_STAIRS_RAILINGS.join(", ")}`);
+      } else if (finiteNumber(value, `${label}.${key}`) < 0) throw new Error(`${label}.${key} must not be below 0`);
+    }
+  }
+  if (kind === "gratingPlatform") {
+    // A grating platform (lib/gratingPlatform): the numbers are brought within their limits when it is built; only what is no number at all, or below 0, a switch that is no boolean and a choice it does not know are refused.
+    const choices: Record<string, readonly string[]> = { platformGrating: GRATING_PLATFORM_GRATINGS, platformBarsAlong: GRATING_PLATFORM_BARS_ALONG, platformOpening: GRATING_PLATFORM_OPENINGS };
+    for (const key of GRATING_PLATFORM_KEYS) {
+      const value = definition[key];
+      if (value === undefined) continue;
+      if (choices[key]) {
+        if (!choices[key].includes(value as never)) throw new Error(`${label}.${key} must be one of ${choices[key].join(", ")}`);
+      } else if ((GRATING_PLATFORM_SWITCHES as readonly string[]).includes(key)) {
+        if (typeof value !== "boolean") throw new Error(`${label}.${key} must be a boolean`);
+      } else if (finiteNumber(value, `${label}.${key}`) < 0) throw new Error(`${label}.${key} must not be below 0`);
+    }
+    if (definition.platformV2 !== undefined && typeof definition.platformV2 !== "boolean") {
+      throw new Error(`${label}.platformV2 must be true or false`);
+    }
+  }
+  if (kind === "brick") {
+    // A building brick (lib/brick): the numbers are brought within their limits when it is built; what is no number, a
+    // play outside its limits or a count below 1, a hollow that is no boolean and a type, studs or scale it does not know are refused.
+    const choices: Record<string, readonly string[]> = { brickType: BRICK_ALL_TYPES, brickStuds: BRICK_STUDS, brickScale: BRICK_SCALES };
+    for (const key of BRICK_KEYS) {
+      const value = definition[key];
+      if (value === undefined) continue;
+      if (choices[key]) {
+        if (!choices[key].includes(value as never)) throw new Error(`${label}.${key} must be one of ${choices[key].join(", ")}`);
+      } else if (key === "brickHollow") {
+        if (typeof value !== "boolean") throw new Error(`${label}.${key} must be a boolean`);
+      } else {
+        const number = finiteNumber(value, `${label}.${key}`);
+        const limits = BRICK_LIMITS[key as BrickNumberKey];
+        if (key === "brickPlay" ? number < limits.min || number > limits.max : number < 1) throw new Error(`${label}.${key} must be ${key === "brickPlay" ? `between ${limits.min} and ${limits.max}` : "at least 1"}`);
+      }
+    }
+    if (definition.brickV2 !== undefined && typeof definition.brickV2 !== "boolean") {
+      throw new Error(`${label}.brickV2 must be true or false`);
+    }
+  }
+  if (kind === "braille") {
+    for (const key of BRAILLE_KEYS) {
+      const value = definition[key];
+      if (value === undefined) continue;
+      if (key === "brailleText") {
+        if (typeof value !== "string") throw new Error(`${label}.brailleText must be a string`);
+      } else if (key === "brailleGrade") {
+        if (value !== "grade1" && value !== "grade2") throw new Error(`${label}.brailleGrade must be "grade1" or "grade2"`);
+      } else if (key === "brailleCells") {
+        if (typeof value !== "string" || !isValidBrailleCells(value)) {
+          throw new Error(`${label}.brailleCells must be a string of 6-dot Unicode braille cells`);
+        }
+      } else if (key === "braillePlate") {
+        if (typeof value !== "boolean") throw new Error(`${label}.braillePlate must be a boolean`);
+      } else if (key === "braillePlateWidth" || key === "braillePlateDepth") {
+        const number = finiteNumber(value, `${label}.${key}`);
+        if (number < 0 || number > BRAILLE_PLATE_MAX_SIZE) {
+          throw new Error(`${label}.${key} must be between 0 and ${BRAILLE_PLATE_MAX_SIZE}`);
+        }
+      } else {
+        const number = finiteNumber(value, `${label}.${key}`);
+        const limits = BRAILLE_LIMITS[key as BrailleNumberKey];
+        if (number < limits.min || number > limits.max) {
+          throw new Error(`${label}.${key} must be between ${limits.min} and ${limits.max}`);
+        }
+      }
+    }
+  }
+  if (kind === "pipeClamp") {
+    for (const key of ["pipeClampDiameter", "pipeClampWall", "pipeClampGap"] as const) {
+      if (definition[key] !== undefined && finiteNumber(definition[key], `${label}.${key}`) <= 0) throw new Error(`${label}.${key} must be above 0`);
+    }
+    if (definition.pipeClampPlay !== undefined && finiteNumber(definition.pipeClampPlay, `${label}.pipeClampPlay`) < 0) {
+      throw new Error(`${label}.pipeClampPlay must not be below 0`);
+    }
+    if (definition.pipeClampScrewSize !== undefined && (typeof definition.pipeClampScrewSize !== "string" || !["M3", "M4", "M5", "M6", "M8"].includes(definition.pipeClampScrewSize))) {
+      throw new Error(`${label}.pipeClampScrewSize must be M3, M4, M5, M6 or M8`);
+    }
+    if (definition.pipeClampParts !== undefined && definition.pipeClampParts !== "onePiece" && definition.pipeClampParts !== "twoHalves" && definition.pipeClampParts !== "strap" && definition.pipeClampParts !== "pClip") {
+      throw new Error(`${label}.pipeClampParts must be onePiece, twoHalves, strap or pClip`);
+    }
+    if (definition.pipeClampDiameter2 !== undefined && finiteNumber(definition.pipeClampDiameter2, `${label}.pipeClampDiameter2`) < 0) {
+      throw new Error(`${label}.pipeClampDiameter2 must not be below 0`);
+    }
+    if (definition.pipeClampScrewRows !== undefined && finiteNumber(definition.pipeClampScrewRows, `${label}.pipeClampScrewRows`) < 1) {
+      throw new Error(`${label}.pipeClampScrewRows must be at least 1`);
+    }
+    if (definition.pipeClampSinkHead !== undefined && typeof definition.pipeClampSinkHead !== "boolean") {
+      throw new Error(`${label}.pipeClampSinkHead must be a boolean`);
+    }
+    if (definition.pipeClampNutPocket !== undefined && typeof definition.pipeClampNutPocket !== "boolean") {
+      throw new Error(`${label}.pipeClampNutPocket must be a boolean`);
+    }
+    if (definition.pipeClampSingleEar !== undefined && typeof definition.pipeClampSingleEar !== "boolean") {
+      throw new Error(`${label}.pipeClampSingleEar must be a boolean`);
+    }
+    if (definition.pipeClampSpacer !== undefined && typeof definition.pipeClampSpacer !== "boolean") {
+      throw new Error(`${label}.pipeClampSpacer must be a boolean`);
+    }
+    if (definition.pipeClampSlots !== undefined && typeof definition.pipeClampSlots !== "boolean") {
+      throw new Error(`${label}.pipeClampSlots must be a boolean`);
+    }
+    for (const key of ["pipeClampSpacerThickness", "pipeClampSlotWidth", "pipeClampSlotPitch", "pipeClampSlotDepth"] as const) {
+      if (definition[key] !== undefined && finiteNumber(definition[key], `${label}.${key}`) <= 0) {
+        throw new Error(`${label}.${key} must be above 0`);
+      }
+    }
+  }
   if (kind === "archPart") {
     // Lenient on purpose: the generator brings every value within its limits itself (lib/archPartShape); only nonsense is refused.
-    for (const key of ["archPartWidth", "archPartHeight", "archPartRelief", "archPartPanes", "archPartArch", "archPartSmokeDia", "archPartRoofAngle", "archPartWall", "archPartClearance"]) {
+    for (const key of ["archPartWidth", "archPartHeight", "archPartRelief", "archPartScale", "archPartPanes", "archPartArch", "archPartSmokeDia", "archPartBarWidth", "archPartRoofAngle", "archPartWall", "archPartClearance"]) {
       if (definition[key] === undefined) continue;
       if (Math.abs(finiteNumber(definition[key], `${label}.${key}`)) > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
     }
@@ -2330,7 +3094,7 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
       if (definition[key] !== undefined && (typeof definition[key] !== "string" || (definition[key] as string).length > 200)) throw new Error(`${label}.${key} must be a short text`);
     }
     if (definition.archPartPose !== undefined && definition.archPartPose !== "mount" && definition.archPartPose !== "print") throw new Error(`${label}.archPartPose must be mount or print`);
-    for (const key of ["archPartOpenPanes", "archPartLightHole", "archPartHollow", "archPartBevel", "archPartCutout", "archPartSmoothTexture"]) {
+    for (const key of ["archPartOpenPanes", "archPartLightHole", "archPartHollow", "archPartPotUpright", "archPartBevel", "archPartCutout", "archPartSmoothTexture", "archPartTextBothSides"]) {
       if (definition[key] !== undefined && typeof definition[key] !== "boolean") throw new Error(`${label}.${key} must be true or false`);
     }
   }
@@ -2340,7 +3104,7 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   }
   if (kind === "loft") {
     // Lenient on purpose: the geometry clamps the values itself; only nonsense is refused.
-    for (const key of ["loftBottomWidth", "loftBottomDepth", "loftTopWidth", "loftTopDepth", "loftBottomCorner", "loftTopCorner", "loftBottomSides", "loftTopSides", "loftOffsetX", "loftOffsetZ", "loftWall", "loftTopWall", "loftTwist", "loftTiltX", "loftTiltZ", "loftSmooth", "loftSegments"] as const) {
+    for (const key of ["loftBottomWidth", "loftBottomDepth", "loftTopWidth", "loftTopDepth", "loftBottomCorner", "loftTopCorner", "loftBottomSides", "loftTopSides", "loftOffsetX", "loftOffsetZ", "loftWall", "loftTopWall", "loftBottomLip", "loftTopLip", "loftTwist", "loftTiltX", "loftTiltZ", "loftSmooth", "loftSegments"] as const) {
       if (definition[key] === undefined) continue;
       const value = finiteNumber(definition[key], `${label}.${key}`);
       if (Math.abs(value) > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
@@ -2406,17 +3170,30 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
   }
   if (kind === "skadis") {
     // The bin, cup and board beside the hook; lenient the same way, the geometry clamps the values.
-    if (definition.skadisPart !== undefined && !["hook", "bin", "cup", "board", "label"].includes(definition.skadisPart as string)) {
-      throw new Error(`${label}.skadisPart must be hook, bin, cup, board or label`);
+    if (definition.skadisPart !== undefined && !["hook", "bin", "cup", "board", "label", "rail", "railPeg", "openGrid", "openGridSnap", "openGridConnector", "tClip", "tClipSeat", "joiner", "edgeJoiner", "snapPeg"].includes(definition.skadisPart as string)) {
+      throw new Error(`${label}.skadisPart must be hook, bin, cup, board, label, rail, railPeg, openGrid, openGridSnap, openGridConnector, tClip, tClipSeat, joiner, edgeJoiner or snapPeg`);
     }
-    for (const key of ["skadisWall", "skadisFloor", "skadisCornerRadius", "skadisBoard", "skadisLabelWidth", "skadisLabelHeight", "skadisLabelThickness", "skadisNotchWidth", "skadisNotchDepth"] as const) {
+    for (const key of ["skadisWall", "skadisFloor", "skadisCornerRadius", "skadisBoard", "skadisLabelWidth", "skadisLabelHeight", "skadisLabelThickness", "skadisNotchWidth", "skadisNotchDepth", "skadisSlotChamfer", "skadisSplitBed", "skadisScrewSpacing", "tClipSeatWall", "skadisScrewSize", "skadisPatternRib", "skadisDividersX", "skadisDividersZ", "skadisDividerThickness", "skadisDividerHeight"] as const) {
       if (definition[key] === undefined) continue;
       const value = finiteNumber(definition[key], `${label}.${key}`);
       if (value < 0 || value > 1e6) throw new Error(`${label}.${key} is outside the supported range`);
     }
+    // The board's open edges (Discussion #1427): a comma-separated list of left, right, top and bottom.
+    // Read as normalizeSkadisOpenEdges reads it: words split at commas or spaces, any case; empty is a closed board.
+    if (definition.skadisOpenEdges !== undefined && (typeof definition.skadisOpenEdges !== "string" || definition.skadisOpenEdges.split(/[\s,]+/).filter(Boolean).some((edge) => !["left", "right", "top", "bottom"].includes(edge.toLowerCase())))) {
+      throw new Error(`${label}.skadisOpenEdges must list left, right, top or bottom, comma-separated`);
+    }
+    // The slot back's slots (Discussion #2844): round or eight-sided.
+    if (definition.skadisRailSlot !== undefined && !["round", "octagon"].includes(definition.skadisRailSlot as string)) {
+      throw new Error(`${label}.skadisRailSlot must be round or octagon`);
+    }
+    // The board's open pattern: solid, a diamond mesh, octagons or Voronoi cells.
+    if (definition.skadisBoardPattern !== undefined && !["solid", "mesh", "octagon", "voronoi"].includes(definition.skadisBoardPattern as string)) {
+      throw new Error(`${label}.skadisBoardPattern must be solid, mesh, octagon or voronoi`);
+    }
     if (definition.skadisScrewHoles !== undefined && typeof definition.skadisScrewHoles !== "boolean") throw new Error(`${label}.skadisScrewHoles must be true or false`);
-    // The label holder and the grip notches: a design saved before them has none, off as it was.
-    for (const key of ["skadisLabel", "skadisNotchLeft", "skadisNotchFront", "skadisNotchRight"] as const) {
+    // The label holder, the grip notches and the snap lock: a design saved before them has none, off as it was.
+    for (const key of ["skadisLabel", "skadisNotchLeft", "skadisNotchFront", "skadisNotchRight", "skadisDividerInsert", "skadisHookEveryRow", "skadisSnapLock"] as const) {
       if (definition[key] !== undefined && typeof definition[key] !== "boolean") throw new Error(`${label}.${key} must be true or false`);
     }
   }
@@ -2441,6 +3218,18 @@ function validateShapeDefinition(definition: Record<string, unknown>, label: str
     : undefined;
   if (kind === "bentTube" || parametricKind === "bentTube") {
     validateBentTubeDefinition(definition, label);
+  }
+  if (kind === "tube" || kind === "ring" || parametricKind === "tube" || parametricKind === "ring") {
+    if (definition.bentTubeProfile !== undefined && !BENT_TUBE_PROFILE_VALUES.has(definition.bentTubeProfile as string)) {
+      throw new Error(`${label}.bentTubeProfile is invalid`);
+    }
+    // The opening keeps a regular profile, as on the bent tube: the inspector and the AI connection never offer a rectangle.
+    if (definition.bentTubeInnerProfile !== undefined && definition.bentTubeInnerProfile !== "none" && !BENT_TUBE_INNER_PROFILE_VALUES.has(definition.bentTubeInnerProfile as string)) {
+      throw new Error(`${label}.bentTubeInnerProfile is invalid`);
+    }
+    if (definition.washer !== undefined && typeof definition.washer !== "boolean") {
+      throw new Error(`${label}.washer must be true or false`);
+    }
   }
   if (kind === "port" && definition.portProfile !== undefined && !PORT_PROFILES.includes(definition.portProfile as PortProfile)) {
     throw new Error(`${label}.portProfile is not supported`);
@@ -2504,15 +3293,27 @@ function validateFeatureGraph(features: unknown, activeObjectIds: Set<string>) {
   });
   const visiting = new Set<string>();
   const visited = new Set<string>();
-  const visit = (id: string) => {
-    if (visiting.has(id)) throw new Error(`Cyclic feature dependency detected at '${id}'`);
-    if (visited.has(id)) return;
-    visiting.add(id);
-    ((byId.get(id)?.dependsOnFeatureIds as string[] | undefined) ?? []).forEach(visit);
-    visiting.delete(id);
-    visited.add(id);
-  };
-  byId.forEach((_feature, id) => visit(id));
+  for (const startId of byId.keys()) {
+    if (visited.has(startId)) continue;
+    const stack: Array<{ id: string; depIndex: number; deps: string[] }> = [
+      { id: startId, depIndex: 0, deps: (byId.get(startId)?.dependsOnFeatureIds as string[] | undefined) ?? [] },
+    ];
+    visiting.add(startId);
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      if (frame.depIndex < frame.deps.length) {
+        const dep = frame.deps[frame.depIndex++];
+        if (visiting.has(dep)) throw new Error(`Cyclic feature dependency detected at '${dep}'`);
+        if (visited.has(dep)) continue;
+        visiting.add(dep);
+        stack.push({ id: dep, depIndex: 0, deps: (byId.get(dep)?.dependsOnFeatureIds as string[] | undefined) ?? [] });
+      } else {
+        visiting.delete(frame.id);
+        visited.add(frame.id);
+        stack.pop();
+      }
+    }
+  }
 }
 
 async function validateDocumentAndAssets(raw: unknown, files: ArchiveFiles) {
@@ -2536,10 +3337,12 @@ async function validateDocumentAndAssets(raw: unknown, files: ArchiveFiles) {
     throw new Error("project.json is missing assets, states, or history");
   }
   if (document.states.length === 0 || document.states.length > LYL_LIMITS.states) throw new Error("Project contains an invalid number of states");
+  if (document.history.entries.length > LYL_LIMITS.states) throw new Error("Project has too many undo states for the project format");
   validateFonts(document.fonts);
 
   const assetById = new Map<string, LylAssetRecordV1>();
   const assetPaths = new Set<string>();
+  const checkedAssets: Array<{ asset: LylAssetRecordV1; bytes: Uint8Array }> = [];
   for (let index = 0; index < document.assets.length; index += 1) {
     const asset = document.assets[index];
     const id = stringValue(asset?.id, `assets[${index}].id`);
@@ -2548,12 +3351,21 @@ async function validateDocumentAndAssets(raw: unknown, files: ArchiveFiles) {
     if (!safeArchivePath(asset.path) || assetPaths.has(asset.path)) throw new Error(`Asset '${id}' has an unsafe or duplicate path`);
     assetPaths.add(asset.path);
     const bytes = files[asset.path];
-    if (!bytes) throw new Error(`Missing asset '${asset.path}'`);
-    if (bytes.byteLength !== asset.byteLength) throw new Error(`Asset '${asset.path}' has an invalid size`);
-    const hash = await sha256Hex(bytes);
-    if (hash !== asset.sha256) throw new Error(`Asset '${asset.path}' failed its integrity check`);
+    if (!(bytes instanceof Uint8Array)) throw new Error(`Missing asset '${asset.path}'`);
+    if (typeof asset.byteLength !== "number" || bytes.byteLength !== asset.byteLength) throw new Error(`Asset '${asset.path}' has an invalid size`);
+    assetById.set(id, asset);
+    checkedAssets.push({ asset, bytes });
+  }
+  const assetHashes = checkedAssets.length > 0 ? await Promise.all(checkedAssets.map(({ bytes }) => sha256Hex(bytes))) : [];
+  for (let index = 0; index < checkedAssets.length; index += 1) {
+    const { asset, bytes } = checkedAssets[index];
+    const id = asset.id;
+    if (assetHashes[index] !== asset.sha256) throw new Error(`Asset '${asset.path}' failed its integrity check`);
     if (asset.kind === "source" && !["stl", "obj", "svg", "step", "3mf"].includes(asset.sourceFormat ?? "")) {
       throw new Error(`Source asset '${id}' has an unknown source format`);
+    }
+    if (asset.kind === "image" && (typeof asset.mediaType !== "string" || !asset.mediaType.trim() || /[;,\s]/.test(asset.mediaType))) {
+      throw new Error(`Image asset '${id}' has an invalid media type`);
     }
     // An attachment's bytes are checked again here, whatever the package says about them: its type has to
     // be one that may be attached and its content has to be what that type is (see projectAttachments.ts).
@@ -2564,7 +3376,6 @@ async function validateDocumentAndAssets(raw: unknown, files: ArchiveFiles) {
       const problem = bytes.byteLength === 0 ? "empty" : type.check(bytes);
       if (problem) throw new Error(`Attachment asset '${id}': ${attachmentProblemText(problem)}`);
     }
-    assetById.set(id, asset);
   }
   // The list of files comes after the assets: it is checked against them.
   const attachments = validateAttachments(document, assetById);
@@ -2589,34 +3400,104 @@ async function validateDocumentAndAssets(raw: unknown, files: ArchiveFiles) {
         if (!source && !mesh) throw new Error(`Imported object '${objectId}' is missing its source or mesh asset`);
         if (source && source.kind !== "source" || mesh && mesh.kind !== "derived-mesh") throw new Error(`Imported object '${objectId}' has an invalid asset reference`);
         if (node.importedMesh.brepStepAssetId && assetById.get(node.importedMesh.brepStepAssetId)?.kind !== "brep") throw new Error(`Imported object '${objectId}' has a missing STEP B-Rep asset`);
-        ["baseWidth", "baseDepth", "baseHeight", "triangleCount"].forEach((field) => finiteNumber(node.importedMesh?.[field as keyof LylImportedMeshReferenceV1], `object '${objectId}'.${field}`));
+        for (const field of ["baseWidth", "baseDepth", "baseHeight"] as const) {
+          const dimension = finiteNumber(node.importedMesh[field], `object '${objectId}'.${field}`);
+          if (dimension <= 0 || dimension > 1e9) throw new Error(`object '${objectId}'.${field} is outside the supported range`);
+        }
+        const triangleCount = finiteNumber(node.importedMesh.triangleCount, `object '${objectId}'.triangleCount`);
+        if (!Number.isInteger(triangleCount) || triangleCount < 0) {
+          throw new Error(`object '${objectId}'.triangleCount must be a non-negative integer`);
+        }
       }
       if (node.cadBrepAssetId && assetById.get(node.cadBrepAssetId)?.kind !== "brep") throw new Error(`Object '${objectId}' has a missing exact B-Rep asset`);
       if (node.cadDisplayEdgesAssetId && assetById.get(node.cadDisplayEdgesAssetId)?.kind !== "display-edges") {
         throw new Error(`Object '${objectId}' has a missing display edge asset`);
       }
+      const plate = definition.imagePlate as { assetId?: unknown } | undefined;
+      if (plate) {
+        const record = typeof plate.assetId === "string" ? assetById.get(plate.assetId) : undefined;
+        if (!record || record.kind !== "image") throw new Error(`Object '${objectId}' has a missing image asset`);
+      }
+      const sketchProfile = definition.sketchProfile as { images?: Array<{ assetId?: unknown }> } | undefined;
+      if (sketchProfile?.images) {
+        for (const image of sketchProfile.images) {
+          const record = typeof image.assetId === "string" ? assetById.get(image.assetId) : undefined;
+          if (!record || record.kind !== "image") throw new Error(`Sketch '${objectId}' has a missing image asset`);
+        }
+      }
+      if (node.groupedShapeNodeIds != null) {
+        stringArray(node.groupedShapeNodeIds, `node '${nodeId}'.groupedShapeNodeIds`);
+      }
+      if (node.edgeTreatmentHistory != null) {
+        if (!Array.isArray(node.edgeTreatmentHistory)) throw new Error(`node '${nodeId}'.edgeTreatmentHistory must be a list`);
+        node.edgeTreatmentHistory.forEach((entry, entryIndex) => {
+          const record = objectRecord(entry, `node '${nodeId}'.edgeTreatmentHistory[${entryIndex}]`);
+          stringValue(record.beforeNodeId, `node '${nodeId}'.edgeTreatmentHistory[${entryIndex}].beforeNodeId`);
+        });
+      }
       nodeById.set(nodeId, node);
     });
     const roots = stringArray(state.rootNodeIds, `state '${stateId}'.rootNodeIds`);
     const visiting = new Set<string>();
-    const visited = new Set<string>();
+    const historySubtreeSize = new Map<string, number>();
     const primaryObjectIds = new Set<string>();
-    const walk = (nodeId: string, primary: boolean) => {
-      if (visiting.has(nodeId)) throw new Error(`Cyclic group or history reference detected at '${nodeId}'`);
-      if (visited.has(`${primary ? "primary" : "history"}:${nodeId}`)) return;
-      const node = nodeById.get(nodeId);
-      if (!node) throw new Error(`State '${stateId}' references missing node '${nodeId}'`);
-      visiting.add(nodeId);
-      if (primary) {
-        if (primaryObjectIds.has(node.objectId)) throw new Error(`State '${stateId}' contains duplicate object ID '${node.objectId}'`);
-        primaryObjectIds.add(node.objectId);
+    let expandedTotal = 0;
+    const expandedLimit = LYL_LIMITS.objectsPerState;
+    for (const root of roots) {
+      const rootNode = nodeById.get(root);
+      if (!rootNode) throw new Error(`State '${stateId}' references missing node '${root}'`);
+      if (primaryObjectIds.has(rootNode.objectId)) throw new Error(`State '${stateId}' contains duplicate object ID '${rootNode.objectId}'`);
+      primaryObjectIds.add(rootNode.objectId);
+      const stack: Array<{ nodeId: string; primary: boolean; node: LylShapeNodeV1; groupIndex: number; historyIndex: number; size: number }> = [
+        { nodeId: root, primary: true, node: rootNode, groupIndex: 0, historyIndex: 0, size: 1 },
+      ];
+      visiting.add(root);
+      while (stack.length > 0) {
+        const frame = stack[stack.length - 1];
+        const groups = frame.node.groupedShapeNodeIds ?? [];
+        const history = frame.node.edgeTreatmentHistory ?? [];
+        let childId: string | undefined;
+        let childPrimary = false;
+        if (frame.groupIndex < groups.length) {
+          childId = groups[frame.groupIndex++];
+          childPrimary = frame.primary;
+        } else if (frame.historyIndex < history.length) {
+          childId = history[frame.historyIndex++].beforeNodeId;
+          childPrimary = false;
+        }
+        if (childId !== undefined) {
+          if (visiting.has(childId)) throw new Error(`Cyclic group or history reference detected at '${childId}'`);
+          if (!childPrimary) {
+            const cachedSize = historySubtreeSize.get(childId);
+            if (cachedSize !== undefined) {
+              frame.size += cachedSize;
+              if (frame.size > expandedLimit) throw new Error(`State '${stateId}' has too many objects`);
+              continue;
+            }
+          }
+          const childNode = nodeById.get(childId);
+          if (!childNode) throw new Error(`State '${stateId}' references missing node '${childId}'`);
+          if (childPrimary) {
+            if (primaryObjectIds.has(childNode.objectId)) throw new Error(`State '${stateId}' contains duplicate object ID '${childNode.objectId}'`);
+            primaryObjectIds.add(childNode.objectId);
+          }
+          visiting.add(childId);
+          stack.push({ nodeId: childId, primary: childPrimary, node: childNode, groupIndex: 0, historyIndex: 0, size: 1 });
+        } else {
+          visiting.delete(frame.nodeId);
+          if (!frame.primary) historySubtreeSize.set(frame.nodeId, frame.size);
+          stack.pop();
+          if (stack.length > 0) {
+            const parent = stack[stack.length - 1];
+            parent.size += frame.size;
+            if (parent.size > expandedLimit) throw new Error(`State '${stateId}' has too many objects`);
+          } else {
+            expandedTotal += frame.size;
+            if (expandedTotal > expandedLimit) throw new Error(`State '${stateId}' has too many objects`);
+          }
+        }
       }
-      (node.groupedShapeNodeIds ?? []).forEach((child) => walk(child, primary));
-      (node.edgeTreatmentHistory ?? []).forEach((entry) => walk(entry.beforeNodeId, false));
-      visiting.delete(nodeId);
-      visited.add(`${primary ? "primary" : "history"}:${nodeId}`);
-    };
-    roots.forEach((root) => walk(root, true));
+    }
     if (stateId === document.sceneStateId) primaryObjectIds.forEach((id) => activeObjectIds.add(id));
     stateById.set(stateId, state);
   }
@@ -2624,8 +3505,10 @@ async function validateDocumentAndAssets(raw: unknown, files: ArchiveFiles) {
   if (!Number.isInteger(document.history.index) || document.history.index < 0 || document.history.index >= document.history.entries.length) {
     throw new Error("Undo history index is invalid");
   }
-  document.history.entries.forEach((entry, index) => {
-    if (!stateById.has(entry.stateId)) throw new Error(`History entry ${index} references missing state '${entry.stateId}'`);
+  document.history.entries.forEach((rawEntry, index) => {
+    const entry = objectRecord(rawEntry, `history.entries[${index}]`);
+    const stateId = stringValue(entry.stateId, `history.entries[${index}].stateId`);
+    if (!stateById.has(stateId)) throw new Error(`History entry ${index} references missing state '${stateId}'`);
     stringArray(entry.selectedObjectIds, `history.entries[${index}].selectedObjectIds`);
     if (entry.recordedAt !== undefined && typeof entry.recordedAt !== "string") {
       throw new Error(`history.entries[${index}].recordedAt must be a string`);
@@ -2704,33 +3587,77 @@ function archiveText(files: ArchiveFiles, key: string, make: () => string) {
 const archiveBrepText = (files: ArchiveFiles, record: LylAssetRecordV1) => archiveText(files, `text:${record.path}`, () => strFromU8(files[record.path]));
 const archiveSettingPicture = (files: ArchiveFiles, record: LylAssetRecordV1) => archiveText(files, `text:${record.path}`, () => strFromU8(files[record.path]));
 
+function hasRestorableSettingPicture(root: unknown): boolean {
+  if (!root || typeof root !== "object" || ArrayBuffer.isView(root)) return false;
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) continue;
+    if (Array.isArray(value)) {
+      for (let index = 0; index < value.length; index += 1) {
+        const item = value[index];
+        if (item && typeof item === "object" && !ArrayBuffer.isView(item)) stack.push(item);
+      }
+      continue;
+    }
+    const record = value as Record<string, unknown>;
+    for (const key in record) {
+      if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+      const entry = record[key];
+      if (!entry || typeof entry !== "object" || ArrayBuffer.isView(entry)) continue;
+      if (SETTING_PICTURE_KEYS.has(key) && !Array.isArray(entry) && (entry as Record<string, unknown>).dataAssetId !== undefined) return true;
+      stack.push(entry);
+    }
+  }
+  return false;
+}
+
 /** `value` with every picture of a setting that was stored as a file given its text back; see withSettingPicturesStored. */
 function withSettingPicturesRestored<T>(value: T, assetById: Map<string, LylAssetRecordV1>, files: ArchiveFiles, label: string): T {
-  if (!value || typeof value !== "object") return value;
-  if (Array.isArray(value)) {
-    let changed = false;
-    const items = value.map((item) => {
-      const next = withSettingPicturesRestored(item as unknown, assetById, files, label);
-      if (next !== item) changed = true;
-      return next;
-    });
-    return changed ? items as T : value;
-  }
-  let copy: Record<string, unknown> | null = null;
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    let next: unknown;
-    const picture = SETTING_PICTURE_KEYS.has(key) && entry && typeof entry === "object" && !Array.isArray(entry) ? entry as Record<string, unknown> : null;
-    if (picture && picture.dataAssetId !== undefined) {
-      const record = typeof picture.dataAssetId === "string" ? assetById.get(picture.dataAssetId) : undefined;
-      if (!record || record.kind !== "image" || record.mediaType !== SETTING_PICTURE_MEDIA_TYPE || !files[record.path]) throw new Error(`Object '${label}' has a missing picture of a setting`);
-      const { dataAssetId: _dataAssetId, ...rest } = picture;
-      next = { ...rest, data: archiveSettingPicture(files, record) };
-    } else {
-      next = withSettingPicturesRestored(entry, assetById, files, label);
+  if (!hasRestorableSettingPicture(value)) return value;
+  const stack: SettingPictureFrame[] = [makeSettingPictureFrame(value as Record<string, unknown> | unknown[], null)];
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1];
+    if (frame.isArray) {
+      const items = frame.source as unknown[];
+      if (frame.index < items.length) {
+        const itemIndex = frame.index++;
+        const item = items[itemIndex];
+        if (item && typeof item === "object" && !ArrayBuffer.isView(item)) {
+          stack.push(makeSettingPictureFrame(item as Record<string, unknown> | unknown[], itemIndex));
+        }
+        continue;
+      }
+    } else if (frame.index < frame.keys.length) {
+      const key = frame.keys[frame.index++];
+      const recordObj = frame.source as Record<string, unknown>;
+      const entry = recordObj[key];
+      if (!entry || typeof entry !== "object" || ArrayBuffer.isView(entry)) continue;
+      const picture = SETTING_PICTURE_KEYS.has(key) && !Array.isArray(entry) ? entry as Record<string, unknown> : null;
+      if (picture && picture.dataAssetId !== undefined) {
+        const record = typeof picture.dataAssetId === "string" ? assetById.get(picture.dataAssetId) : undefined;
+        if (!record || record.kind !== "image" || record.mediaType !== SETTING_PICTURE_MEDIA_TYPE || !files[record.path]) throw new Error(`Object '${label}' has a missing picture of a setting`);
+        const { dataAssetId: _dataAssetId, ...rest } = picture;
+        const next = { ...rest, data: archiveSettingPicture(files, record) };
+        ((frame.copy ??= { ...recordObj }) as Record<string, unknown>)[key] = next;
+        continue;
+      }
+      stack.push(makeSettingPictureFrame(entry as Record<string, unknown> | unknown[], key));
+      continue;
     }
-    if (next !== entry) (copy ??= { ...(value as Record<string, unknown>) })[key] = next;
+    stack.pop();
+    const result = frame.copy ?? frame.source;
+    if (stack.length === 0) return result as T;
+    if (result !== frame.source) {
+      const parent = stack[stack.length - 1];
+      if (parent.isArray) {
+        ((parent.copy ??= (parent.source as unknown[]).slice()) as unknown[])[frame.parentKey as number] = result;
+      } else {
+        ((parent.copy ??= { ...(parent.source as Record<string, unknown>) }) as Record<string, unknown>)[frame.parentKey as string] = result;
+      }
+    }
   }
-  return (copy ?? value) as T;
+  return value;
 }
 
 const archiveDataUrl = (files: ArchiveFiles, record: LylAssetRecordV1) => archiveText(files, `url:${record.mediaType}:${record.path}`, () => bytesToDataUrl(files[record.path], record.mediaType));
@@ -2757,19 +3684,36 @@ function sameMeshBase(a: MeshBase, b: MeshBase) {
   return same(a.baseWidth, b.baseWidth) && same(a.baseDepth, b.baseDepth) && same(a.baseHeight, b.baseHeight);
 }
 
-async function defaultSourceImporter(asset: ProjectAsset, options: { stl?: StlReadOptions; threemf?: ThreeMfReadOptions } = {}) {
+async function defaultSourceImporter(asset: ProjectAsset, options: { stl?: StlReadOptions; threemf?: ThreeMfReadOptions; svg?: SvgReadOptions } = {}) {
+  // `saved`: the file comes from a design that was saved with it. Whatever an import refuses today, the design must open.
   if (asset.sourceFormat === "stl") {
+    const stl = { ...options.stl, saved: true };
     // In the browser the file is read off the page (lib/geometryWorker.ts); the server reads it here.
     if (typeof window !== "undefined") {
       const { importedShapeFromStlOffThread } = await import("@/lib/geometryWorker");
-      return (await importedShapeFromStlOffThread(asset.name, exactArrayBuffer(asset.bytes), options.stl)).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
+      return (await importedShapeFromStlOffThread(asset.name, exactArrayBuffer(asset.bytes), stl)).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
     }
-    return importedShapeFromStl(asset.name, exactArrayBuffer(asset.bytes), options.stl).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
+    return importedShapeFromStl(asset.name, exactArrayBuffer(asset.bytes), stl).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
   }
-  if (asset.sourceFormat === "obj") return importedShapeFromObj(asset.name, strFromU8(asset.bytes), true).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
+  // The readers are loaded only when a mesh has to be built again from its file (Antigravity round 31): every other
+  // reader of a package (backups, the start page's cards, custom shapes) does without them.
+  if (asset.sourceFormat === "obj") {
+    const { importedShapeFromObj } = await import("@/lib/objImport");
+    return importedShapeFromObj(asset.name, strFromU8(asset.bytes), true).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
+  }
   // Read as on import: CorelDRAW and some Windows tools save UTF-16 (#317), and the design keeps the file as it came.
-  if (asset.sourceFormat === "svg") return importedShapeFromSvg(asset.name, decodeSvgBytes(asset.bytes)).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
-  if (asset.sourceFormat === "3mf") return importedShapeFrom3mf(asset.name, exactArrayBuffer(asset.bytes), options.threemf).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
+  if (asset.sourceFormat === "svg") {
+    const { decodeSvgBytes, importedShapeFromSvg } = await import("@/lib/svgImport");
+    return importedShapeFromSvg(asset.name, decodeSvgBytes(asset.bytes), {
+      legacyNestedSvg: true,
+      legacyRotatedArcs: true,
+      ...options.svg,
+    }).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
+  }
+  if (asset.sourceFormat === "3mf") {
+    const { importedShapeFrom3mf } = await import("@/lib/threemfImport");
+    return importedShapeFrom3mf(asset.name, exactArrayBuffer(asset.bytes), { ...options.threemf, saved: true }).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
+  }
   if (asset.sourceFormat === "step") {
     const { importedShapeFromStep } = await import("@/lib/stepImport");
     return (await importedShapeFromStep(asset.name, exactArrayBuffer(asset.bytes))).importedMesh as NonNullable<WorkplaneShape["importedMesh"]>;
@@ -2793,20 +3737,25 @@ async function restoreShapeFromNode(
   const node = nodeById.get(nodeId);
   if (!node) throw new Error(`Missing shape node '${nodeId}'`);
   restoring.add(nodeId);
+  if (restoring.size > 0 && restoring.size % 64 === 0) await Promise.resolve();
   const definition = withSettingPicturesRestored({ ...node.definition } as Record<string, unknown>, assetById, files, node.objectId);
-  const serializedPlate = definition.imagePlate as (Record<string, unknown> & { assetId?: string }) | undefined;
-  if (serializedPlate?.assetId) {
-    const record = assetById.get(serializedPlate.assetId);
+  // A name tag's logo comes back as the normal form, so a file with a short ring or a wild size cannot reach the layout (Discussion #2604).
+  if (definition.textLogo !== undefined) definition.textLogo = normalizeTextLogo(definition.textLogo);
+  // A text's own curve too: points written as [x, z] are read as such, but the layout only knows { x, z } (Discussion #1853).
+  if (definition.textPath !== undefined) definition.textPath = normalizeTextPath(definition.textPath);
+  const serializedPlate = definition.imagePlate as (Record<string, unknown> & { assetId?: unknown }) | undefined;
+  if (serializedPlate) {
+    const record = typeof serializedPlate.assetId === "string" ? assetById.get(serializedPlate.assetId) : undefined;
     if (!record || record.kind !== "image") throw new Error(`Object '${node.objectId}' has a missing image asset`);
     const { assetId: _assetId, ...plate } = serializedPlate;
     definition.imagePlate = { ...plate, dataUrl: archiveDataUrl(files, record) };
   }
-  const serializedProfile = definition.sketchProfile as (Record<string, unknown> & { images?: Array<Record<string, unknown> & { assetId?: string }> }) | undefined;
+  const serializedProfile = definition.sketchProfile as (Record<string, unknown> & { images?: Array<Record<string, unknown> & { assetId?: unknown }> }) | undefined;
   if (serializedProfile?.images) {
     definition.sketchProfile = {
       ...serializedProfile,
       images: serializedProfile.images.map((image) => {
-        const record = image.assetId ? assetById.get(image.assetId) : undefined;
+        const record = typeof image.assetId === "string" ? assetById.get(image.assetId) : undefined;
         if (!record || record.kind !== "image") throw new Error(`Sketch '${node.objectId}' has a missing image asset`);
         const { assetId: _assetId, ...rest } = image;
         return { ...rest, dataUrl: archiveDataUrl(files, record) };
@@ -2863,6 +3812,21 @@ async function restoreShapeFromNode(
         meshKey = unitlessKey;
       }
     }
+    // Stored SVGs reopen with legacyNestedSvg and legacyRotatedArcs above so older designs open identically; a
+    // source-backed design saved with the modern reading whose size or triangle count differs falls back to it.
+    if (sourceAsset.sourceFormat === "svg" && (!sameMeshBase(regenerated, node.importedMesh) || regenerated.triangleCount !== node.importedMesh.triangleCount)) {
+      const modernKey = `${sourceAsset.id}#modern-svg`;
+      let modern = sourceMeshCache.get(modernKey);
+      if (!modern) {
+        modern = sourceImporter(sourceAsset, { svg: { legacyNestedSvg: false, legacyRotatedArcs: false } });
+        sourceMeshCache.set(modernKey, modern);
+      }
+      const modernMesh = await modern;
+      if (sameMeshBase(modernMesh, node.importedMesh) && (!sameMeshBase(regenerated, node.importedMesh) || modernMesh.triangleCount === node.importedMesh.triangleCount)) {
+        regenerated = modernMesh;
+        meshKey = modernKey;
+      }
+    }
     const mesh = regenerated;
     importedMesh = sharedImportedMesh(mesh, meshKey, () => ({ ...mesh, assetId: sourceAsset.id }));
   } else if (node.importedMesh?.meshAssetId) {
@@ -2886,15 +3850,17 @@ async function restoreShapeFromNode(
     }));
   }
 
+  const singleGroupChild = node.groupedShapeNodeIds?.length === 1 && !node.edgeTreatmentHistory?.length;
+  const singleHistoryChild = !node.groupedShapeNodeIds?.length && node.edgeTreatmentHistory?.length === 1;
   const groupedShapes = node.groupedShapeNodeIds?.length
-    ? await Promise.all(node.groupedShapeNodeIds.map((childId) => restoreShapeFromNode(childId, nodeById, assetById, files, runtimeAssetByArchiveId, sourceMeshCache, derivedMeshCache, displayEdgeCache, sourceImporter, new Set(restoring))))
+    ? await Promise.all(node.groupedShapeNodeIds.map((childId) => restoreShapeFromNode(childId, nodeById, assetById, files, runtimeAssetByArchiveId, sourceMeshCache, derivedMeshCache, displayEdgeCache, sourceImporter, singleGroupChild ? restoring : new Set(restoring))))
     : undefined;
   const edgeTreatmentHistory = node.edgeTreatmentHistory?.length
     ? await Promise.all(node.edgeTreatmentHistory.map(async (entry) => ({
         id: entry.id,
         createdAt: entry.createdAt,
         feature: withSettingPicturesRestored(entry.feature, assetById, files, node.objectId) as NonNullable<WorkplaneShape["edgeTreatmentHistory"]>[number]["feature"],
-        before: await restoreShapeFromNode(entry.beforeNodeId, nodeById, assetById, files, runtimeAssetByArchiveId, sourceMeshCache, derivedMeshCache, displayEdgeCache, sourceImporter, new Set(restoring)),
+        before: await restoreShapeFromNode(entry.beforeNodeId, nodeById, assetById, files, runtimeAssetByArchiveId, sourceMeshCache, derivedMeshCache, displayEdgeCache, sourceImporter, singleHistoryChild ? restoring : new Set(restoring)),
         ...(entry.appliedFrame ? { appliedFrame: entry.appliedFrame as NonNullable<WorkplaneShape["edgeTreatmentHistory"]>[number]["appliedFrame"] } : {}),
       })))
     : undefined;
@@ -2945,16 +3911,17 @@ async function restoreV1(document: LylProjectDocumentV1, assetById: Map<string, 
       displayEdgeCache,
       sourceImporter,
     )));
-    restoredStates.set(state.id, shapes);
+    restoredStates.set(state.id, canonicalShapeList(shapes));
     restoredNotes.set(state.id, normalizeNotes(state.notes));
   }
-  const history = document.history.entries.map((entry) => editorHistoryEntry(
+  // A plate change that cannot be read is left out: the step then leaves the plates, as every step of an older file does.
+  const history = document.history.entries.map((entry) => withHistoryPlateChange(editorHistoryEntry(
     restoredStates.get(entry.stateId) ?? [],
     entry.selectedObjectIds,
     restoredNotes.get(entry.stateId) ?? [],
     entry.workplane,
     historyRecordedAt(entry.recordedAt),
-  ));
+  ), normalizeHistoryPlateChange(entry.plates)));
   const shapes = restoredStates.get(document.sceneStateId) ?? [];
   const notes = restoredNotes.get(document.sceneStateId) ?? [];
   const placementWorkplane = normalizePlacementWorkplane(document.editor.placementWorkplane, document.editor.placementElevation);
@@ -3004,7 +3971,17 @@ function migrateV0(raw: Record<string, unknown>): LylRestoredProject {
   const shapes = Array.isArray(raw.shapes) ? raw.shapes as WorkplaneShape[] : [];
   assertUniqueRuntimeObjectIds(shapes, "Legacy project");
   shapes.forEach((shape, index) => validateLegacyRuntimeShape(shape, `shapes[${index}]`));
-  const historyRaw = Array.isArray(raw.history) ? raw.history as EditorHistoryEntry[] : undefined;
+  let historyRaw = Array.isArray(raw.history) ? raw.history as EditorHistoryEntry[] : undefined;
+  // The shapes are sound: a damaged history is left out, and the design opens as it stands.
+  try {
+    historyRaw?.forEach((rawEntry, index) => {
+      const entry = objectRecord(rawEntry, `history[${index}]`);
+      if (!Array.isArray(entry.shapes)) throw new Error(`history[${index}].shapes must be a list`);
+      (entry.shapes as WorkplaneShape[]).forEach((shape, shapeIndex) => validateLegacyRuntimeShape(shape, `history[${index}].shapes[${shapeIndex}]`));
+    });
+  } catch {
+    historyRaw = undefined;
+  }
   const requestedIndex = typeof raw.historyIndex === "number" ? raw.historyIndex : undefined;
   const placementElevation = typeof raw.placementElevation === "number" && Number.isFinite(raw.placementElevation) ? raw.placementElevation : 0;
   const placementWorkplane = normalizePlacementWorkplane(
@@ -3042,6 +4019,14 @@ function validateLegacyRuntimeShape(shape: WorkplaneShape, label: string) {
   delete definition.edgeTreatmentHistory;
   delete definition.cadBrep;
   validateShapeDefinition(definition, label);
+  const plate = definition.imagePlate as { dataUrl?: unknown } | undefined;
+  if (plate) decodeDataUrl(plate.dataUrl as string);
+  const sketchProfile = definition.sketchProfile as { images?: Array<{ dataUrl?: unknown }> } | undefined;
+  if (sketchProfile?.images) {
+    sketchProfile.images.forEach((image) => {
+      decodeDataUrl(image.dataUrl as string);
+    });
+  }
   if (importedMesh) {
     const mesh = objectRecord(importedMesh, `${label}.importedMesh`);
     if (!Array.isArray(mesh.positions) || mesh.positions.length > LYL_LIMITS.meshNumbers || mesh.positions.some((value) => typeof value !== "number" || !Number.isFinite(value))) {
@@ -3053,8 +4038,12 @@ function validateLegacyRuntimeShape(shape: WorkplaneShape, label: string) {
   if (cadBrep !== undefined && typeof cadBrep !== "string") throw new Error(`${label}.cadBrep is invalid`);
 }
 
+/**
+ * The package as bytes to read. Nothing here writes into them or hands their buffer over, and every file unpacked from
+ * them is a copy of its own: a copy of the whole package first only cost its size again (Antigravity round 31).
+ */
 function projectInputBytes(input: ArrayBuffer | Uint8Array) {
-  const bytes = input instanceof Uint8Array ? new Uint8Array(input) : new Uint8Array(input.slice(0));
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (!bytes.byteLength) throw new Error(".lyl file is empty");
   return bytes;
 }
@@ -3085,10 +4074,21 @@ function newerDesignError(saved: unknown, error: unknown) {
 }
 
 /** Every string anywhere in a value: the asset ids a state refers to, whatever field holds them. */
-function collectStrings(value: unknown, into: Set<string>) {
-  if (typeof value === "string") into.add(value);
-  else if (Array.isArray(value)) value.forEach((item) => collectStrings(item, into));
-  else if (value && typeof value === "object") Object.values(value).forEach((item) => collectStrings(item, into));
+function collectStrings(root: unknown, into: Set<string>) {
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (typeof value === "string") {
+      into.add(value);
+    } else if (Array.isArray(value)) {
+      for (let index = 0; index < value.length; index += 1) stack.push(value[index]);
+    } else if (value && typeof value === "object" && !ArrayBuffer.isView(value)) {
+      const record = value as Record<string, unknown>;
+      for (const key in record) {
+        if (Object.prototype.hasOwnProperty.call(record, key)) stack.push(record[key]);
+      }
+    }
+  }
 }
 
 /**
@@ -3122,16 +4122,12 @@ function sceneOnlyLylDocument(raw: unknown): { document: Record<string, unknown>
 }
 
 function unzipOnly(bytes: Uint8Array, paths: Set<string>) {
-  return new Promise<ArchiveFiles>((resolve, reject) => {
-    unzip(bytes, { filter: (file) => paths.has(file.name) }, (error, files) => {
-      if (error) reject(error);
-      else resolve(files);
-    });
-  });
+  return unzipArchive(bytes, (name) => paths.has(name));
 }
 
 async function readPackagedLyl(bytes: Uint8Array, currentStateOnly = false, bounded = false) {
-  inspectZipBeforeExpansion(bytes);
+  // With the current state only, the earlier states are not unpacked, so the 1 GB limit counts what is (#2626).
+  const inspected = inspectZipBeforeExpansion(bytes, { totalByCaller: currentStateOnly && !bounded });
   let files: ArchiveFiles;
   let raw: unknown;
   try {
@@ -3147,14 +4143,16 @@ async function readPackagedLyl(bytes: Uint8Array, currentStateOnly = false, boun
     throw new Error(`Could not expand .lyl package: ${error instanceof Error ? error.message : "corrupt ZIP data"}`);
   }
   try {
-    raw = JSON.parse(strFromU8(files["project.json"]));
+    raw = parseJsonBytes(files["project.json"]);
   } catch {
     throw new Error("project.json is malformed");
   }
   if (currentStateOnly) {
     const cut = sceneOnlyLylDocument(raw);
+    // The files that are unpacked: project.json and what the current state uses, or all of them when it cannot be cut.
+    checkExpandedTotal(inspected, cut ? ["project.json", ...cut.paths] : null);
     try {
-      files = cut ? await unzipOnly(bytes, cut.paths) : await unzipAsync(bytes);
+      files = cut ? (cut.paths.size === 0 ? Object.create(null) : await unzipOnly(bytes, cut.paths)) : await unzipAsync(bytes);
     } catch (error) {
       throw new Error(`Could not expand .lyl package: ${error instanceof Error ? error.message : "corrupt ZIP data"}`);
     }
@@ -3203,21 +4201,29 @@ export async function withLylProjectName(input: ArrayBuffer | Uint8Array, projec
   if (matches(packagedLylMetadata(await unzipProjectJson(bytes)))) return bytes;
   const { files, validated } = await readPackagedLyl(bytes);
   if (matches(validated.document.metadata)) return bytes;
-  const raw = JSON.parse(strFromU8(files["project.json"])) as { metadata: { projectName: string; description?: string } };
+  const raw = parseJsonBytes(files["project.json"]) as { metadata: { projectName: string; description?: string } };
   raw.metadata.projectName = name;
   if (text !== undefined) {
     if (text) raw.metadata.description = text;
     else delete raw.metadata.description;
   }
-  files["project.json"] = strToU8(JSON.stringify(raw));
-  return zipAsync(Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))), 1);
+  const nextProjectJson = strToU8(JSON.stringify(raw));
+  if (nextProjectJson.byteLength > LYL_LIMITS.projectJsonBytes) throw new Error(PROJECT_TOO_LARGE_TEXT);
+  // What went in without deflate (attached photos and PDF files) goes in so again (Antigravity round 40).
+  const { sizes, expandedBytes, stored } = inspectZipBeforeExpansion(bytes);
+  if (expandedBytes - (sizes.get("project.json") ?? 0) + nextProjectJson.byteLength > LYL_LIMITS.expandedBytes) {
+    throw new Error(EXPANDED_LIMIT_MESSAGE);
+  }
+  files["project.json"] = nextProjectJson;
+  stored.delete("project.json");
+  return zipAsync(Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))), 1, stored);
 }
 
 /**
  * Where a package carries the picture of its design, the one on the design's card: other programs, a file manager or a
  * library of models, show it without building the design (Discussion #1226). layerling itself does not read it.
  */
-export const LYL_THUMBNAIL_FILE = "thumbnail.png";
+// LYL_THUMBNAIL_FILE is re-exported from lylConstants.ts at top of file.
 
 /** The picture as an extra file of the package (`extraFiles`), or nothing when there is none. */
 export function lylThumbnailFiles(png: Uint8Array | null | undefined): Record<string, Uint8Array> | undefined {
@@ -3231,11 +4237,20 @@ export function lylThumbnailFiles(png: Uint8Array | null | undefined): Record<st
 export async function withLylThumbnail(input: ArrayBuffer | Uint8Array, png: Uint8Array | null | undefined): Promise<Uint8Array> {
   const bytes = projectInputBytes(input);
   const prefix = strFromU8(bytes.subarray(0, Math.min(bytes.length, 64))).trimStart();
-  if (!png || png.byteLength === 0 || prefix.startsWith("{")) return bytes;
-  inspectZipBeforeExpansion(bytes);
+  if (!png || png.byteLength === 0 || png.byteLength > LYL_LIMITS.assetBytes || prefix.startsWith("{")) return bytes;
+  const { sizes, expandedBytes, stored } = inspectZipBeforeExpansion(bytes);
+  const priorBytes = sizes.get(LYL_THUMBNAIL_FILE);
+  if (
+    (priorBytes === undefined && sizes.size >= LYL_LIMITS.entries)
+    || expandedBytes - (priorBytes ?? 0) + png.byteLength > LYL_LIMITS.expandedBytes
+  ) {
+    return bytes;
+  }
   const files = await unzipAsync(bytes);
   files[LYL_THUMBNAIL_FILE] = png;
-  return zipAsync(Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))), 1);
+  stored.delete(LYL_THUMBNAIL_FILE);
+  // What went in without deflate (attached photos and PDF files) goes in so again (Antigravity round 40).
+  return zipAsync(Object.fromEntries(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))), 1, stored);
 }
 
 export async function importLylProject(input: ArrayBuffer | Uint8Array, options: ImportLylOptions = {}): Promise<LylRestoredProject> {
@@ -3245,7 +4260,7 @@ export async function importLylProject(input: ArrayBuffer | Uint8Array, options:
     if (bytes.byteLength > LYL_LIMITS.projectJsonBytes) throw new Error("Legacy JSON project exceeds the supported size limit");
     let raw: unknown;
     try {
-      raw = JSON.parse(strFromU8(bytes));
+      raw = parseJsonBytes(bytes);
     } catch {
       throw new Error("Legacy JSON project is malformed");
     }

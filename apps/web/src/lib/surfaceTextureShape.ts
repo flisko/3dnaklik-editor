@@ -9,9 +9,11 @@
  * seconds, and the editor stays usable meanwhile.
  */
 
+import { shapeFlare } from "@/lib/shapeFlare";
 import { isBuildMessage, reportWorkerBuild } from "@/lib/buildStamp";
 import { cloneWorkplaneShapeSnapshot, compactEdgeTreatmentHistory, edgeTreatmentAppliedFrame, restoreShapeBeforeEdgeTreatment } from "@/lib/edgeTreatmentHistory";
-import { MIN_SHAPE_DIMENSION, cleanModelDimension, meshAabb, meshForShape } from "@/lib/editorMeshCore";
+import { MIN_SHAPE_DIMENSION, cleanModelDimension, getManifoldRuntime, meshAabb, meshForShape } from "@/lib/editorMeshCore";
+import { loadedManifoldRuntime } from "@/lib/manifoldHandle";
 import { t, type MessageKey } from "@/lib/i18n";
 import { createLocalId } from "@/lib/localIds";
 import {
@@ -20,6 +22,7 @@ import {
   surfaceTexturePositions,
   stuckOn,
   SURFACE_TEXTURE_MAX_MASK_PLANES,
+  SURFACE_TEXTURE_MAX_MASK_TRIANGLES,
   type SurfaceTextureCarbonWeave,
   type SurfaceTextureBrickBond,
   type SurfaceTextureSidingBoards,
@@ -35,6 +38,7 @@ import {
   type SurfaceTextureMask,
   type SurfaceTextureMaskMode,
   type SurfaceTexturePattern,
+  type SurfaceTexturePatternGroup,
   type SurfaceTextureProfile,
   type SurfaceTextureProjection,
   type SurfaceTextureSettings,
@@ -46,8 +50,14 @@ import {
   type SurfaceTextureCapEdge,
   type SurfaceTextureCapStyle,
 } from "@/lib/surfaceTexture";
-import { groupedShape } from "@/lib/editorBooleans";
-import { canonicalizeShape, cleanNearZero, isNonSolidShapeKind } from "@/lib/workplaneShapes";
+import { groupedShape, mergedPlainGroupMesh, needsPlainGroupMerge } from "@/lib/editorBooleans";
+import { canonicalizeShape, cleanNearZero, isNonSolidShape, shapeHasExtrudeDeform, shapeHasTaper } from "@/lib/workplaneShapes";
+import { holdsShapeLock } from "@/lib/shapeLock";
+import { shapeBoxFrame } from "@/lib/boxFrame";
+import { shapeCylinderSlice } from "@/lib/cylinderAngle";
+import { shapeCornerReliefDiameter } from "@/lib/cornerRelief";
+import { carryShapePivot } from "@/lib/rotationPivot";
+import { carryPreservedShapeMetadata } from "@/lib/shapeMetadataCarry";
 import type { EdgeTreatmentHistoryEntry, ShapeKind, WorkplaneShape } from "@/types/layerling";
 
 export type SurfaceTextureWorkerRequest = {
@@ -132,6 +142,7 @@ export function isSurfacePatternBundle(shape: WorkplaneShape | null | undefined)
 /** The words for every choice, as the panel and the status line show them. */
 export const SURFACE_TEXTURE_LABELS: {
   pattern: Record<SurfaceTexturePattern, MessageKey>;
+  patternGroup: Record<SurfaceTexturePatternGroup, MessageKey>;
   profile: Record<SurfaceTextureProfile, MessageKey>;
   /** The same profiles as the shape of a bump. */
   bumpShape: Record<SurfaceTextureProfile, MessageKey>;
@@ -171,6 +182,7 @@ export const SURFACE_TEXTURE_LABELS: {
     bumps: "surfaceTexture.bumps",
     cells: "surfaceTexture.cells",
     hammered: "surfaceTexture.hammered",
+    wrinkle: "surfaceTexture.wrinkle",
     topographic: "surfaceTexture.topographic",
     bricks: "surfaceTexture.bricks",
     siding: "surfaceTexture.siding",
@@ -190,12 +202,20 @@ export const SURFACE_TEXTURE_LABELS: {
     cracks: "surfaceTexture.cracks",
     text: "surfaceTexture.text",
   },
+  patternGroup: {
+    grip: "inspector.surfacePatternGroupGrip",
+    geometric: "inspector.surfacePatternGroupGeometric",
+    fabric: "inspector.surfacePatternGroupFabric",
+    material: "inspector.surfacePatternGroupMaterial",
+    building: "inspector.surfacePatternGroupBuilding",
+    own: "inspector.surfacePatternGroupOwn",
+  },
   profile: { round: "surfaceTexture.round", pointed: "surfaceTexture.pointed", flat: "surfaceTexture.flat", dome: "surfaceTexture.dome" },
   bumpShape: { dome: "surfaceTexture.bumpDome", pointed: "surfaceTexture.bumpCone", round: "surfaceTexture.bumpSoft", flat: "surfaceTexture.bumpFlat" },
   bumpGrid: { staggered: "surfaceTexture.bumpGridStaggered", straight: "surfaceTexture.bumpGridStraight" },
   direction: { inward: "surfaceTexture.inward", outward: "surfaceTexture.outward", both: "surfaceTexture.both" },
-  projection: { auto: "surfaceTexture.auto", cylinder: "surfaceTexture.cylinder", allRound: "surfaceTexture.allRound", flat: "surfaceTexture.flatProjection" },
-  projectionHint: { auto: "surfaceTexture.autoHint", cylinder: "surfaceTexture.cylinderHint", allRound: "surfaceTexture.allRoundHint", flat: "surfaceTexture.flatHint" },
+  projection: { auto: "surfaceTexture.auto", cylinder: "surfaceTexture.cylinder", allRound: "surfaceTexture.allRound", flat: "surfaceTexture.flatProjection", even: "surfaceTexture.even" },
+  projectionHint: { auto: "surfaceTexture.autoHint", cylinder: "surfaceTexture.cylinderHint", allRound: "surfaceTexture.allRoundHint", flat: "surfaceTexture.flatHint", even: "surfaceTexture.evenHint" },
   detail: { coarse: "surfaceTexture.coarse", medium: "surfaceTexture.medium", fine: "surfaceTexture.fine" },
   mask: { none: "surfaceTexture.maskNone", exclude: "surfaceTexture.maskExclude", only: "surfaceTexture.maskOnly" },
   topoStyle: { lines: "surfaceTexture.topoStyleLines", terraces: "surfaceTexture.topoStyleTerraces" },
@@ -271,7 +291,8 @@ export function surfacePatternLabel(pattern: SurfaceTexturePattern) {
 
 /** Whether a texture can go on this shape: one solid body, not locked, and not textured already (a texture is changed instead). */
 export function canTextureSurface(shape: WorkplaneShape | null | undefined) {
-  return Boolean(shape && !shape.locked && !shape.surfaceTexture && shape.groupOperation !== "bundle" && !isNonSolidShapeKind(shape.kind));
+  // A reference image is a box that is no body, and a shape lock holds the surface too (Antigravity round 33).
+  return Boolean(shape && !shape.locked && !holdsShapeLock(shape) && !shape.surfaceTexture && shape.groupOperation !== "bundle" && !isNonSolidShape(shape));
 }
 
 /**
@@ -299,25 +320,62 @@ export function shapeUnderSurfaceTexture(shape: WorkplaneShape): WorkplaneShape 
  * for the bundle a body and its pattern as a part of its own make, which carries their texture.
  */
 export function offersSurfaceTexture(shape: WorkplaneShape | null | undefined) {
-  return Boolean(shape && (shape.groupOperation !== "bundle" || isSurfacePatternBundle(shape)) && !isNonSolidShapeKind(shape.kind));
-}
-
-/** Kinds of body that can be a texture mask: convex ones, which the planes of their faces describe exactly. */
-export const SURFACE_TEXTURE_MASK_KINDS: readonly ShapeKind[] = ["box", "roundedBox", "cylinder", "ellipse", "sphere", "halfSphere", "cone", "pyramid"];
-
-/** Whether this body can be a texture mask (it carries no texture itself). */
-export function offersSurfaceTextureMask(shape: WorkplaneShape | null | undefined) {
-  return Boolean(shape && SURFACE_TEXTURE_MASK_KINDS.includes(shape.kind) && !shape.groupedShapes?.length && !shape.surfaceTexture && !shape.importedMesh);
+  return Boolean(shape && (shape.groupOperation !== "bundle" || isSurfacePatternBundle(shape)) && !isNonSolidShape(shape));
 }
 
 /**
- * A convex body as a mask: the planes of its faces, pointing out, with its box, where it stands in
- * the design (inside frame). Faces of one plane give it once. Null when the body has too many
- * faces to test quickly.
+ * Kinds of body the planes of their faces describe exactly, as they are convex. Every other solid body (a tube, a ring,
+ * a group of parts) can be a mask too: it is then given by its surface, see surfaceTextureMaskOf.
+ */
+export const SURFACE_TEXTURE_MASK_KINDS: readonly ShapeKind[] = ["box", "roundedBox", "cylinder", "ellipse", "sphere", "halfSphere", "cone", "pyramid"];
+
+/**
+ * Whether this body can be a texture mask: any solid body that carries no texture itself. An imported mesh is left out,
+ * as it may not be closed and would not keep the mark when it is made again.
+ */
+export function offersSurfaceTextureMask(shape: WorkplaneShape | null | undefined) {
+  return Boolean(shape && !shape.imagePlate && !shape.surfaceTexture && !shape.importedMesh && shape.groupOperation !== "bundle" && !isNonSolidShape(shape));
+}
+
+/**
+ * Whether the planes of its faces describe the body exactly: a convex kind, not twisted, tapered or bent, and not cut
+ * hollow or open (a box frame, a cylinder slice past half a turn, a box with relieved corners are not convex).
+ */
+function isConvexMask(shape: WorkplaneShape) {
+  return (
+    SURFACE_TEXTURE_MASK_KINDS.includes(shape.kind) &&
+    !shape.groupedShapes?.length &&
+    !shapeHasTaper(shape) &&
+    !shapeHasExtrudeDeform(shape) &&
+    !shapeBoxFrame(shape) &&
+    !shapeFlare(shape) &&
+    (shapeCylinderSlice(shape) ?? 0) <= 180 &&
+    !(shapeCornerReliefDiameter(shape) > 0)
+  );
+}
+
+/**
+ * A body as a mask, with its box, where it stands in the design (inside frame). A convex body is
+ * given by the planes of its faces, pointing out; faces of one plane give it once. Any other body,
+ * a tube say, is given by the triangles of its surface, so its hollow stays outside the mask. Null
+ * when the body has too many faces to test quickly.
  */
 export function surfaceTextureMaskOf(shape: WorkplaneShape, mode: SurfaceTextureMaskMode): SurfaceTextureMask | null {
-  const mesh = meshForShape(shape);
+  // A group's parts joined into one body, as for its own texture, where the kernel is loaded; else its parts as they
+  // are, which the test of a mask of any shape takes as well (an overlap counts as inside).
+  const mesh = (shape.groupedShapes?.length ? mergedPlainGroupMesh(shape) : null) ?? meshForShape(shape);
   if (!mesh.vertices.length) return null;
+  if (!isConvexMask(shape)) {
+    if (!mesh.faces.length || mesh.faces.length > SURFACE_TEXTURE_MAX_MASK_TRIANGLES) return null;
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    mesh.vertices.forEach(([x, y, z]) => {
+      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.min(box[2], z);
+      box[3] = Math.max(box[3], x); box[4] = Math.max(box[4], y); box[5] = Math.max(box[5], z);
+    });
+    const triangles: number[] = [];
+    for (const face of mesh.faces) for (const index of face) triangles.push(...mesh.vertices[index]);
+    return { mode, planes: [], triangles, box };
+  }
   const centroid = [0, 0, 0];
   const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   mesh.vertices.forEach(([x, y, z]) => {
@@ -367,7 +425,7 @@ export function surfaceTextureMasksFor(target: WorkplaneShape, shapes: readonly 
 
 /** The body's triangles as the texture takes them: nine numbers each, where they stand in the design (inside frame). */
 export function surfaceTextureInput(shape: WorkplaneShape) {
-  const mesh = meshForShape(shape);
+  const mesh = mergedPlainGroupMesh(shape) ?? meshForShape(shape);
   const out = new Float64Array(mesh.faces.length * 9);
   mesh.faces.forEach((face, index) => {
     for (let k = 0; k < 3; k += 1) {
@@ -378,6 +436,22 @@ export function surfaceTextureInput(shape: WorkplaneShape) {
     }
   });
   return out;
+}
+
+/** Whether `surfaceTextureInput(shape)` can run synchronously without waiting for the Manifold runtime. */
+export function surfaceTextureInputReady(shape: WorkplaneShape): boolean {
+  return !needsPlainGroupMerge(shape) || Boolean(loadedManifoldRuntime());
+}
+
+/**
+ * The body's triangles as the texture takes them, waiting for the Manifold runtime first when `shape` is a plain
+ * solid group that needs unioning so app callers never silently fall back to the unmerged parts.
+ */
+export async function surfaceTextureInputAsync(shape: WorkplaneShape): Promise<Float64Array> {
+  if (!surfaceTextureInputReady(shape)) {
+    await getManifoldRuntime();
+  }
+  return surfaceTextureInput(shape);
 }
 
 /** Texture a body's triangles here and now (tests, and where no worker can run). */
@@ -538,6 +612,8 @@ export function surfaceTextureGoldShape(body: WorkplaneShape, positions: ArrayLi
     ...placedMesh(positions),
     surfaceFillOf: body.id,
     hidden: body.hidden,
+    // The gold goes in the folder of its body (Antigravity round 33).
+    listFolder: body.listFolder,
   });
 }
 
@@ -588,8 +664,9 @@ export function surfaceTexturedShape(shape: WorkplaneShape, positions: ArrayLike
     pinnedSelections: shape.pinnedSelections,
   });
   // The body under the relief is kept as a fillet keeps the body before it, with the frame the
-  // textured body stands in: moved, turned or scaled later, the body comes back the same way.
-  return canonicalizeShape({
+  // textured body stands in: moved, turned or scaled later, the body comes back the same way. Built again under its own
+  // id, it keeps its folder in the object list, its look and its links (Antigravity round 33).
+  return carryPreservedShapeMetadata(shape, canonicalizeShape(carryShapePivot(shape, {
     ...textured,
     edgeTreatmentHistory: [
       ...compactEdgeTreatmentHistory(shape.edgeTreatmentHistory),
@@ -601,7 +678,7 @@ export function surfaceTexturedShape(shape: WorkplaneShape, positions: ArrayLike
         appliedFrame: edgeTreatmentAppliedFrame(textured),
       },
     ],
-  });
+  })));
 }
 
 /**
@@ -627,7 +704,15 @@ export function surfacePatternBundle(
   if (!way || shape.hole || positions.length < 9 || part.length < 9) return null;
   // The body: raised, the very body as it was (still a box, still its own settings); cut in, the textured mesh.
   const body = way === "outward"
-    ? canonicalizeShape({ ...shape, id: createLocalId(shape.kind), locked: false, hidden: false, pinnedSizes: undefined, pinnedSelections: undefined })
+    ? canonicalizeShape({
+      ...shape,
+      id: createLocalId(shape.kind),
+      locked: false,
+      hidden: false,
+      pinnedSizes: undefined,
+      pinnedSelections: undefined,
+      ...(shape.rotationPivot !== undefined ? { rotationPivot: undefined } : {}),
+    })
     : canonicalizeShape({ id: createLocalId("mesh"), name: shape.name, kind: "mesh", color: shape.color, rotation: 0, rotationX: 0, rotationZ: 0, ...placedMesh(positions), locked: false, hidden: false });
   const pattern = canonicalizeShape({ id: createLocalId("mesh"), name: look.patternName, kind: "mesh", color: look.color, rotation: 0, rotationX: 0, rotationZ: 0, ...placedMesh(part), locked: false, hidden: false });
   const group = groupedShape([body, pattern]);
@@ -645,7 +730,7 @@ export function surfacePatternBundle(
     pinnedSizes: shape.pinnedSizes,
     pinnedSelections: shape.pinnedSelections,
   });
-  return canonicalizeShape({
+  return carryPreservedShapeMetadata(shape, canonicalizeShape(carryShapePivot(shape, {
     ...bundle,
     edgeTreatmentHistory: [
       ...compactEdgeTreatmentHistory(shape.edgeTreatmentHistory),
@@ -657,7 +742,7 @@ export function surfacePatternBundle(
         appliedFrame: edgeTreatmentAppliedFrame(bundle),
       },
     ],
-  });
+  })));
 }
 
 /** The pattern part of such a bundle (its second part), or null. */
@@ -701,6 +786,7 @@ function ensureWorker() {
   if (worker) return worker;
   const next = new Worker(new URL("../workers/surfaceTexture.worker.ts", import.meta.url), { type: "module" });
   next.onmessage = (event: MessageEvent<SurfaceTextureWorkerResponse>) => {
+    if (worker !== next) return;
     if (isBuildMessage(event.data)) {
       reportWorkerBuild(event.data);
       return;
@@ -712,7 +798,8 @@ function ensureWorker() {
     if ("error" in event.data) entry.reject(new Error(event.data.error));
     else entry.resolve({ positions: event.data.positions, stats: event.data.stats, fill: event.data.fill, part: event.data.part });
   };
-  next.onerror = () => {
+  const failWorker = () => {
+    if (worker !== next) return;
     pending.forEach((entry) => {
       window.clearTimeout(entry.timer);
       entry.reject(new Error("The surface texture worker stopped"));
@@ -721,20 +808,36 @@ function ensureWorker() {
     next.terminate();
     worker = null;
   };
+  next.onerror = failWorker;
+  next.onmessageerror = failWorker;
   worker = next;
   return next;
 }
 
+/** Terminates the surface texture worker when no job is pending so its cached images are freed. */
+export function releaseIdleSurfaceTextureWorker() {
+  if (pending.size > 0 || !worker) return false;
+  worker.terminate();
+  worker = null;
+  return true;
+}
+
 /** Texture a body's triangles on the worker; where none can run, right here. */
 export function textureSurfaceOffThread(positions: Float64Array, settings: SurfaceTextureSettings, maxTriangles?: number): Promise<SurfaceTextureOutcome> {
-  if (typeof Worker === "undefined" || typeof window === "undefined") {
+  const onPage = () => {
     try {
       return Promise.resolve(textureSurfacePositions(positions, settings, maxTriangles));
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)));
     }
+  };
+  if (typeof Worker === "undefined" || typeof window === "undefined") return onPage();
+  let target: Worker;
+  try {
+    target = ensureWorker();
+  } catch {
+    return onPage();
   }
-  const target = ensureWorker();
   const requestId = ++requestCounter;
   return new Promise((resolve, reject) => {
     const timer = window.setTimeout(() => {
@@ -742,16 +845,24 @@ export function textureSurfaceOffThread(positions: Float64Array, settings: Surfa
       reject(new Error("The surface texture took too long"));
       // The worker is still at it and would keep every later texture waiting behind it until each of them ran out of
       // time as well: it is ended, and the next texture starts a new one. What else it was to do went with it.
-      if (worker === target) worker = null;
       target.terminate();
-      pending.forEach((entry) => {
-        window.clearTimeout(entry.timer);
-        entry.reject(new Error("The surface texture worker stopped"));
-      });
-      pending.clear();
+      if (worker === target) {
+        worker = null;
+        pending.forEach((entry) => {
+          window.clearTimeout(entry.timer);
+          entry.reject(new Error("The surface texture worker stopped"));
+        });
+        pending.clear();
+      }
     }, SURFACE_TEXTURE_TIMEOUT_MS);
     pending.set(requestId, { resolve, reject, timer });
     const request: SurfaceTextureWorkerRequest = { requestId, positions, settings, ...(maxTriangles ? { maxTriangles } : {}) };
-    target.postMessage(request, [positions.buffer]);
+    try {
+      target.postMessage(request, [positions.buffer]);
+    } catch (error) {
+      window.clearTimeout(timer);
+      pending.delete(requestId);
+      reject(error instanceof Error ? error : new Error(String(error)));
+    }
   });
 }

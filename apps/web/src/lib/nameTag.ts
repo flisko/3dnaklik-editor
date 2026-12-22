@@ -1,6 +1,8 @@
-import { curvedTextPatch, DEFAULT_TEXT_SIZE, displayTextOf, straightTextShapes, MAX_TEXT_SPACING, MIN_TEXT_SPACING, textBoxAroundLetters, textFitScale, textLayoutFont, textLetterBox, textLetterOffset, textSpacingOf } from "@/lib/textGeometry";
+import { curvedTextPatch, DEFAULT_TEXT_SIZE, displayTextOf, straightTextShapes, MAX_TEXT_SPACING, MIN_TEXT_SPACING, textBoxAroundLetters, textFitScale, textLayoutFont, textLetterBox, textLetterOffset, textSpacingOf, textTwoLinesOf } from "@/lib/textGeometry";
+import { MAX_LETTER_SIZE } from "@/lib/letterSizeLimits";
 import { customFontRevision, ensureJapaneseGlyphs, textFont } from "@/lib/textFonts";
 import { DEFAULT_TEXT_LAYERS, MAX_TEXT_LAYERS, MAX_TEXT_LAYER_GROW, type TextLayer, type textLayersOf } from "@/lib/textLayers";
+import { boxWithLogo, textLogoBox, textLogoOf, textLogoSplit, TEXT_LOGO_GAP } from "@/lib/textLogo";
 import type { WorkplaneShape } from "@/types/layerling";
 
 /**
@@ -15,7 +17,7 @@ export type NameTagStack = NonNullable<ReturnType<typeof textLayersOf>>;
 /** A name tag has its letters and at least one layer under them; "–" stops there. */
 export const MIN_NAME_TAG_LAYERS = 2;
 export const MIN_LETTER_SIZE = 1;
-export const MAX_LETTER_SIZE = 200;
+export { MAX_LETTER_SIZE } from "@/lib/letterSizeLimits";
 /** The space between the tags of a name list, in mm: the panel has no field for it, as layer_text's default. */
 export const NAME_TAG_GAP = 5;
 /** How tall the capitals of a name tag from the shape library stand, in mm: plazmabokor's printed tag. */
@@ -66,15 +68,17 @@ const measuresCache = new Map<string, { width: number; depth: number; cap: numbe
  */
 function layoutMeasures(shape: WorkplaneShape) {
   const fontName = shape.font ?? "Multilanguage";
-  const key = JSON.stringify([wordsOf(shape), fontName, customFontRevision(shape.font), textSpacingOf(shape), Boolean(shape.textKerning), Boolean(shape.textVertical)]);
+  const key = JSON.stringify([wordsOf(shape), fontName, customFontRevision(shape.font), textSpacingOf(shape), Boolean(shape.textKerning), Boolean(shape.textVertical), Boolean(textTwoLinesOf(shape))]);
   const cached = measuresCache.get(key);
   if (cached) return cached;
   // The spacing between the letters (#594) is part of the line, so it is part of its measure.
   const font = textLayoutFont(shape);
+  // A name on two lines (Discussion #2604) is measured as its two lines stand, one above the other.
+  const twoLines = Boolean(textTwoLinesOf(shape));
   const extent = (words: string) => {
     const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
     // Vertical text (#981) is measured stacked, as it is drawn.
-    (shape.textVertical ? straightTextShapes({ ...shape, text: words }, LAYOUT_SIZE) : font.generateShapes(words, LAYOUT_SIZE)).forEach((glyph) => {
+    (twoLines ? straightTextShapes(shape, LAYOUT_SIZE) : shape.textVertical ? straightTextShapes({ ...shape, text: words }, LAYOUT_SIZE) : font.generateShapes(words, LAYOUT_SIZE)).forEach((glyph) => {
       const sampled = glyph.extractPoints(curveSegmentsOf(fontName));
       [sampled.shape, ...sampled.holes].forEach((points) => points.forEach((point) => {
         box.minX = Math.min(box.minX, point.x);
@@ -123,7 +127,8 @@ export function textLetterSize(shape: WorkplaneShape): number {
   // An emptied text has no letters to measure: the size it had stays in `textSize` (Discussion #2397).
   if (isBlankText(shape) && shape.textSize) return Math.max(0.5, shape.textSize);
   const measures = layoutMeasures(shape);
-  const letters = textLetterBox(shape);
+  // Beside a logo (Discussion #2604) the letters have their own part of the box.
+  const letters = lettersPart(shape);
   // A stretched text (#382) has the height of its box: that is how tall its capitals stand.
   return textFitScale(shape, letters, measures).y * measures.cap;
 }
@@ -135,8 +140,8 @@ export function textLetterSize(shape: WorkplaneShape): number {
  */
 function textBaselineZ(shape: WorkplaneShape): number {
   const measures = layoutMeasures(shape);
-  const scale = textFitScale(shape, textLetterBox(shape), measures).y;
-  return textLetterOffset(shape).z + measures.middle * scale;
+  const scale = textFitScale(shape, lettersPart(shape), measures).y;
+  return textLetterOffset(shape).z + textLogoSplit(textLogoOf(shape), textLetterBox(shape)).lettersMiddle.z + measures.middle * scale;
 }
 
 /**
@@ -152,9 +157,10 @@ export function textBaselineKeepShift(before: WorkplaneShape, after: WorkplaneSh
   if (before.rotationX || before.rotationZ) return null;
   const along = textBaselineZ(before) - textBaselineZ(after);
   if (!Number.isFinite(along) || Math.abs(along) < 1e-6) return null;
+  const signed = before.mirrorZ ? -along : along;
   const turn = ((before.rotation ?? 0) * Math.PI) / 180;
-  // The shape's own +z in the plan, for a turn about the vertical axis.
-  return { x: Math.sin(turn) * along, z: Math.cos(turn) * along };
+  // The shape's own +z in the plan, mirrored and turned about the vertical axis.
+  return { x: Math.sin(turn) * signed, z: Math.cos(turn) * signed };
 }
 
 /**
@@ -166,7 +172,8 @@ export function textBaselineKeepShift(before: WorkplaneShape, after: WorkplaneSh
 export function textShrinkPatch(shape: WorkplaneShape, patch: Partial<WorkplaneShape>): Partial<WorkplaneShape> {
   if (shape.kind !== "text" || shape.textCurved || !("width" in patch || "depth" in patch)) return patch;
   const next = { ...shape, ...patch } as WorkplaneShape;
-  if (next.textStretch || next.textCurved) return patch;
+  // A name tag with a logo (Discussion #2604) sizes its box from the letter size; its box is not shrunk round the letters.
+  if (next.textStretch || next.textCurved || textLogoOf(next)) return patch;
   const measures = layoutMeasures(next);
   const before = textFitScale(shape, textLetterBox(shape), measures).x;
   const after = textFitScale(next, textLetterBox(next), measures).x;
@@ -215,9 +222,20 @@ export function nameTagFinishedWidth(source: WorkplaneShape, layers: readonly { 
  */
 export function nameTagLetterSizeFor(source: WorkplaneShape, layers: readonly { grow: number }[], finished: number, min = MIN_LETTER_SIZE, max = MAX_LETTER_SIZE): number | null {
   const now = nameTagFinishedWidth(source, layers);
-  const perSize = source.width / textLetterSize(source);
+  if (now === null) return null;
+  // A logo beside the letters (Discussion #2604) keeps its own width: only the letters' part grows with the letter size.
+  const logo = textLogoOf(source);
+  const beside = logo && logo.place !== "top" ? textLogoBox(logo).width + TEXT_LOGO_GAP : 0;
+  // The letters' own width per mm of letter size: with a logo the box is wider than the letters (or, on top, as wide as the logo).
+  const measures = layoutMeasures(source);
+  const perSize = logo && measures.cap > 0 ? measures.width / measures.cap : source.width / textLetterSize(source);
   if (now === null || !(perSize > 0) || !Number.isFinite(perSize)) return null;
-  return Math.min(max, Math.max(min, (finished - (now - source.width)) / perSize));
+  return Math.min(max, Math.max(min, (finished - (now - source.width) - beside) / perSize));
+}
+
+/** The letters' own part of a text's box: all of it, or what a logo beside them leaves (Discussion #2604). */
+function lettersPart(shape: WorkplaneShape) {
+  return textLogoSplit(textLogoOf(shape), textLetterBox(shape)).letters;
 }
 
 function isBlankText(shape: WorkplaneShape) {
@@ -252,8 +270,8 @@ export function textLetterSizePatch(shape: WorkplaneShape, size: number): Partia
   const scale = letterSize / measures.cap;
   // A stretched text (#382) keeps the width of its box and changes only its depth.
   const width = shape.textStretch ? textLetterBox(shape).width : measures.width * scale;
-  // Round the letters the fill's reach all round, and a key ring's ear on its side.
-  const box = textBoxAroundLetters(shape, { width, depth: measures.depth * scale });
+  // Round the letters the fill's reach all round, and a key ring's ear on its side - and a logo beside them (Discussion #2604).
+  const box = textBoxAroundLetters(shape, boxWithLogo(textLogoOf(shape), { width, depth: measures.depth * scale }));
   // An empty text has no letters to show the size by: it keeps it, for the words typed next (Discussion #2397).
   return isBlankText(shape) ? { ...box, textSize: Number(letterSize.toFixed(3)) } : box;
 }

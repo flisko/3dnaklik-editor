@@ -1,15 +1,19 @@
 "use client";
 
 import { DEFAULT_STENCIL_BRIDGES, MAX_BRIDGE_COUNT, normalizedStencilBridges, type StencilBridgeOptions } from "@/lib/stencilBridges";
+import { markEscapeHandled } from "@/lib/escapeHandled";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { MovableToolPanel } from "@/components/workplane/MovableToolPanel";
 import { DrawingDimensionsWindow, type DrawingDimensionSource } from "@/components/workplane/DrawingDimensionsWindow";
-import { ArchiveRestore, CloudUpload, Download, Send, EyeOff, FilePlus2, FolderOpen, ImagePlus, Info, Server, X, RotateCcw } from "lucide-react";
+import { ArchiveRestore, CloudUpload, Download, ExternalLink, FileInput, Send, EyeOff, FilePlus2, FolderOpen, ImagePlus, Info, Server, X, RotateCcw } from "lucide-react";
+import { TINKERCAD_IMPORTER_URL } from "@/components/WelcomeGuide";
 import { OPEN_FILE_BACKUPS_EVENT } from "@/lib/fileBackups";
 import { similarColorPairs } from "@/lib/exportColors";
+import { exportFilamentRows, MAX_FILAMENT_NUMBER, type FilamentNumbers } from "@/lib/filamentNumbers";
 import { DRAWING_INFO_MAX_LENGTH, drawingPrintPaper, readDesignDrawingInfo, readDrawingPrintPaper, readDrawnBy, writeDesignDrawingInfo, writeDrawingPrintPaper, writeDrawnBy, type DesignDrawingInfo, type DrawingInfo, type DrawingPrintPaper } from "@/lib/drawingInfo";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { t, type MessageKey } from "@/lib/i18n";
+import { t, tPlural, type MessageKey } from "@/lib/i18n";
+import { parseLengthInput } from "@/lib/measurementUnits";
 import { useLanguage } from "@/lib/useLanguage";
 import { ToolbarImportIcon } from "../icons";
 import { AttachmentsPanel } from "./AttachmentsPanel";
@@ -17,6 +21,7 @@ import { ServerDesignPicker } from "./ServerDesignPicker";
 import { DEFAULT_INFILL_PERCENT, DEFAULT_PRINT_MATERIAL, DEFAULT_WALLS, INFILL_CHOICES, PRINT_MATERIALS, WALL_CHOICES, normalizeInfillPercent, normalizePrintMaterial, normalizeWalls, printEstimateWithInfill, type PrintMaterial } from "@/lib/printEstimate";
 import { type EditorHistoryExportLimit } from "@/lib/editorHistory";
 import { exportNameAsksForNewFile, exportNameWithoutEnding, isUntitledName, projectExportFileName, suggestedExportName } from "@/lib/exportNames";
+import { EXPORT_FORMATS, readExportFormat, writeExportFormat, type ExportFormat } from "@/lib/exportFormat";
 import { DEFAULT_IMPORT_COLOR, readImportColor, readImportSvgSize, readKeepMeshPosition, readKeepSvgPage, setImportSvgSize, storeImportColor, storeKeepMeshPosition, storeKeepSvgPage } from "@/lib/importPreferences";
 import { lylFileAccessSupported } from "@/lib/lylFileAccess";
 import { hostAcceptsFile, type EmbedHost } from "@/lib/embedHost";
@@ -26,7 +31,7 @@ import { type ExportSolidVolume, PRINT_MATERIAL_STORAGE_KEY, PRINT_INFILL_STORAG
 
 
 export type TopPanel = "import" | "export" | "attachments" | null;
-export type ExportFormat = "stl" | "3mf" | "obj" | "step" | "svg" | "dxf" | "png" | "lyl" | "drawing";
+export type { ExportFormat };
 export type DirectExportFormat = Exclude<ExportFormat, "step" | "png" | "lyl" | "drawing">;
 /** What an SVG shows: from above (silhouette, footprint, edges), or the current view as lines (Discussion #2103). */
 export type SvgExportView = "silhouette" | "footprint" | "edges" | "view" | "viewHidden" | "viewOutline" | "viewMesh";
@@ -47,10 +52,13 @@ export function TopActionPanel({
   scopeLabel,
   selectionLeavesOut,
   plateScope,
+  keepOverlaps,
   onSelectAll,
   onlyHoles,
   hiddenCount = 0,
   exportColors = [],
+  exportFilaments,
+  onSetExportFilament,
   onMergeExportColors,
   onReplaceExportColor,
   estimateShapes,
@@ -58,6 +66,7 @@ export function TopActionPanel({
   onClose,
   onExport,
   linkedFileNames = null,
+  linkedRequestedNames = null,
   onExportLyl,
   lylSelectedCount = 0,
   onExportStep,
@@ -95,6 +104,8 @@ export function TopActionPanel({
   /** Set when a selection is exported that leaves out visible bodies: how many are selected, how many are visible. */
   selectionLeavesOut?: { selected: number; total: number } | null;
   /** With several build plates and nothing selected (#456): what to write - all plates, one file per plate, or one plate. */
+  /** "Keep overlapping bodies as they are" for STL, 3MF and OBJ (#2489). */
+  keepOverlaps?: { value: boolean; onChange: (value: boolean) => void } | null;
   plateScope?: { plates: readonly string[]; /** Each plate's own name, "" without one: what a plate's file is called (#1860). */ names?: readonly string[]; value: "all" | "each" | number; onChange: (value: "all" | "each" | number) => void } | null;
   onSelectAll?: () => void;
   onlyHoles?: boolean;
@@ -102,6 +113,13 @@ export function TopActionPanel({
   hiddenCount?: number;
   /** The colours of a 3MF in the order the slicer turns them into filaments 1, 2, 3 ... (exportColorOrder). */
   exportColors?: readonly string[];
+  /** The design's filament numbers of its colours in a 3MF (#2636, filamentNumbers.ts). */
+  exportFilaments?: FilamentNumbers;
+  /**
+   * Gives a colour the number of the filament it is on in the printer, 0 back to its place in the order; null for the
+   * colour puts every colour of the list back in the order. Left out where nothing can change (History view).
+   */
+  onSetExportFilament?: (color: string | null, number: number) => void;
   /** Makes two colours that look nearly alike one, so they print with one filament; left out where nothing can change. */
   onMergeExportColors?: (a: string, b: string) => void;
   /**
@@ -116,6 +134,7 @@ export function TopActionPanel({
   onExport: (format: DirectExportFormat, exportName: string, chooseFile?: boolean, svgView?: SvgExportView, destination?: ExportDestination, bridges?: StencilBridgeOptions | null) => void;
   /** The STL and 3MF files this design exports into, once one was chosen (Chrome and Edge). */
   linkedFileNames?: { stl: string | null; "3mf": string | null } | null;
+  linkedRequestedNames?: { stl: string | null; "3mf": string | null } | null;
   onExportLyl: (exportName: string, historyLimit: LylHistoryLimit, target?: LylExportTarget, selectedOnly?: boolean) => void;
   /** How many objects are selected for the .lyl's "Selected only" choice; 0 offers only the whole design. */
   lylSelectedCount?: number;
@@ -156,6 +175,11 @@ export function TopActionPanel({
   const [serverDesignsOpen, setServerDesignsOpen] = useState(false);
   const [keepSvgPage, setKeepSvgPage] = useState(false);
   const [combineFrom, setCombineFrom] = useState("");
+  // The 3MF's filaments in their numbers (#2636): a colour each, null where no colour takes the number.
+  const filamentSlotList = useMemo(() => exportFilamentRows(exportColors, exportFilaments), [exportColors, exportFilaments]);
+  const filamentNumbers = useMemo(() => new Map(filamentSlotList.flatMap((color, index) => (color ? [[color, index + 1] as const] : []))), [filamentSlotList]);
+  // At least the 16 filaments of four AMS units, and never fewer than the file has.
+  const filamentChoices = useMemo(() => Array.from({ length: Math.min(MAX_FILAMENT_NUMBER, Math.max(16, filamentSlotList.length)) }, (_, index) => index + 1), [filamentSlotList.length]);
   const [combineTo, setCombineTo] = useState("");
   useEffect(() => setKeepSvgPage(readKeepSvgPage()), []);
   const [keepMeshPosition, setKeepMeshPosition] = useState(false);
@@ -174,10 +198,14 @@ export function TopActionPanel({
     setSvgSizeKeep(size.keep);
   }, []);
   const storeSvgSize = (text: string, height: boolean, keep: boolean) => {
-    const value = Number(text.replace(",", "."));
+    const value = parseLengthInput(text);
     setImportSvgSize({ value: text.trim() && Number.isFinite(value) && value > 0 ? value : null, height, keep });
   };
-  const [exportFormat, setExportFormat] = useState<ExportFormat>("stl");
+  const [exportFormat, setExportFormat] = useState<ExportFormat>(() => readExportFormat());
+  const chooseExportFormat = (format: ExportFormat) => {
+    setExportFormat(format);
+    writeExportFormat(format);
+  };
   const [drawingFormat, setDrawingFormat] = useState<"svg" | "pdf">("pdf");
   // The paper the printer takes; kept in this browser. Only the PDF has pages, so only it asks.
   const [printPaper, setPrintPaper] = useState<DrawingPrintPaper>("A4");
@@ -217,11 +245,21 @@ export function TopActionPanel({
   const exportNameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (panel !== "export") return;
-    const touch = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const field = exportNameRef.current;
-    if (touch || !field) return;
-    field.focus({ preventScroll: true });
-    field.select();
+    const panelEl = field?.closest("aside") ?? null;
+    const active = document.activeElement;
+    const previousFocus = active instanceof HTMLElement && active !== document.body && (!panelEl || !panelEl.contains(active)) ? active : null;
+    const touch = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    if (!touch && field) {
+      field.focus({ preventScroll: true });
+      field.select();
+    }
+    return () => {
+      const now = document.activeElement;
+      if (previousFocus?.isConnected && (!now || now === document.body || panelEl?.contains(now))) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
   }, [panel]);
   // Starts at the history setting from the workspace settings, so a project
   // file carries what the editor keeps unless it is changed here.
@@ -289,7 +327,12 @@ export function TopActionPanel({
     const timer = window.setTimeout(() => {
       onEstimatePrint(estimateShapes)
         .then((result) => { if (!cancelled) setPrintVolume(result); })
-        .catch(() => { if (!cancelled) setPrintVolume(null); });
+        .catch(() => {
+          if (!cancelled) {
+            setPrintVolume(null);
+            setPrintAsked(false);
+          }
+        });
     }, 200);
     return () => {
       cancelled = true;
@@ -387,6 +430,7 @@ export function TopActionPanel({
   // The STL or 3MF file the design writes into while that format is chosen, and with it "Save as…". A ZIP of plates is a download.
   const linkedSlicerFormat = (exportFormat === "stl" || exportFormat === "3mf") && writtenExtension === exportFormat ? exportFormat : null;
   const linkedFileName = linkedSlicerFormat ? linkedFileNames?.[linkedSlicerFormat] ?? null : null;
+  const linkedRequestedName = linkedSlicerFormat ? linkedRequestedNames?.[linkedSlicerFormat] ?? null : null;
   const sendsToHost = sendTarget !== null && writtenExtension !== null && hostAcceptsFile(sendTarget, `file.${writtenExtension}`);
   const runSelectedExport = (destination: ExportDestination = "download") => {
     if (drawingExporting || stepExporting || lylExporting || fileExporting) return;
@@ -444,6 +488,22 @@ export function TopActionPanel({
               <small>{t("import.insertProjectHint")}</small>
             </span>
           </button>
+          <a
+            className="open-lyl-project-button import-external-link"
+            href={TINKERCAD_IMPORTER_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="import-from-tinkercad"
+          >
+            <span className="open-lyl-project-icon"><FileInput size={18} aria-hidden="true" /></span>
+            <span>
+              <strong>
+                {t("import.fromTinkercad")}
+                <ExternalLink className="import-external-link-icon" size={13} aria-hidden="true" />
+              </strong>
+              <small>{t("import.fromTinkercadHint", { openProject: t("import.openProject") })}</small>
+            </span>
+          </a>
           {sharedProjectsEnabled ? (
             <>
               <button className="open-lyl-project-button" type="button" onClick={() => setServerDesignsOpen((open) => !open)} aria-expanded={serverDesignsOpen} data-testid="import-insert-from-server">
@@ -538,6 +598,7 @@ export function TopActionPanel({
             <input
               type="text"
               inputMode="decimal"
+              data-wheel-step="mm"
               value={svgWidthText}
               placeholder={t("import.svgWidthPlaceholder")}
               data-testid="import-svg-size"
@@ -591,6 +652,14 @@ export function TopActionPanel({
                 onChange={(event) => setExportName(event.target.value)}
                 onFocus={(event) => event.currentTarget.select()}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    markEscapeHandled(event.nativeEvent);
+                    onClose();
+                    return;
+                  }
                   if (event.key === "Enter" && (shapeCount > 0 || !exportsBodies) && !stepExporting && !lylExporting && !drawingExporting && !fileExporting) runSelectedExport();
                 }}
               />
@@ -610,7 +679,7 @@ export function TopActionPanel({
                   : t(scopeLabel === "selected" ? "export.scopeSelected" : "export.scopeTotal", { count: shapeCount })}</span>
             </div>
             <div className="export-format-slider" data-format={exportFormat} role="radiogroup" aria-label={t("export.formatLabel")}>
-              {(["stl", "3mf", "obj", "step", "svg", "dxf", "png", "lyl", "drawing"] as const).map((format) => (
+              {EXPORT_FORMATS.map((format) => (
                 <button
                   key={format}
                   type="button"
@@ -618,7 +687,7 @@ export function TopActionPanel({
                   aria-checked={exportFormat === format}
                   aria-label={`${exportDetails[format].label}: ${exportDetails[format].description}`}
                   title={format === "drawing" ? exportDetails[format].label : undefined}
-                  onClick={() => setExportFormat(format)}
+                  onClick={() => chooseExportFormat(format)}
                 >
                   {format === "drawing" ? t("export.drawing.short") : exportDetails[format].label}
                 </button>
@@ -721,23 +790,49 @@ export function TopActionPanel({
             </section>
           ) : null}
 
-          {exportFormat === "3mf" && exportColors.length > 1 ? (
+          {/* One colour shows here too when it goes in under a number of its own, so the unused filaments before it can be seen
+              and numbered in order again (Antigravity round 37). */}
+          {exportFormat === "3mf" && (exportColors.length > 1 || (exportColors.length === 1 && filamentSlotList.length > 1)) ? (
             <section className="export-setting-section export-colors-section" data-help-section="exporting">
               <div className="export-section-heading">
                 <div>
                   <strong>{t("export.colors.title")}</strong>
-                  <span>{t("export.colors.hint", { count: exportColors.length })}</span>
+                  {/* With a number no colour takes, the colours are no longer filaments 1 to n (Antigravity, #2636). */}
+                  {exportColors.length > 1 ? (
+                    <span>{filamentSlotList.length > exportColors.length ? t("export.colors.hintNumbered", { count: exportColors.length }) : t("export.colors.hint", { count: exportColors.length })}</span>
+                  ) : null}
                 </div>
               </div>
+              {/* Each colour as the filament it goes in as; a number no colour takes is an unused filament (#2636). */}
               <ol className="export-color-list">
-                {exportColors.map((color, index) => (
-                  <li key={color} title={color}>
-                    <span className="export-color-number">{index + 1}</span>
-                    <span className="export-color-swatch" style={{ background: color }} aria-hidden="true" />
+                {filamentSlotList.map((color, index) => (color ? (
+                  <li key={color} title={onSetExportFilament ? t("export.colors.filamentHint") : color}>
+                    {/* A colour past the last number a select offers (more than 32 colours) shows its number as it is. */}
+                    {onSetExportFilament && index + 1 <= MAX_FILAMENT_NUMBER ? (
+                      <select
+                        className="export-color-number-select"
+                        aria-label={t("export.colors.filament", { color })}
+                        value={index + 1}
+                        onChange={(event) => onSetExportFilament(color, Number(event.target.value))}
+                      >
+                        {filamentChoices.map((number) => <option key={number} value={number}>{number}</option>)}
+                      </select>
+                    ) : (
+                      <span className="export-color-number">{index + 1}</span>
+                    )}
+                    <span className="export-color-swatch" style={{ backgroundColor: color }} aria-hidden="true" />
                     <span className="export-color-code">{color}</span>
                   </li>
-                ))}
+                ) : (
+                  <li key={`unused-${index + 1}`} className="export-color-unused" title={t("export.colors.unusedHint")}>
+                    <span className="export-color-number">{index + 1}</span>
+                    <span className="export-color-code">{t("export.colors.unused")}</span>
+                  </li>
+                )))}
               </ol>
+              {onSetExportFilament && exportFilaments && Object.keys(exportFilaments).length ? (
+                <button type="button" className="export-select-all-button export-color-renumber" onClick={() => onSetExportFilament(null, 0)}>{t("export.colors.renumber")}</button>
+              ) : null}
               {/* Two colours nearly alike become two filaments all the same: five colours on a printer with four heads. */}
               {similarColorPairs(exportColors).map(([a, b]) => (
                 <div key={`${a}-${b}`} className="export-holes-only-warning export-color-similar" role="status">
@@ -747,17 +842,17 @@ export function TopActionPanel({
                   ) : null}
                 </div>
               ))}
-              {onReplaceExportColor ? (
+              {onReplaceExportColor && exportColors.length > 1 ? (
                 <div className="export-color-combine" title={t("export.colors.combineHint")}>
                   <span>{t("export.colors.combine")}</span>
                   <select aria-label={t("export.colors.combineFrom")} value={exportColors.includes(combineFrom) ? combineFrom : ""} onChange={(event) => setCombineFrom(event.target.value)}>
                     <option value="">{t("export.colors.pick")}</option>
-                    {exportColors.map((color, index) => <option key={color} value={color}>{`${index + 1}  ${color}`}</option>)}
+                    {exportColors.map((color) => <option key={color} value={color}>{`${filamentNumbers.get(color) ?? ""}  ${color}`}</option>)}
                   </select>
                   <span aria-hidden="true">→</span>
                   <select aria-label={t("export.colors.combineTo")} value={exportColors.includes(combineTo) ? combineTo : ""} onChange={(event) => setCombineTo(event.target.value)}>
                     <option value="">{t("export.colors.pick")}</option>
-                    {exportColors.filter((color) => color !== combineFrom).map((color) => <option key={color} value={color}>{`${exportColors.indexOf(color) + 1}  ${color}`}</option>)}
+                    {exportColors.filter((color) => color !== combineFrom).map((color) => <option key={color} value={color}>{`${filamentNumbers.get(color) ?? ""}  ${color}`}</option>)}
                   </select>
                   <button
                     type="button"
@@ -793,7 +888,22 @@ export function TopActionPanel({
                   {plateScope.plates.map((label, index) => <option key={index} value={String(index)}>{label}</option>)}
                 </select>
               </label>
-              <p className="export-plate-scope-hint">{t("export.platesHint")}</p>
+              <p className="export-plate-scope-hint">{t("export.platesHint")}{exportFormat === "3mf" ? ` ${t("export.platesArrange")}` : ""}</p>
+            </section>
+          ) : null}
+
+          {keepOverlaps && (exportFormat === "stl" || exportFormat === "3mf" || exportFormat === "obj") ? (
+            <section className="export-setting-section export-keep-overlaps">
+              <label className="import-option">
+                <input
+                  type="checkbox"
+                  checked={keepOverlaps.value}
+                  data-testid="export-keep-overlaps"
+                  onChange={(event) => keepOverlaps.onChange(event.currentTarget.checked)}
+                />
+                <span>{t("export.keepOverlaps")}</span>
+              </label>
+              <p className="export-plate-scope-hint">{t("export.keepOverlapsHint")}</p>
             </section>
           ) : null}
 
@@ -803,7 +913,7 @@ export function TopActionPanel({
               <span>
                 {selectionLeavesOut.selected === 1
                   ? t("export.selectionOnlyOne", { total: selectionLeavesOut.total })
-                  : t("export.selectionOnlyMany", { count: selectionLeavesOut.selected, total: selectionLeavesOut.total })}
+                  : tPlural(selectionLeavesOut.selected, "export.selectionOnlyOne", "export.selectionOnlyMany", { total: selectionLeavesOut.total })}
               </span>
               {onSelectAll ? (
                 <button type="button" className="export-select-all-button" onClick={onSelectAll}>
@@ -816,7 +926,7 @@ export function TopActionPanel({
           {exportsBodies && hiddenCount > 0 ? (
             <div className="export-holes-only-warning export-hidden-note" role="status">
               <EyeOff size={16} aria-hidden="true" />
-              <span>{hiddenCount === 1 ? t("export.hiddenOne") : t("export.hiddenMany", { count: hiddenCount })}</span>
+              <span>{tPlural(hiddenCount, "export.hiddenOne", "export.hiddenMany")}</span>
             </div>
           ) : null}
 
@@ -985,13 +1095,13 @@ export function TopActionPanel({
 
           <footer className="export-dialog-footer">
             {linkedSlicerFormat && linkedFileName ? (
-              exportNameAsksForNewFile(exportName, projectName, linkedFileName, linkedSlicerFormat)
+              exportNameAsksForNewFile(exportName, projectName, linkedFileName, linkedSlicerFormat, linkedRequestedName)
                 ? <span className="export-linked-file" title={exportName}>{t("export.stlNewFile", { name: projectExportFileName(exportNameWithoutEnding(exportName, linkedSlicerFormat), linkedSlicerFormat) })}</span>
                 : <span className="export-linked-file" title={linkedFileName}>{t("export.stlLinkedFile", { name: linkedFileName })}</span>
             ) : null}
             <div>
               {linkedSlicerFormat && linkedFileName ? (
-                <button className="export-shared-button" type="button" onClick={() => onExport(linkedSlicerFormat, exportName, true)} disabled={shapeCount === 0}>
+                <button className="export-shared-button" type="button" onClick={() => onExport(linkedSlicerFormat, exportName, true)} disabled={shapeCount === 0 || stepExporting || lylExporting || drawingExporting || fileExporting}>
                   <span>{t("export.stlSaveAs")}</span>
                 </button>
               ) : null}

@@ -1,3 +1,4 @@
+import { changesLockedOutline } from "@/lib/sketchLock";
 import { addLineIntersectionPoints } from "@/lib/sketchPointRefinement";
 import type { SketchImage, SketchPoint, SketchProfile, SketchSegment } from "@/types/layerling";
 
@@ -53,6 +54,155 @@ export function copySketchSelection(profile: SketchProfile, selection: SketchCli
 }
 
 /**
+ * The profile with a copy of the clipboard moved by the offset added as it is, no crossing lines split: cheap enough
+ * for a preview at every pointer move (#2951).
+ */
+export function appendSketchClipboard(
+  profile: SketchProfile,
+  clipboard: SketchClipboard,
+  offset: { x: number; z: number },
+  createId: IdFactory,
+) {
+  const shift = (value: { x: number; z: number }) => ({ x: value.x + offset.x, z: value.z + offset.z });
+  const pointIdMap = new Map(clipboard.points.map((point) => [point.id, createId("sketch-point")]));
+  // A copy is free to move, as a pasted picture is: the lock of a locked outline stays with the original
+  // (Antigravity round 26).
+  const points = clipboard.points.map(({ locked: _locked, ...point }) => ({
+    ...point,
+    ...shift(point),
+    id: pointIdMap.get(point.id)!,
+    handleIn: point.handleIn ? shift(point.handleIn) : undefined,
+    handleOut: point.handleOut ? shift(point.handleOut) : undefined,
+  }));
+  const segments = clipboard.segments.flatMap((segment) => {
+    const startId = pointIdMap.get(segment.startId);
+    const endId = pointIdMap.get(segment.endId);
+    return startId && endId ? [{ ...segment, id: createId("sketch-segment"), startId, endId }] : [];
+  });
+  const images = clipboard.images.map((image) => ({ ...image, ...shift(image), id: createId("sketch-image"), locked: false }));
+  return {
+    profile: {
+      ...profile,
+      points: [...profile.points, ...points],
+      segments: [...profile.segments, ...segments],
+      images: [...(profile.images ?? []), ...images],
+    },
+    points,
+    segments,
+    images,
+  };
+}
+
+/**
+ * Whether splitting straight-line crossings on `appended` (from `appendSketchClipboard`) would alter a locked outline
+ * of `profile`. Runs `addLineIntersectionPoints` only on straight segments whose boxes overlap a locked straight
+ * segment, so large Alt-drag copy previews stay fast even when a locked outline sits elsewhere in the sketch.
+ */
+export function appendedCopyChangesLockedOutline(profile: SketchProfile, appended: SketchProfile): boolean {
+  const lockedIds = new Set<string>();
+  for (const point of profile.points) if (point.locked) lockedIds.add(point.id);
+  if (!lockedIds.size) return false;
+
+  const pointById = new Map<string, SketchPoint>();
+  for (const point of appended.points) pointById.set(point.id, point);
+  type LineBox = { segment: SketchSegment; minX: number; maxX: number; minZ: number; maxZ: number };
+  const makeBox = (segment: SketchSegment): LineBox | null => {
+    if ((segment.kind && segment.kind !== "line") || segment.construction) return null;
+    const a = pointById.get(segment.startId);
+    const b = pointById.get(segment.endId);
+    if (!a || !b) return null;
+    // Slightly wider than ENDPOINT_EPSILON (1e-7) so every pair lineCandidatePairs considers is kept.
+    const pad = 1e-6 * (Math.abs(b.x - a.x) + Math.abs(b.z - a.z) + 1);
+    const minX = Math.min(a.x, b.x) - pad;
+    const maxX = Math.max(a.x, b.x) + pad;
+    const minZ = Math.min(a.z, b.z) - pad;
+    const maxZ = Math.max(a.z, b.z) + pad;
+    if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minZ) || !Number.isFinite(maxZ)) return null;
+    return { segment, minX, maxX, minZ, maxZ };
+  };
+
+  const lockedBoxes: LineBox[] = [];
+  let unionMinX = Infinity;
+  let unionMaxX = -Infinity;
+  let unionMinZ = Infinity;
+  let unionMaxZ = -Infinity;
+  for (const segment of profile.segments) {
+    if (!lockedIds.has(segment.startId) || !lockedIds.has(segment.endId)) continue;
+    const box = makeBox(segment);
+    if (!box) continue;
+    lockedBoxes.push(box);
+    if (box.minX < unionMinX) unionMinX = box.minX;
+    if (box.maxX > unionMaxX) unionMaxX = box.maxX;
+    if (box.minZ < unionMinZ) unionMinZ = box.minZ;
+    if (box.maxZ > unionMaxZ) unionMaxZ = box.maxZ;
+  }
+  if (!lockedBoxes.length) return false;
+
+  const lockedSegmentIds = new Set(lockedBoxes.map((entry) => entry.segment.id));
+  const candidates: SketchSegment[] = [];
+  let hasExternalOverlap = false;
+  for (const segment of appended.segments) {
+    if (lockedSegmentIds.has(segment.id)) {
+      candidates.push(segment);
+      continue;
+    }
+    if ((segment.kind && segment.kind !== "line") || segment.construction) continue;
+    const a = pointById.get(segment.startId);
+    const b = pointById.get(segment.endId);
+    if (!a || !b) continue;
+    const pad = 1e-6 * (Math.abs(b.x - a.x) + Math.abs(b.z - a.z) + 1);
+    const minX = (a.x < b.x ? a.x : b.x) - pad;
+    const maxX = (a.x > b.x ? a.x : b.x) + pad;
+    const minZ = (a.z < b.z ? a.z : b.z) - pad;
+    const maxZ = (a.z > b.z ? a.z : b.z) + pad;
+    if (maxX < unionMinX || minX > unionMaxX || maxZ < unionMinZ || minZ > unionMaxZ) continue;
+    if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minZ) || !Number.isFinite(maxZ)) continue;
+    for (const locked of lockedBoxes) {
+      if (minX <= locked.maxX && maxX >= locked.minX && minZ <= locked.maxZ && maxZ >= locked.minZ) {
+        candidates.push(segment);
+        hasExternalOverlap = true;
+        break;
+      }
+    }
+  }
+  if (!hasExternalOverlap) {
+    let lockedPairOverlaps = false;
+    for (let i = 0; i < lockedBoxes.length && !lockedPairOverlaps; i += 1) {
+      const a = lockedBoxes[i];
+      for (let j = i + 1; j < lockedBoxes.length; j += 1) {
+        const b = lockedBoxes[j];
+        if (
+          a.segment.startId !== b.segment.startId && a.segment.startId !== b.segment.endId
+          && a.segment.endId !== b.segment.startId && a.segment.endId !== b.segment.endId
+          && a.minX <= b.maxX && a.maxX >= b.minX && a.minZ <= b.maxZ && a.maxZ >= b.minZ
+        ) {
+          lockedPairOverlaps = true;
+          break;
+        }
+      }
+    }
+    if (!lockedPairOverlaps) return false;
+  }
+
+  const subsetPointIds = new Set<string>();
+  for (const segment of candidates) {
+    subsetPointIds.add(segment.startId);
+    subsetPointIds.add(segment.endId);
+  }
+  const subsetPoints = appended.points.filter((point) => subsetPointIds.has(point.id));
+  let count = 0;
+  const refined = addLineIntersectionPoints(
+    { points: subsetPoints, segments: candidates },
+    (prefix) => `lock-check-${prefix}-${count++}`,
+  );
+  const lockedBefore: SketchProfile = {
+    points: subsetPoints.filter((point) => lockedIds.has(point.id)),
+    segments: lockedBoxes.map((entry) => entry.segment),
+  };
+  return changesLockedOutline(lockedBefore, refined);
+}
+
+/**
  * Adds a fresh copy of the clipboard to the profile, moved by the offset.
  * Returns the new profile and the ids of what was added, to select them.
  * Copied images come unlocked: a locked copy could not be moved off the original.
@@ -67,34 +217,22 @@ export function pasteSketchClipboard(
   offset: { x: number; z: number },
   createId: IdFactory,
 ) {
-  const shift = (value: { x: number; z: number }) => ({ x: value.x + offset.x, z: value.z + offset.z });
-  const pointIdMap = new Map(clipboard.points.map((point) => [point.id, createId("sketch-point")]));
-  const points = clipboard.points.map((point) => ({
-    ...point,
-    ...shift(point),
-    id: pointIdMap.get(point.id)!,
-    handleIn: point.handleIn ? shift(point.handleIn) : undefined,
-    handleOut: point.handleOut ? shift(point.handleOut) : undefined,
-  }));
-  const segments = clipboard.segments.flatMap((segment) => {
-    const startId = pointIdMap.get(segment.startId);
-    const endId = pointIdMap.get(segment.endId);
-    return startId && endId ? [{ ...segment, id: createId("sketch-segment"), startId, endId }] : [];
-  });
-  const images = clipboard.images.map((image) => ({ ...image, ...shift(image), id: createId("sketch-image"), locked: false }));
-  const next = addLineIntersectionPoints({
-    ...profile,
-    points: [...profile.points, ...points],
-    segments: [...profile.segments, ...segments],
-    images: [...(profile.images ?? []), ...images],
-  }, createId);
-  // Crossing points all lie on a pasted line, so they belong to the selection.
+  const { profile: appended, points, segments, images } = appendSketchClipboard(profile, clipboard, offset, createId);
+  const next = addLineIntersectionPoints(appended, createId);
+  // Only copied points and crossing points lying on a pasted line belong to the selection
+  // (existing unsplit crossings elsewhere in the profile may also be refined by addLineIntersectionPoints).
   const existingPointIds = new Set(profile.points.map((point) => point.id));
   const firstPasted = segments.length ? next.segments.findIndex((segment) => segment.id === segments[0].id) : -1;
+  const pastedSegments = firstPasted < 0 ? [] : next.segments.slice(firstPasted);
+  const pastedPointIds = new Set(points.map((point) => point.id));
+  for (const segment of pastedSegments) {
+    if (!existingPointIds.has(segment.startId)) pastedPointIds.add(segment.startId);
+    if (!existingPointIds.has(segment.endId)) pastedPointIds.add(segment.endId);
+  }
   return {
     profile: next,
-    pointIds: next.points.filter((point) => !existingPointIds.has(point.id)).map((point) => point.id),
-    segmentIds: firstPasted < 0 ? [] : next.segments.slice(firstPasted).map((segment) => segment.id),
+    pointIds: next.points.filter((point) => pastedPointIds.has(point.id)).map((point) => point.id),
+    segmentIds: pastedSegments.map((segment) => segment.id),
     imageIds: images.map((image) => image.id),
   };
 }
@@ -169,12 +307,15 @@ function edgesTouch(a: Edge, b: Edge, clearance: number) {
 
 function edgeBounds(edges: Edge[]): Bounds | null {
   if (!edges.length) return null;
-  return {
-    minX: Math.min(...edges.map((entry) => entry.minX)),
-    maxX: Math.max(...edges.map((entry) => entry.maxX)),
-    minZ: Math.min(...edges.map((entry) => entry.minZ)),
-    maxZ: Math.max(...edges.map((entry) => entry.maxZ)),
-  };
+  // A loop, not Math.min(...list): a pasted logo or trace has more edges than a call takes (round 31).
+  const bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  edges.forEach((entry) => {
+    if (entry.minX < bounds.minX) bounds.minX = entry.minX;
+    if (entry.maxX > bounds.maxX) bounds.maxX = entry.maxX;
+    if (entry.minZ < bounds.minZ) bounds.minZ = entry.minZ;
+    if (entry.maxZ > bounds.maxZ) bounds.maxZ = entry.maxZ;
+  });
+  return bounds;
 }
 
 /**
@@ -197,14 +338,16 @@ export function freeSketchPasteOffset(profile: SketchProfile, clipboard: SketchC
   const roundUp = (value: number) => Math.max(gap, Math.ceil((value - 1e-9) / gap) * gap);
   const stepX = roundUp(extent.maxX - extent.minX + gap);
   const stepZ = roundUp(extent.maxZ - extent.minZ + gap);
-  const existingEdges = outlineEdges(profile.points, profile.segments);
+  // Sort both edge lists once by minX so each candidate checks touching pairs in a sweep instead of O(n * m).
+  const sortedPasted = [...pastedEdges].sort((a, b) => a.minX - b.minX);
+  const existingEdges = outlineEdges(profile.points, profile.segments).sort((a, b) => a.minX - b.minX);
 
   const fits = (offset: Vec) => {
     if (plate && (
       extent.minX + offset.x < plate.minX || extent.maxX + offset.x > plate.maxX ||
       extent.minZ + offset.z < plate.minZ || extent.maxZ + offset.z > plate.maxZ
     )) return false;
-    const moved = pastedEdges.map((entry) => edge(
+    const moved = sortedPasted.map((entry) => edge(
       { x: entry.from.x + offset.x, z: entry.from.z + offset.z },
       { x: entry.to.x + offset.x, z: entry.to.z + offset.z },
     ));
@@ -213,7 +356,25 @@ export function freeSketchPasteOffset(profile: SketchProfile, clipboard: SketchC
     const nearby = existingEdges.filter((entry) =>
       entry.maxX + PASTE_CLEARANCE >= movedBounds.minX && entry.minX - PASTE_CLEARANCE <= movedBounds.maxX &&
       entry.maxZ + PASTE_CLEARANCE >= movedBounds.minZ && entry.minZ - PASTE_CLEARANCE <= movedBounds.maxZ);
-    return !moved.some((pasted) => nearby.some((existing) => edgesTouch(pasted, existing, PASTE_CLEARANCE)));
+    const active: Edge[] = [];
+    let cursor = 0;
+    for (const pasted of moved) {
+      const limitX = pasted.maxX + PASTE_CLEARANCE;
+      while (cursor < nearby.length && nearby[cursor].minX <= limitX) {
+        active.push(nearby[cursor]);
+        cursor += 1;
+      }
+      let write = 0;
+      for (let index = 0; index < active.length; index += 1) {
+        const existing = active[index];
+        if (existing.maxX + PASTE_CLEARANCE < pasted.minX) continue;
+        active[write] = existing;
+        write += 1;
+        if (edgesTouch(pasted, existing, PASTE_CLEARANCE)) return false;
+      }
+      active.length = write;
+    }
+    return true;
   };
 
   for (let ring = 1; ring <= PASTE_SEARCH_RINGS; ring += 1) {

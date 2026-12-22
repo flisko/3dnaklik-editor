@@ -5,30 +5,170 @@ import * as THREE from "three";
 import { unwatchCachedGeometries, watchCachedGeometries } from "@/lib/cachedGeometryRelease";
 import { installSafariBufferUploads } from "@/lib/safariBufferUploads";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { cameraButtonsFor, leftButtonCameraAction } from "@/lib/cameraMouseButtons";
+import { cameraButtonsFor, guardOrbitCameraDrags, installDragZoom, leftButtonCameraAction } from "@/lib/cameraMouseButtons";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { type AppThemePalette, type ResolvedAppTheme } from "@/lib/appTheme";
 import type { ModelSplitPlane } from "@/lib/modelSplit";
 import { planeCrossingSegments } from "@/lib/splitCutLine";
-import { pinchWheelDelta, wheelZoomDelta } from "@/lib/wheelZoom";
-import { CAMERA_FOV, CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, CAMERA_TARGET, updateCameraViewport } from "@/components/workplane/cameraRig";
+import { askWheelMode, pinchWheelDelta, wheelZoomDelta } from "@/lib/wheelZoom";
+import { CAMERA_FOV, CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, CAMERA_TARGET, applyCameraReach, cameraMaxDistanceOf, sceneReachSpan, stopCameraTurn, updateCameraViewport } from "@/components/workplane/cameraRig";
 import { horizontalPlacementWorkplane, placementWorkplaneIsBase, placementWorkplaneLiesOnBase, placementWorkplaneQuaternion, type PlacementWorkplane } from "@/lib/placementWorkplane";
 import { printerPresetById } from "@/lib/printBed";
-import { firstPlateCornerLabel, plateCenterX, plateCenterZ, plateCount } from "@/lib/buildPlates";
+import { firstPlateCornerLabel, plateCenterX, plateCenterZ, plateCount, platesExtentX, platesExtentZ } from "@/lib/buildPlates";
 import { DEFAULT_WORKPLANE_WORKSPACE, effectiveViewSettings, viewPixelRatio, orbitControlsZoomSpeed, orbitControlsPanSpeed } from "@/lib/workplaneSettings";
-import { axisCrossWidth, mmPerScreenPixel, workplaneGridBandWidths, AXIS_ARROW_COLORS, axisArrowLayout, fillLightPosition, keyLightPosition, sceneLightLevels, shadowBlurRadius, softSceneLightLevels, workplaneGridLayout, workplaneGridLines, workplaneGridPalette, workplaneLabelLayout, workplaneThemePalette, WORKPLANE_LABEL_ASPECT, WORKPLANE_LINE_ELEVATION, type WorkplaneGridLayout } from "@/lib/workplaneGrid";
+import { axisCrossWidth, mmPerScreenPixel, worldLengthForScreenPixels, workplaneGridBandWidths, AXIS_ARROW_COLORS, axisArrowLayout, fillLightPosition, keyLightPosition, sceneLightLevels, shadowBlurRadius, softSceneLightLevels, workplaneGridLayout, workplaneGridLines, workplaneGridPalette, workplaneLabelLayout, workplaneThemePalette, WORKPLANE_LABEL_ASPECT, WORKPLANE_LINE_ELEVATION, type WorkplaneGridLayout } from "@/lib/workplaneGrid";
 import type { WorkplaneWorkspaceSettings } from "@/types/layerling";
 import { pivotKeptAhead, ZOOM_PIVOT_REACH_MM } from "@/lib/zoomPivot";
-import { RENDER_LAYER_SHAPES } from "@/components/workplane/viewportPicking";
-import { RENDER_LAYER_HELPERS, type ShapeRenderRecord, type ThreeState, setObjectRenderLayer, freezeStaticObjectMatrices, disposeChildren, disposeObject } from "@/components/workplane/ViewportOverlays";
-import { RENDER_LAYER_MODIFIERS, RENDER_LAYER_PREVIEWS, clamp, pullModifierEdgeTowardCamera, WORKPLANE_LABEL_FONT_STACK } from "./viewportShapeObjects";
+import { intersectShapeLayer, RENDER_LAYER_SHAPES } from "@/components/workplane/viewportPicking";
+import { RENDER_LAYER_HELPERS, type ShapeRenderRecord, type ThreeState, pointCutAway, setObjectRenderLayer, freezeStaticObjectMatrices, disposeChildren, disposeObject } from "@/components/workplane/ViewportOverlays";
+import { RENDER_LAYER_MODIFIERS, RENDER_LAYER_PREVIEWS, clamp, pullModifierEdgeTowardCamera, shownShapes, WORKPLANE_LABEL_FONT_STACK } from "./viewportShapeObjects";
 import { CAMERA_DAMPING_PER_60HZ_FRAME } from "@/lib/cameraInertia";
+import { resizePickHighlights } from "@/components/workplane/historyPickHighlight";
 
 export const WORKPLANE_WIDTH = 200;
 export const WORKPLANE_DEPTH = 140;
 export const DEFAULT_WORKSPACE = DEFAULT_WORKPLANE_WORKSPACE;
 /** How many pieces the rim of a round plate is drawn with: smooth at any zoom a plate is looked at. */
 const ROUND_PLATE_SEGMENTS = 192;
+const DEFAULT_SHADOW_HALF_EXTENT = 130;
+const DEFAULT_SHADOW_NEAR = 0.5;
+const DEFAULT_SHADOW_FAR = 500;
+const DEFAULT_SHADOW_DISTANCE = 165;
+const DEFAULT_SHADOW_MAP_SIZE = 2048;
+const LARGE_SHADOW_MAP_SIZE = 3072;
+const BASELINE_SHADOW_TEXEL_MM = (DEFAULT_SHADOW_HALF_EXTENT * 2) / DEFAULT_SHADOW_MAP_SIZE;
+const DEFAULT_SHADOW_BIAS = -0.00008;
+const DEFAULT_SHADOW_NORMAL_BIAS = 0.045;
+
+export type KeyLightShadowLayout = {
+  position: { x: number; y: number; z: number };
+  target: { x: number; y: number; z: number };
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  near: number;
+  far: number;
+  mapSize: number;
+  bias: number;
+  normalBias: number;
+};
+
+/**
+ * Fits the directional key light's shadow frustum, map size, bias and light offset to the build plates.
+ * Plates fitting inside the original ±130 mm square (every single plate up to 260 × 260 mm)
+ * keep the exact original frustum, 2048 map size, light position, target and bias so they render bit-identically.
+ * Larger beds and multi-plate layouts centre the light target on the plates' union, tightly bound all plates
+ * up to the bed build height in the light's view frame, and step the shadow map once from 2048 to 3072
+ * (capped by WebGL maxTextureSize) independent of light angle or bodies.
+ */
+export function keyLightShadowLayout(
+  workspace: Pick<WorkspaceSettings, "width" | "depth" | "plates" | "platesPerRow" | "printer" | "lightAzimuth" | "lightElevation">,
+  maxTextureSize = LARGE_SHADOW_MAP_SIZE,
+): KeyLightShadowLayout {
+  const extentX = platesExtentX(workspace);
+  const extentZ = platesExtentZ(workspace);
+  const validExtents = Number.isFinite(extentX.minX)
+    && Number.isFinite(extentX.maxX)
+    && Number.isFinite(extentZ.minZ)
+    && Number.isFinite(extentZ.maxZ);
+  const fitsDefault = !validExtents
+    || (extentX.minX >= -DEFAULT_SHADOW_HALF_EXTENT
+      && extentX.maxX <= DEFAULT_SHADOW_HALF_EXTENT
+      && extentZ.minZ >= -DEFAULT_SHADOW_HALF_EXTENT
+      && extentZ.maxZ <= DEFAULT_SHADOW_HALF_EXTENT);
+  if (fitsDefault) {
+    return {
+      position: keyLightPosition(workspace.lightAzimuth, workspace.lightElevation),
+      target: { x: 0, y: 0, z: 0 },
+      left: -DEFAULT_SHADOW_HALF_EXTENT,
+      right: DEFAULT_SHADOW_HALF_EXTENT,
+      top: DEFAULT_SHADOW_HALF_EXTENT,
+      bottom: -DEFAULT_SHADOW_HALF_EXTENT,
+      near: DEFAULT_SHADOW_NEAR,
+      far: DEFAULT_SHADOW_FAR,
+      mapSize: DEFAULT_SHADOW_MAP_SIZE,
+      bias: DEFAULT_SHADOW_BIAS,
+      normalBias: DEFAULT_SHADOW_NORMAL_BIAS,
+    };
+  }
+
+  const centerX = (extentX.minX + extentX.maxX) / 2;
+  const centerZ = (extentZ.minZ + extentZ.maxZ) / 2;
+  const printer = printerPresetById(workspace.printer);
+  const maxY = Math.max(
+    0,
+    printer && printer.width === workspace.width && printer.depth === workspace.depth
+      ? printer.height
+      : Math.max(workspace.width, workspace.depth),
+  );
+  // Unit vector from target toward the key light, and the exact right/up basis that THREE.Object3D.lookAt builds.
+  const dir = keyLightPosition(workspace.lightAzimuth, workspace.lightElevation, 1);
+  const horiz = Math.hypot(dir.x, dir.z);
+  const rx = horiz > 1e-9 ? dir.z / horiz : 1;
+  const rz = horiz > 1e-9 ? -dir.x / horiz : 0;
+  const ux = dir.y * rz;
+  const uy = horiz;
+  const uz = -dir.y * rx;
+
+  let minCamX = Infinity;
+  let maxCamX = -Infinity;
+  let minCamY = Infinity;
+  let maxCamY = -Infinity;
+  let minDot = Infinity;
+  let maxDot = -Infinity;
+  for (const x of [extentX.minX, extentX.maxX]) {
+    for (const y of [0, maxY]) {
+      for (const z of [extentZ.minZ, extentZ.maxZ]) {
+        const dx = x - centerX;
+        const dz = z - centerZ;
+        const vx = dx * rx + dz * rz;
+        const vy = dx * ux + y * uy + dz * uz;
+        const dot = dx * dir.x + y * dir.y + dz * dir.z;
+        if (vx < minCamX) minCamX = vx;
+        if (vx > maxCamX) maxCamX = vx;
+        if (vy < minCamY) minCamY = vy;
+        if (vy > maxCamY) maxCamY = vy;
+        if (dot < minDot) minDot = dot;
+        if (dot > maxDot) maxDot = dot;
+      }
+    }
+  }
+
+  const pad = Math.max(4, Math.max(maxCamX - minCamX, maxCamY - minCamY) * 0.01);
+  const left = minCamX - pad;
+  const right = maxCamX + pad;
+  const bottom = minCamY - pad;
+  const top = maxCamY + pad;
+  const depthMargin = Math.max(10, (maxDot - minDot) * 0.05);
+  const distance = Math.max(DEFAULT_SHADOW_DISTANCE, maxDot + depthMargin);
+  const near = Math.max(DEFAULT_SHADOW_NEAR, distance - maxDot - depthMargin * 0.5);
+  const far = distance - minDot + depthMargin;
+  const mapSize = Number.isFinite(maxTextureSize) && maxTextureSize > 0
+    ? Math.min(LARGE_SHADOW_MAP_SIZE, Math.floor(maxTextureSize))
+    : LARGE_SHADOW_MAP_SIZE;
+  const span = Math.max(right - left, top - bottom);
+  const texelSize = span / mapSize;
+  const texelScale = Math.max(1, texelSize / BASELINE_SHADOW_TEXEL_MM);
+
+  return {
+    position: {
+      x: centerX + dir.x * distance,
+      y: dir.y * distance,
+      z: centerZ + dir.z * distance,
+    },
+    target: { x: centerX, y: 0, z: centerZ },
+    left,
+    right,
+    top,
+    bottom,
+    near,
+    far,
+    mapSize,
+    bias: DEFAULT_SHADOW_BIAS,
+    normalBias: DEFAULT_SHADOW_NORMAL_BIAS * texelScale,
+  };
+}
 
 /**
  * The normal view zooms towards its pivot and stops at the closest distance
@@ -51,10 +191,14 @@ export function movePivotToDepthUnder(state: ThreeState, ndcX: number, ndcY: num
   state.raycaster.setFromCamera(state.pointer, state.camera);
   const layers = state.raycaster.layers.mask;
   state.raycaster.layers.set(RENDER_LAYER_SHAPES);
-  const hit = state.raycaster.intersectObjects(state.shapeLayer.children, true).find((entry) => (
-    entry.object instanceof THREE.Mesh && entry.object.visible && !(state.sectionPlane && state.sectionPlane.distanceToPoint(entry.point) < -0.001)
-  ));
-  state.raycaster.layers.mask = layers;
+  let hit: THREE.Intersection | undefined;
+  try {
+    hit = intersectShapeLayer(state).find((entry) => (
+      entry.object instanceof THREE.Mesh && entry.object.visible && !pointCutAway(state, entry.point)
+    ));
+  } finally {
+    state.raycaster.layers.mask = layers;
+  }
   const point = hit?.point ?? state.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
   const forward = state.camera.getWorldDirection(new THREE.Vector3());
   // Nothing to zoom towards under the pointer (the sky, a spot past the plate): the pivot stays ahead of the camera.
@@ -65,7 +209,7 @@ export function movePivotToDepthUnder(state: ThreeState, ndcX: number, ndcY: num
   };
   if (!point) { keepAhead(); return; }
   const depth = point.clone().sub(state.camera.position).dot(forward);
-  if (!(depth > 0) || depth > CAMERA_MAX_DISTANCE) { keepAhead(); return; }
+  if (!(depth > 0) || depth > cameraMaxDistanceOf(state)) { keepAhead(); return; }
   const target = state.camera.position.clone().addScaledVector(forward, depth);
   const limits = state.pivotLimits;
   if (limits && (Math.abs(target.x) > limits.halfWidth || Math.abs(target.z) > limits.halfDepth || target.y < limits.minY || target.y > limits.maxY)) { keepAhead(); return; }
@@ -74,6 +218,13 @@ export function movePivotToDepthUnder(state: ThreeState, ndcX: number, ndcY: num
 export const RENDER_LAYER_WORKPLANE = 0;
 
 export type WorkspaceSettings = WorkplaneWorkspaceSettings;
+const lastWorkspaceByState = new WeakMap<ThreeState, WorkspaceSettings>();
+
+/** The pixel ratio the view's settings give on a screen of this density: the second view's window follows it on its own screen. */
+export function viewPixelRatioFor(state: ThreeState, devicePixelRatio: number) {
+  const workspace = lastWorkspaceByState.get(state);
+  return workspace ? viewPixelRatio(workspace, devicePixelRatio) : Math.min(Math.max(1, devicePixelRatio || 1), 2);
+}
 
 export function createThreeScene(host: HTMLDivElement): ThreeState {
   installSafariBufferUploads();
@@ -96,6 +247,7 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   camera.layers.enable(RENDER_LAYER_MODIFIERS);
   camera.layers.enable(RENDER_LAYER_PREVIEWS);
   const controls = new OrbitControls(camera, renderer.domElement);
+  installDragZoom(controls);
   controls.enableDamping = true;
   controls.dampingFactor = CAMERA_DAMPING_PER_60HZ_FRAME;
   controls.rotateSpeed = 0.58;
@@ -122,14 +274,17 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   const key = new THREE.DirectionalLight("#ffffff", 3.1);
   key.position.set(70, 130, 75);
   key.castShadow = true;
-  key.shadow.camera.left = -130;
-  key.shadow.camera.right = 130;
-  key.shadow.camera.top = 130;
-  key.shadow.camera.bottom = -130;
+  key.shadow.camera.left = -DEFAULT_SHADOW_HALF_EXTENT;
+  key.shadow.camera.right = DEFAULT_SHADOW_HALF_EXTENT;
+  key.shadow.camera.top = DEFAULT_SHADOW_HALF_EXTENT;
+  key.shadow.camera.bottom = -DEFAULT_SHADOW_HALF_EXTENT;
+  key.shadow.camera.near = DEFAULT_SHADOW_NEAR;
+  key.shadow.camera.far = DEFAULT_SHADOW_FAR;
+  key.shadow.camera.updateProjectionMatrix();
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.bias = -0.00008;
-  key.shadow.normalBias = 0.045;
-  scene.add(key);
+  key.shadow.bias = DEFAULT_SHADOW_BIAS;
+  key.shadow.normalBias = DEFAULT_SHADOW_NORMAL_BIAS;
+  scene.add(key, key.target);
 
   const fill = new THREE.DirectionalLight("#c8f4ff", 1.2);
   fill.position.set(-95, 45, -60);
@@ -175,7 +330,10 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   const modifierLayer = new THREE.Group();
   modifierLayer.name = "EdgeModifier";
   modifierLayer.layers.set(RENDER_LAYER_MODIFIERS);
-  scene.add(workplaneLayer, workplanePreviewLayer, shapeLayer, helperLayer, splitLayer, transformGuideLayer, moveDimensionLayer, originDimensionLayer, cornerRulerLayer, modifierLayer);
+  const flushHatchLayer = new THREE.Group();
+  flushHatchLayer.name = "FlushHatch";
+  flushHatchLayer.layers.set(RENDER_LAYER_PREVIEWS);
+  scene.add(workplaneLayer, workplanePreviewLayer, shapeLayer, flushHatchLayer, helperLayer, splitLayer, transformGuideLayer, moveDimensionLayer, originDimensionLayer, cornerRulerLayer, modifierLayer);
 
   const raycaster = new THREE.Raycaster();
   raycaster.params.Line = { threshold: 1.15 };
@@ -186,6 +344,8 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   const resize = () => {
     const width = Math.max(1, host.clientWidth);
     const height = Math.max(1, host.clientHeight);
+    const pixelRatio = viewPixelRatioFor(state, window.devicePixelRatio);
+    if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height);
     updateCameraViewport(state.camera, width, height);
     [state.transformGuideLayer, state.moveDimensionLayer, state.originDimensionLayer, state.cornerRulerLayer, state.modifierLayer].forEach((layer) => {
@@ -199,6 +359,7 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
         });
       });
     });
+    resizePickHighlights(state, width, height);
     state.needsRender = true;
   };
 
@@ -217,6 +378,7 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
     originDimensionLayer,
     cornerRulerLayer,
     modifierLayer,
+    flushHatchLayer,
     shapeRecords: new Map<string, ShapeRenderRecord>(),
     officialShapeLayerActive: false,
     raycaster,
@@ -238,55 +400,18 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   const requestRender = () => {
     state.needsRender = true;
   };
-  /*
-   * Pointers that steer the camera right now. A mouse button let go outside
-   * the window never sends its pointerup on a Mac, and the controls went on
-   * panning or turning with the next move, the plate "hanging" on the mouse
-   * until another middle click (forum). So a move without that button held,
-   * or the window losing focus, ends the drag as the missing pointerup would.
-   */
-  const cameraPointers = new Map<number, PointerEvent>();
-  const endCameraDrag = (pointerId: number) => {
-    const started = cameraPointers.get(pointerId);
-    cameraPointers.delete(pointerId);
-    const PointerEventConstructor = renderer.domElement.ownerDocument.defaultView?.PointerEvent;
-    if (!started || !PointerEventConstructor) return;
-    renderer.domElement.dispatchEvent(new PointerEventConstructor("pointerup", {
-      bubbles: true,
-      cancelable: true,
-      pointerId,
-      pointerType: started.pointerType,
-      isPrimary: started.isPrimary,
-      button: started.button,
-      buttons: 0,
-      clientX: started.clientX,
-      clientY: started.clientY,
-    }));
-  };
-  const releaseLostCameraDrags = (event: PointerEvent) => {
-    cameraPointers.forEach((started, pointerId) => {
-      // `buttons` bit for the button that started it: left 1, right 2, middle 4.
-      const bit = started.button === 1 ? 4 : started.button === 2 ? 2 : 1;
-      if (event.pointerId === pointerId && (event.buttons & bit) === 0) endCameraDrag(pointerId);
-    });
-  };
-  const releaseAllCameraDrags = () => {
-    [...cameraPointers.keys()].forEach(endCameraDrag);
-  };
   const configureLayerlingMouseButtons = (event: PointerEvent) => {
-    // A pen (graphics tablet) steers the camera like a mouse: its barrel button is button 2.
-    if (event.pointerType !== "touch" && (event.button === 1 || event.button === 2 || (event.button === 0 && (event.ctrlKey || event.metaKey)))) {
-      cameraPointers.set(event.pointerId, event);
-    }
     // Ctrl or Cmd with the left button moves the view (#654), see leftButtonCameraAction.
     controls.mouseButtons.LEFT = leftButtonCameraAction(event);
-    Object.assign(controls.mouseButtons, cameraButtonsFor(state.mouseScheme));
+    Object.assign(controls.mouseButtons, cameraButtonsFor(state.mouseScheme, event));
+    // A zoom by dragging comes closer to what lies under the pointer, as the wheel does.
+    if (event.button === 1 && controls.mouseButtons.MIDDLE === THREE.MOUSE.DOLLY) pullPivotTo(event);
   };
-  const resetLayerlingMouseButtons = (event?: PointerEvent) => {
-    if (event) cameraPointers.delete(event.pointerId);
+  const resetLayerlingMouseButtons = () => {
     controls.mouseButtons.LEFT = null;
     Object.assign(controls.mouseButtons, cameraButtonsFor(state.mouseScheme));
   };
+  const cameraDragGuard = guardOrbitCameraDrags(controls, renderer.domElement, { onReset: resetLayerlingMouseButtons });
   /*
    * A left drag on empty space turns the view in the slicer scheme (#1013). The view only knows the press hit nothing
    * after OrbitControls has seen it with the left button switched off, so the turn is started here by hand: on the
@@ -295,7 +420,7 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   type OrbitInternals = { _isTrackingPointer: (event: PointerEvent) => boolean; _onPointerDown: (event: PointerEvent) => void; _onMouseDown: (event: PointerEvent) => void };
   const turnWithLeftButton = (event: PointerEvent) => {
     const orbit = controls as unknown as OrbitInternals;
-    cameraPointers.set(event.pointerId, event);
+    cameraDragGuard.track(event);
     controls.enabled = true;
     controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
     if (orbit._isTrackingPointer(event)) orbit._onMouseDown(event);
@@ -342,8 +467,11 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   };
   const SAFARI_GESTURES = ["gesturestart", "gesturechange", "gestureend"] as const;
   const pullPivotToSurface = (event: WheelEvent) => {
-    if (event.deltaY >= 0) return;
+    if (event.deltaY < 0) pullPivotTo(event);
+  };
+  const pullPivotTo = (event: MouseEvent) => {
     const rect = renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     movePivotToDepthUnder(state, ((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
   };
   // A mouse notch counts as one whatever number the browser sends for it (#331): the step that stands
@@ -363,17 +491,23 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   controls.addEventListener("change", requestRender);
   // Any camera input (drag, wheel, touch) takes over from a view cube turn that is still running.
   const cancelCameraTurn = () => {
-    state.cameraTurn = null;
+    stopCameraTurn(state);
   };
   controls.addEventListener("start", cancelCameraTurn);
+  // The 3D mouse through 3DxWare may turn the view over the top, upside down (navlibCamera.ts); a turn with the mouse or
+  // a finger sets it upright again first, as their own turn cannot go over the top.
+  const uprightForMouseTurn = () => {
+    const turning = (controls as unknown as { state: number }).state;
+    if (state.camera.up.y < 0 && (turning === 0 || turning === 3 || turning === 6)) state.camera.up.set(0, 1, 0);
+  };
+  controls.addEventListener("start", uprightForMouseTurn);
   SAFARI_GESTURES.forEach((name) => renderer.domElement.addEventListener(name, preventSafariGesture));
   renderer.domElement.addEventListener("pointerdown", configureLayerlingMouseButtons, { capture: true });
-  renderer.domElement.addEventListener("pointerup", resetLayerlingMouseButtons);
-  renderer.domElement.addEventListener("pointercancel", resetLayerlingMouseButtons);
   renderer.domElement.addEventListener("contextmenu", preventContextMenu);
   renderer.domElement.addEventListener("wheel", requestRender, { passive: true });
-  renderer.domElement.addEventListener("wheel", pullPivotToSurface, { passive: true, capture: true });
+  // Counted first: it has to read deltaMode before anything reads deltaY, see wheelZoomDelta.
   renderer.domElement.addEventListener("wheel", countWheelNotch, { passive: true, capture: true });
+  renderer.domElement.addEventListener("wheel", pullPivotToSurface, { passive: true, capture: true });
   renderer.domElement.addEventListener("wheel", endWheelNotch, { passive: true });
   renderer.domElement.addEventListener("pointerdown", requestRender);
   // A lost context (the GPU reset, the machine slept, a tab put away on an iPad) is kept by three.js itself, which
@@ -381,19 +515,21 @@ export function createThreeScene(host: HTMLDivElement): ThreeState {
   // stays blank after that until something moves. The restored context asks for a frame.
   renderer.domElement.addEventListener("webglcontextrestored", requestRender);
   const ownWindow = renderer.domElement.ownerDocument.defaultView;
-  ownWindow?.addEventListener("pointermove", releaseLostCameraDrags, { capture: true });
-  ownWindow?.addEventListener("blur", releaseAllCameraDrags);
+  // Over an overlay of the view React gets the wheel first and sends it on from there, see askWheelMode.
+  const askModeBeforeReact = (event: WheelEvent) => {
+    if (event.target instanceof Node && renderer.domElement.closest(".workplane-wrap")?.contains(event.target)) askWheelMode(event);
+  };
+  ownWindow?.addEventListener("wheel", askModeBeforeReact, { capture: true, passive: true });
   state.disposeInteractionListeners = () => {
-    ownWindow?.removeEventListener("pointermove", releaseLostCameraDrags, { capture: true });
-    ownWindow?.removeEventListener("blur", releaseAllCameraDrags);
+    controls.removeEventListener("start", uprightForMouseTurn);
+    cameraDragGuard.dispose();
+    ownWindow?.removeEventListener("wheel", askModeBeforeReact, { capture: true });
     renderer.domElement.removeEventListener("wheel", pullPivotToSurface, { capture: true });
     renderer.domElement.removeEventListener("wheel", countWheelNotch, { capture: true });
     renderer.domElement.removeEventListener("wheel", endWheelNotch);
     controls.removeEventListener("change", requestRender);
     controls.removeEventListener("start", cancelCameraTurn);
     renderer.domElement.removeEventListener("pointerdown", configureLayerlingMouseButtons, { capture: true });
-    renderer.domElement.removeEventListener("pointerup", resetLayerlingMouseButtons);
-    renderer.domElement.removeEventListener("pointercancel", resetLayerlingMouseButtons);
     renderer.domElement.removeEventListener("contextmenu", preventContextMenu);
     renderer.domElement.removeEventListener("wheel", requestRender);
     renderer.domElement.removeEventListener("pointerdown", requestRender);
@@ -425,6 +561,7 @@ export function rebuildWorkplane(
   state.scene.background = new THREE.Color(palette.sceneBackground);
   // Fast mode turns shadows, edge lines and camera inertia off together, and draws fewer pixels.
   const view = effectiveViewSettings(workspace);
+  lastWorkspaceByState.set(state, workspace);
   state.renderer.shadowMap.enabled = view.showShadows;
   state.controls.enableDamping = view.cameraInertia;
   const pixelRatio = viewPixelRatio(workspace, window.devicePixelRatio);
@@ -434,16 +571,49 @@ export function rebuildWorkplane(
   state.lights.key.intensity = lightLevels.key;
   state.lights.fill.intensity = lightLevels.fill;
   state.lights.head.intensity = lightLevels.head;
-  state.lights.key.shadow.intensity = workspace.shadowStrength / 100;
-  state.lights.key.shadow.radius = shadowBlurRadius(workspace.shadowSoftness);
-  const keyPosition = keyLightPosition(workspace.lightAzimuth, workspace.lightElevation);
-  state.lights.key.position.set(keyPosition.x, keyPosition.y, keyPosition.z);
+  const key = state.lights.key;
+  key.shadow.intensity = workspace.shadowStrength / 100;
+  key.shadow.radius = shadowBlurRadius(workspace.shadowSoftness);
+  const maxTextureSize = state.renderer?.capabilities?.maxTextureSize ?? LARGE_SHADOW_MAP_SIZE;
+  const shadowLayout = keyLightShadowLayout(workspace, maxTextureSize);
+  key.position.set(shadowLayout.position.x, shadowLayout.position.y, shadowLayout.position.z);
+  key.target.position.set(shadowLayout.target.x, shadowLayout.target.y, shadowLayout.target.z);
+  if (!key.target.parent) state.scene.add(key.target);
+  key.target.updateMatrixWorld();
+  const shadowCamera = key.shadow.camera;
+  if (
+    shadowCamera.left !== shadowLayout.left
+    || shadowCamera.right !== shadowLayout.right
+    || shadowCamera.top !== shadowLayout.top
+    || shadowCamera.bottom !== shadowLayout.bottom
+    || shadowCamera.near !== shadowLayout.near
+    || shadowCamera.far !== shadowLayout.far
+  ) {
+    shadowCamera.left = shadowLayout.left;
+    shadowCamera.right = shadowLayout.right;
+    shadowCamera.top = shadowLayout.top;
+    shadowCamera.bottom = shadowLayout.bottom;
+    shadowCamera.near = shadowLayout.near;
+    shadowCamera.far = shadowLayout.far;
+    shadowCamera.updateProjectionMatrix();
+  }
+  if (key.shadow.mapSize.x !== shadowLayout.mapSize || key.shadow.mapSize.y !== shadowLayout.mapSize) {
+    key.shadow.mapSize.set(shadowLayout.mapSize, shadowLayout.mapSize);
+    if (key.shadow.map) {
+      key.shadow.map.depthTexture?.dispose();
+      key.shadow.map.dispose();
+      key.shadow.map = null;
+    }
+  }
+  key.shadow.bias = shadowLayout.bias;
+  key.shadow.normalBias = shadowLayout.normalBias;
   // The fill light stays opposite the main light, so the side facing away is not left black.
   const fillPosition = fillLightPosition(workspace.lightAzimuth);
   state.lights.fill.position.set(fillPosition.x, fillPosition.y, fillPosition.z);
   state.needsRender = true;
   state.controls.zoomSpeed = orbitControlsZoomSpeed(workspace.zoomSpeed);
   state.controls.panSpeed = orbitControlsPanSpeed(workspace.panSpeed);
+  applyCameraReach(state, sceneReachSpan(workspace, shownShapes(state), state.focusReach));
   state.mouseScheme = workspace.mouseScheme;
   Object.assign(state.controls.mouseButtons, cameraButtonsFor(workspace.mouseScheme));
 
@@ -622,8 +792,10 @@ export function syncWorkplaneHoverPreview(
     state.scene.add(layer);
   }
   if (!workplane) {
-    layer.visible = false;
-    state.needsRender = true;
+    if (layer.visible) {
+      layer.visible = false;
+      state.needsRender = true;
+    }
     return;
   }
 
@@ -643,7 +815,7 @@ export function syncWorkplaneHoverPreview(
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
+        polygonOffsetUnits: -4,
       }),
     );
     patch.rotation.x = -Math.PI / 2;
@@ -739,7 +911,7 @@ export function syncShapeWorkplanePreview(
         depthWrite: false,
         polygonOffset: true,
         polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
+        polygonOffsetUnits: -4,
       }),
     );
     patch.rotation.x = -Math.PI / 2;
@@ -938,7 +1110,7 @@ export function createWorkplaneLabel(
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+      polygonOffsetUnits: -3,
     }),
   );
   label.name = "WorkplaneLabel";
@@ -1087,7 +1259,7 @@ export function bandsFromSegments(segments: Array<[number, number, number, numbe
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
+    polygonOffsetUnits: -3,
   }));
   bands.renderOrder = crossings?.order ?? 1;
   return bands;
@@ -1179,8 +1351,8 @@ export function updateSectionPlaneHelper(
     });
     const quad = new THREE.Mesh(quadGeom, quadMat);
     quad.name = "SectionPlaneQuad";
-    // Always after the see-through bodies, so its tint does not change with the view.
-    quad.renderOrder = 2;
+    // Always after see-through bodies (0), FlushHatch (1), and selected edges (2), so its tint does not flip with the view.
+    quad.renderOrder = 3;
 
     const borderGeom = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-0.5, -0.5, 0),
@@ -1196,7 +1368,7 @@ export function updateSectionPlaneHelper(
       depthWrite: false,
     });
     const border = new THREE.LineLoop(borderGeom, borderMat);
-    border.renderOrder = 3;
+    border.renderOrder = 4;
     border.name = "SectionPlaneBorder";
 
     helper.add(quad);
@@ -1269,20 +1441,98 @@ export function splitCutOutlinePoints(state: ThreeState, plane: ModelSplitPlane,
  */
 export type SplitConnectorMarks = {
   points: ReadonlyArray<readonly [number, number, number]>;
+  /** The normal of the plane each point lies on, where the planes face different ways; otherwise the plane's normal. */
+  normals?: ReadonlyArray<readonly [number, number, number]>;
   radius: number;
   /** The pin at each point as a see-through body (connectorPinGhost): its radius and how far it reaches along the plane's normal and against it. */
   pin?: { radius: number; above: number; below: number } | null;
   /** A lip's two edges on the plane, each a closed outline. */
   lips?: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>>;
-  tongues?: ReadonlyArray<{ foot: ReadonlyArray<readonly [number, number, number]>; top: ReadonlyArray<readonly [number, number, number]>; rise: readonly [number, number, number] }>;
+  tongues?: ReadonlyArray<{ foot: ReadonlyArray<readonly [number, number, number]>; top: ReadonlyArray<readonly [number, number, number]>; rise: readonly [number, number, number]; pressed?: boolean }>;
+  /** Interlocking teeth as 3D wave ribbons along the cut seam. */
+  teeth?: ReadonlyArray<{ front: ReadonlyArray<readonly [number, number, number]>; back: ReadonlyArray<readonly [number, number, number]> }>;
+  /** The spots set by hand (Discussion #2695), on the plane: each a small cross, also where it got no connector. */
+  spots?: ReadonlyArray<readonly [number, number, number]>;
 };
+
+/**
+ * Screen-space dimensions of the split plane's drag arrow in CSS pixels (Discussion #2681):
+ * built in pixel units and scaled each frame by mm-per-pixel so it stays readable on small parts
+ * without turning into a giant arrow over long ones, keeping Issue #2429's proportions and halo.
+ */
+export const SPLIT_ARROW_GROUP_NAME = "SplitPlaneArrow";
+export const SPLIT_ARROW_LENGTH_PX = 80;
+const SPLIT_ARROW_MIN_HEAD_PX = 12;
+const SPLIT_ARROW_MIN_CONE_WIDTH_PX = 10;
+const SPLIT_ARROW_MIN_SHAFT_RADIUS_PX = 1.4;
+const SPLIT_ARROW_MIN_HALO_GROW_PX = 1.7;
+const SPLIT_ARROW_FALLBACK_MM = 12;
+
+const splitArrowCenter = new THREE.Vector3();
+const splitArrowCameraPos = new THREE.Vector3();
+const splitArrowCameraLook = new THREE.Vector3();
+const splitArrowViewport = new THREE.Vector2();
+
+/**
+ * Scales the split plane's drag arrow (shaft, cone, halo and hit ball) to keep SPLIT_ARROW_LENGTH_PX CSS pixels
+ * long at the current camera and viewport height. Works for both perspective and orthographic cameras, and for
+ * both the main 3D view and the second view.
+ */
+export function updateSplitPlaneArrowScale(
+  container: THREE.Object3D | null | undefined,
+  camera: THREE.Camera | null | undefined,
+  viewportHeight: number,
+) {
+  if (!container || !camera) return;
+  const arrowRoot = container.getObjectByName(SPLIT_ARROW_GROUP_NAME);
+  if (!arrowRoot) return;
+  camera.updateMatrixWorld();
+  arrowRoot.getWorldPosition(splitArrowCenter);
+  let worldLength = SPLIT_ARROW_FALLBACK_MM;
+  if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+    const persp = camera as THREE.PerspectiveCamera;
+    camera.getWorldPosition(splitArrowCameraPos);
+    camera.getWorldDirection(splitArrowCameraLook);
+    const depth = splitArrowCenter.sub(splitArrowCameraPos).dot(splitArrowCameraLook);
+    worldLength = worldLengthForScreenPixels(
+      { perspective: true, fovDegrees: persp.fov, zoom: persp.zoom },
+      depth,
+      viewportHeight,
+      SPLIT_ARROW_LENGTH_PX,
+      SPLIT_ARROW_FALLBACK_MM,
+    );
+  } else if ((camera as THREE.OrthographicCamera).isOrthographicCamera) {
+    const ortho = camera as THREE.OrthographicCamera;
+    worldLength = worldLengthForScreenPixels(
+      { perspective: false, top: ortho.top, bottom: ortho.bottom, zoom: ortho.zoom },
+      0,
+      viewportHeight,
+      SPLIT_ARROW_LENGTH_PX,
+      SPLIT_ARROW_FALLBACK_MM,
+    );
+  }
+  const nextScale = worldLength / SPLIT_ARROW_LENGTH_PX;
+  if (Math.abs(arrowRoot.scale.x - nextScale) <= 1e-9) return;
+  arrowRoot.scale.setScalar(nextScale);
+  arrowRoot.updateMatrixWorld(true);
+}
+
+/** The way a connector mark faces: along the normal of the plane its point lies on, where the marks carry one. */
+function splitMarkNormal(plane: ModelSplitPlane, marks: SplitConnectorMarks, index: number) {
+  const own = marks.normals?.[index];
+  return new THREE.Vector3(...(own ?? plane.normal)).normalize();
+}
+
+/** Half the length of each arm of the cross that marks a connector spot set by hand, in mm. */
+const SPLIT_SPOT_ARM = 2;
 
 export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane | null, handleActive = false, selectedIds: readonly string[] = [], connectorMarks: SplitConnectorMarks | null = null, stretchLength: number | null = null, stretchFlipped = false) {
   if (!state) return;
+  const hadPlane = state.splitLayer.visible || state.splitLayer.children.length > 0;
   disposeChildren(state.splitLayer);
   if (!plane) {
     state.splitLayer.visible = false;
-    state.needsRender = true;
+    if (hadPlane) state.needsRender = true;
     return;
   }
 
@@ -1338,46 +1588,56 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
   cross.renderOrder = 902;
   root.add(cross);
 
-  // Into more pieces the planes stand where the count puts them (Discussion #2244): no arrow to drag them by.
-  const evenly = Boolean(plane.others?.length);
-  const normalLength = Math.max(8, size * 0.18);
-  const headLength = Math.max(2.5, normalLength * 0.18);
-  // The arrow (Issue #2429): the orange of the other handles, with a light halo all round as the rotate arrows have, so it
-  // reads on red, grey and white alike. Drawn as bodies, not as a one-pixel line, so the halo has something to surround.
-  const shaftLength = normalLength - headLength;
-  const coneWidth = Math.max(2.2, normalLength * 0.14);
+  // Into more pieces the planes stand where the count puts them (Discussion #2244), and to fit the printer where the plate
+  // puts them: no arrow to drag them by.
+  const evenly = Boolean(plane.fixed || plane.others?.length);
   // Stretch turned round (Discussion #2428): the arrow points to the side that moves, behind the plane.
   const side = stretchFlipped ? -1 : 1;
   // Made only where they are shown: with the planes spread evenly they were built and dropped on every update.
   if (!evenly) {
+    // The arrow (Issue #2429, Discussion #2681): the orange of the other handles, with a light halo all round as the
+    // rotate arrows have, so it reads on red, grey and white alike. Built in CSS-pixel units and scaled per frame by
+    // updateSplitPlaneArrowScale so its size on screen stays constant regardless of the part's length or zoom.
+    const arrowLength = SPLIT_ARROW_LENGTH_PX;
+    const headLength = Math.max(SPLIT_ARROW_MIN_HEAD_PX, arrowLength * 0.18);
+    const shaftLength = arrowLength - headLength;
+    const coneWidth = Math.max(SPLIT_ARROW_MIN_CONE_WIDTH_PX, arrowLength * 0.14);
+    const shaftRadius = Math.max(SPLIT_ARROW_MIN_SHAFT_RADIUS_PX, arrowLength * 0.018);
+    const haloGrow = Math.max(SPLIT_ARROW_MIN_HALO_GROW_PX, arrowLength * 0.022);
+
+    const arrowRoot = new THREE.Group();
+    arrowRoot.name = SPLIT_ARROW_GROUP_NAME;
     const normalGuide = new THREE.Group();
     const arrowParts = (color: string, grow: number, order: number) => {
       const material = new THREE.MeshBasicMaterial({ color, transparent: true, depthTest: false, depthWrite: false });
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(Math.max(0.3, normalLength * 0.018) + grow, Math.max(0.3, normalLength * 0.018) + grow, shaftLength, 12), material);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(shaftRadius + grow, shaftRadius + grow, shaftLength, 12), material);
       shaft.rotation.x = Math.PI / 2;
-      shaft.position.set(0, 0, -normalLength / 2 + shaftLength / 2);
+      shaft.position.set(0, 0, -arrowLength / 2 + shaftLength / 2);
       const cone = new THREE.Mesh(new THREE.ConeGeometry(coneWidth / 2 + grow, headLength + grow, 16), material);
       cone.rotation.x = Math.PI / 2;
-      cone.position.set(0, 0, normalLength / 2 - headLength / 2);
+      cone.position.set(0, 0, arrowLength / 2 - headLength / 2);
       shaft.renderOrder = order;
       cone.renderOrder = order;
       shaft.raycast = () => {};
       cone.raycast = () => {};
       return [shaft, cone];
     };
-    normalGuide.add(...arrowParts("#fffcf7", Math.max(0.5, normalLength * 0.022), 902.5), ...arrowParts(handleActive ? "#f0973a" : "#d3710c", 0, 903));
+    normalGuide.add(...arrowParts("#fffcf7", haloGrow, 902.5), ...arrowParts(handleActive ? "#f0973a" : "#d3710c", 0, 903));
     if (stretchFlipped) normalGuide.rotation.x = Math.PI;
-    root.add(normalGuide);
+    arrowRoot.add(normalGuide);
 
-    // The cone alone is a small target; this invisible ball around it takes the
+    // The cone alone is a small target; this invisible ball around it (~22 px radius on screen) takes the
     // pointer for dragging the plane along its normal.
     const handleHit = new THREE.Mesh(
       new THREE.SphereGeometry(headLength * 1.5, 12, 8),
       new THREE.MeshBasicMaterial({ visible: false }),
     );
-    handleHit.position.set(0, 0, side * (normalLength / 2 - headLength / 2));
+    handleHit.position.set(0, 0, side * (arrowLength / 2 - headLength / 2));
     handleHit.userData.splitPlaneHandle = true;
-    root.add(handleHit);
+    arrowRoot.add(handleHit);
+
+    arrowRoot.scale.setScalar(SPLIT_ARROW_FALLBACK_MM / arrowLength);
+    root.add(arrowRoot);
   }
 
   // Stretch (Discussion #2235): a second, dashed outline on the arrow's side, as far from the plane as the length. Made
@@ -1461,10 +1721,10 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
     const disc = new THREE.CircleGeometry(connectorMarks.radius, 48);
     const ringMaterial = new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 1, depthTest: false });
     const discMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
-    const facing = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...plane.normal).normalize());
     const marks = new THREE.Group();
     marks.name = "SplitConnectorMarks";
-    connectorMarks.points.forEach((point) => {
+    connectorMarks.points.forEach((point, index) => {
+      const facing = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), splitMarkNormal(plane, connectorMarks, index));
       const outlineLoop = new THREE.LineLoop(ring, ringMaterial);
       const fill = new THREE.Mesh(disc, discMaterial);
       [outlineLoop, fill].forEach((mark) => {
@@ -1474,6 +1734,26 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
         mark.layers.set(RENDER_LAYER_PREVIEWS);
         marks.add(mark);
       });
+    });
+    state.splitLayer.add(marks);
+  }
+  // The spots set by hand as small crosses on the plane, in the plane's orange, so one that got no connector shows as well.
+  if (connectorMarks?.spots?.length) {
+    const arm = SPLIT_SPOT_ARM;
+    const { u, v } = plane.preview;
+    const cross = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(...u).multiplyScalar(-arm), new THREE.Vector3(...u).multiplyScalar(arm),
+      new THREE.Vector3(...v).multiplyScalar(-arm), new THREE.Vector3(...v).multiplyScalar(arm),
+    ]);
+    const crossMaterial = new THREE.LineBasicMaterial({ color: "#ff8a00", transparent: true, opacity: 1, depthTest: false });
+    const marks = new THREE.Group();
+    marks.name = "SplitSpotMarks";
+    connectorMarks.spots.forEach((point) => {
+      const mark = new THREE.LineSegments(cross, crossMaterial);
+      mark.position.set(point[0], point[1], point[2]);
+      mark.renderOrder = 907;
+      mark.layers.set(RENDER_LAYER_PREVIEWS);
+      marks.add(mark);
     });
     state.splitLayer.add(marks);
   }
@@ -1490,11 +1770,11 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
     const bodyMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
     const bodyEdgeMaterial = new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.85, depthTest: false });
     const bodyEdges = new THREE.EdgesGeometry(body);
-    const normal = new THREE.Vector3(...plane.normal).normalize();
-    const along = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
     const ghosts = new THREE.Group();
     ghosts.name = "SplitPinGhosts";
-    connectorMarks.points.forEach((point) => {
+    connectorMarks.points.forEach((point, index) => {
+      const normal = splitMarkNormal(plane, connectorMarks, index);
+      const along = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
       [new THREE.Mesh(body, bodyMaterial), new THREE.LineSegments(bodyEdges, bodyEdgeMaterial)].forEach((ghost) => {
         ghost.position.set(point[0], point[1], point[2]).addScaledVector(normal, (pin.above - pin.below) / 2);
         ghost.quaternion.copy(along);
@@ -1520,7 +1800,8 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
   /*
    * A dovetail's tongues as their outlines on the plane: the foot filled faintly like a dowel's ring, the wide top a
    * fainter line about it. Each also stands out of the plane as the see-through body it will be, and an arrow at each end
-   * shows the way the halves slide together along it (Discussion #2129).
+   * shows the way the halves slide together along it (Discussion #2129). Grip fins are shown the same way, without the
+   * arrows: their halves are pressed straight together.
    */
   if (connectorMarks?.tongues?.length) {
     const footMaterial = new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 1, depthTest: false });
@@ -1532,7 +1813,7 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
     const bodyMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
     const bodyEdgeMaterial = new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.85, depthTest: false });
     const arrowColor = new THREE.Color("#ffffff");
-    connectorMarks.tongues.forEach(({ foot, top, rise }) => {
+    connectorMarks.tongues.forEach(({ foot, top, rise, pressed }) => {
       const fill = new THREE.BufferGeometry().setFromPoints(corners(foot));
       fill.setIndex([0, 1, 2, 0, 2, 3]);
       // The body: its foot on the plane, its wide top lifted out of it by the tongue's depth.
@@ -1543,7 +1824,8 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
       const marksOfTongue: THREE.Object3D[] = [
         new THREE.Mesh(fill, fillMaterial),
         new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners(foot)), footMaterial),
-        new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners(top)), topMaterial),
+        // Grip fins are pressed straight in: their tip is shown where it is, on the body, not as an outline on the plane.
+        ...(pressed ? [] : [new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(corners(top)), topMaterial)]),
         new THREE.Mesh(body, bodyMaterial),
         bodyEdges,
       ];
@@ -1551,13 +1833,17 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
       const [start, end] = [corners([foot[0], foot[3]]), corners([foot[1], foot[2]])].map(([a, b]) => a.add(b).multiplyScalar(0.5));
       const along = end.clone().sub(start);
       const length = along.length();
-      if (length > 1e-6) {
+      if (length > 1e-6 && !pressed) {
         along.normalize();
         const lift = new THREE.Vector3(rise[0], rise[1], rise[2]).multiplyScalar(0.5);
         const arrowLength = Math.min(20, Math.max(5, length / 4));
         const gap = Math.min(2, arrowLength / 4);
         [[end, along], [start, along.clone().negate()]].forEach(([from, way]) => {
           const arrow = new THREE.ArrowHelper(way, from.clone().add(lift).addScaledVector(way, gap), arrowLength, arrowColor, arrowLength * 0.35, arrowLength * 0.25);
+          // three.js gives every ArrowHelper the same line and cone geometry; clearing the split layer disposes what it
+          // holds, so each arrow gets copies of its own (the shared ones were only uploaded again, Antigravity round 32).
+          arrow.line.geometry = arrow.line.geometry.clone();
+          arrow.cone.geometry = arrow.cone.geometry.clone();
           arrow.traverse((part) => {
             const material = (part as THREE.Mesh).material as THREE.Material | undefined;
             if (material) {
@@ -1578,8 +1864,52 @@ export function syncSplitPlane(state: ThreeState | null, plane: ModelSplitPlane 
     });
     state.splitLayer.add(marks);
   }
+  if (connectorMarks?.teeth?.length) {
+    const edgeMaterial = new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.95, depthTest: false });
+    const ribMaterial = new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.5, depthTest: false });
+    const surfaceMaterial = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthTest: false, depthWrite: false });
+    const marks = new THREE.Group();
+    marks.name = "SplitTeethMarks";
+    connectorMarks.teeth.forEach(({ front, back }) => {
+      if (front.length < 2 || front.length !== back.length) return;
+      const frontVecs = front.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const backVecs = back.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const frontLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(frontVecs), edgeMaterial);
+      const backLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(backVecs), edgeMaterial);
+      const ribPoints: THREE.Vector3[] = [];
+      const quadPositions: number[] = [];
+      const quadIndices: number[] = [];
+      for (let index = 0; index < frontVecs.length; index += 1) {
+        ribPoints.push(frontVecs[index], backVecs[index]);
+        quadPositions.push(frontVecs[index].x, frontVecs[index].y, frontVecs[index].z);
+        quadPositions.push(backVecs[index].x, backVecs[index].y, backVecs[index].z);
+        if (index + 1 < frontVecs.length) {
+          const a = index * 2;
+          const b = a + 1;
+          const c = a + 2;
+          const d = a + 3;
+          quadIndices.push(a, c, b, b, c, d);
+        }
+      }
+      const ribs = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ribPoints), ribMaterial);
+      const surfaceGeo = new THREE.BufferGeometry();
+      surfaceGeo.setAttribute("position", new THREE.Float32BufferAttribute(quadPositions, 3));
+      surfaceGeo.setIndex(quadIndices);
+      const surface = new THREE.Mesh(surfaceGeo, surfaceMaterial);
+      [surface, frontLine, backLine, ribs].forEach((part) => {
+        part.renderOrder = 906;
+        part.layers.set(RENDER_LAYER_PREVIEWS);
+        marks.add(part);
+      });
+    });
+    state.splitLayer.add(marks);
+  }
   // The layer was rebuilt: its matrices are current at once, or a pointer move before the next frame would pick the arrow at the origin.
   state.splitLayer.updateMatrixWorld(true);
+  if (state.camera && state.renderer) {
+    state.renderer.getSize(splitArrowViewport);
+    updateSplitPlaneArrowScale(state.splitLayer, state.camera, splitArrowViewport.y);
+  }
   state.splitLayer.visible = true;
   state.needsRender = true;
 }
@@ -1600,4 +1930,24 @@ export function disposeViewportScene(scene: THREE.Object3D, renderer: Pick<THREE
   unwatchCachedGeometries(scene);
   renderer.dispose();
   renderer.forceContextLoss();
+}
+
+/**
+ * Three.js OrbitControls.disconnect() removes its capture-phase keydown listener from `domElement.getRootNode()`.
+ * When React runs a useEffect cleanup on unmount, `domElement` has already been detached from the document, so
+ * `getRootNode()` returns the detached subtree root instead of `ownerDocument`, leaking the listener on `document`
+ * and retaining the entire detached viewport/editor DOM tree. Remove from `ownerDocument` as well.
+ */
+export function disposeOrbitControls(controls: OrbitControls) {
+  const dom = controls.domElement as HTMLElement | null;
+  const doc = dom?.ownerDocument ?? null;
+  const internal = controls as unknown as {
+    _interceptControlDown?: EventListener;
+    _interceptControlUp?: EventListener;
+  };
+  controls.dispose();
+  if (doc) {
+    if (internal._interceptControlDown) doc.removeEventListener("keydown", internal._interceptControlDown, { capture: true });
+    if (internal._interceptControlUp) doc.removeEventListener("keyup", internal._interceptControlUp, { capture: true });
+  }
 }

@@ -41,7 +41,10 @@ export function exactOfferFitsOffThread(positions: ArrayLike<number>): Promise<b
       resolve(false);
       return;
     }
+    let done = false;
     const finish = (fits: boolean) => {
+      if (done) return;
+      done = true;
       clearTimeout(timer);
       worker.terminate();
       resolve(fits);
@@ -55,10 +58,15 @@ export function exactOfferFitsOffThread(positions: ArrayLike<number>): Promise<b
         if (buildsDiffer(BUILD_ID, message.build)) finish(false);
         return;
       }
-      finish((message as ExactOfferResponse).fits === true);
+      finish(Boolean(message && typeof message === "object" && (message as ExactOfferResponse).fits === true));
     };
     worker.onerror = () => finish(false);
-    const copy = Float32Array.from(positions);
-    worker.postMessage({ positions: copy } satisfies ExactOfferRequest, [copy.buffer]);
+    worker.onmessageerror = () => finish(false);
+    try {
+      const copy = Float32Array.from(positions);
+      worker.postMessage({ positions: copy } satisfies ExactOfferRequest, [copy.buffer]);
+    } catch {
+      finish(false);
+    }
   });
 }

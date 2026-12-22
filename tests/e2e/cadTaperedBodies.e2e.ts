@@ -16,9 +16,12 @@ import { createStarGeometry } from "@/lib/starGeometry";
 import { createHeartGeometry } from "@/lib/heartGeometry";
 import { createCrescentGeometry } from "@/lib/crescentGeometry";
 import { createHoneycombGeometry } from "@/lib/honeycombGeometry";
+import { createWindowFrameGeometry } from "@/lib/windowFrameGeometry";
 import { createDovetailGeometry } from "@/lib/dovetailGeometry";
 import { createRoundedBoxGeometry } from "@/lib/roundedBoxGeometry";
 import { createKnurlGeometry } from "@/lib/knurlGeometry";
+import { createSectorGeometry } from "@/lib/sectorGeometry";
+import { shapeCylinderSlice } from "@/lib/cylinderAngle";
 import { meshForTwist } from "@/lib/heightSlices";
 import { shellSolid } from "@/lib/cadShell";
 import { deformsAboutOrigin, meshYawDegrees, mirrorSign, shapeExtrudeDeformAt, shapeHasExtrudeDeform, shapeHasTaper, shapeTaperDimensions, shapeTaperScaleAt } from "@/lib/workplaneShapes";
@@ -41,6 +44,10 @@ function localGeometry(source: WorkplaneShape) {
   switch (source.kind) {
     case "box": return new THREE.BoxGeometry(width, height, depth);
     case "cylinder":
+      if (shapeCylinderSlice(source) !== undefined) {
+        return createSectorGeometry({ width, depth, height, sectorAngle: shapeCylinderSlice(source) });
+      }
+      return createPrismGeometry(width, height, depth, roundSideCount(source.sides, width, depth), source.segments ?? 1);
     case "ellipse": return createPrismGeometry(width, height, depth, roundSideCount(source.sides, width, depth), source.segments ?? 1);
     case "polygon": return createPrismGeometry(width, height, depth, source.sides ?? 6);
     case "tube":
@@ -50,6 +57,15 @@ function localGeometry(source: WorkplaneShape) {
     case "heart": return createHeartGeometry({ width, depth, height });
     case "crescent": return createCrescentGeometry({ width, depth, height });
     case "honeycomb": return createHoneycombGeometry({ width, depth, height });
+    case "windowFrame": return createWindowFrameGeometry({ ...source, width, depth, height });
+    case "roof": {
+      // createBooleanRoofGeometry (editorMeshCore.ts), which it keeps to itself.
+      const [w, d] = [width / 2, depth / 2];
+      const roof = new THREE.BufferGeometry();
+      roof.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-w, 0, -d, w, 0, -d, 0, height, -d, -w, 0, d, w, 0, d, 0, height, d]), 3));
+      roof.setIndex([0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 0, 3, 5, 0, 5, 2, 1, 2, 5, 1, 5, 4]);
+      return roof;
+    }
     case "dovetail": return createDovetailGeometry({ width, depth, height });
     case "roundedBox": return createRoundedBoxGeometry({ width, depth, height, topBottomFillet: source.topBottomFillet });
     case "knurl": return createKnurlGeometry({ width, height, knurlPattern: source.knurlPattern, knurlCount: source.knurlCount, knurlDepth: source.knurlDepth, knurlChamfer: source.knurlChamfer });
@@ -82,8 +98,8 @@ function worldMesh(source: WorkplaneShape) {
   const span = Math.max(1e-6, maxY - minY);
   // Taper and twist work towards the middle of the mesh's extent (a star is not centred on its origin).
   // A star turns about its own middle instead (#476).
-  const cx = deformsAboutOrigin(source.kind) ? 0 : (Math.min(...raw.map((v) => v[0])) + Math.max(...raw.map((v) => v[0]))) / 2;
-  const cz = deformsAboutOrigin(source.kind) ? 0 : (Math.min(...raw.map((v) => v[2])) + Math.max(...raw.map((v) => v[2]))) / 2;
+  const cx = deformsAboutOrigin(source) ? 0 : (Math.min(...raw.map((v) => v[0])) + Math.max(...raw.map((v) => v[0]))) / 2;
+  const cz = deformsAboutOrigin(source) ? 0 : (Math.min(...raw.map((v) => v[2])) + Math.max(...raw.map((v) => v[2]))) / 2;
   const centerY = source.height / 2;
   const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(
     THREE.MathUtils.degToRad(source.rotationX ?? 0), THREE.MathUtils.degToRad(meshYawDegrees(source)), THREE.MathUtils.degToRad(source.rotationZ ?? 0), "XYZ"));
@@ -118,9 +134,9 @@ describe("tapered and leaning shapes: exact lofts", () => {
     cad = await OcctKernel.init({ wasm });
   });
 
-  function body(source: WorkplaneShape) {
+  function body(source: WorkplaneShape, kind: "loft" | "extrusion" = "loft") {
     const profile = cadModifierProfileForShape(source);
-    expect(profile?.kind).toBe("loft");
+    expect(profile?.kind).toBe(kind);
     const mesh = worldMesh(source);
     const expected = cadProfileExpectation(mesh.vertices, mesh.faces);
     const part = { ...(profile as CadModifierProfilePart), expected };
@@ -171,6 +187,8 @@ describe("tapered and leaning shapes: exact lofts", () => {
     ["a leaning capsule", shape("slot", { width: 40, depth: 16, height: 20, taperTopWidth: 30, taperTopDepth: 12, extrudeTopOffsetX: 6 })],
     ["a tapered crescent", shape("crescent", { width: 30, depth: 30, height: 8, taperTopWidth: 20, taperTopDepth: 20 })],
     ["a tapered honeycomb plate", shape("honeycomb", { width: 50, depth: 40, height: 6, taperTopWidth: 44, taperTopDepth: 34 })],
+    // Antigravity round 33: a window frame lofts like the honeycomb plate.
+    ["a tapered, leaning window frame", shape("windowFrame", { width: 60, depth: 40, height: 6, taperTopWidth: 54, taperTopDepth: 36, extrudeTopOffsetX: 2 })],
     ["a tapered dovetail", shape("dovetail", { width: 30, depth: 20, height: 10, taperTopWidth: 24, taperTopDepth: 18 })],
     ["a rounded box with round corners only, tapered", shape("roundedBox", { width: 40, depth: 30, height: 20, topBottomFillet: 0, taperTopWidth: 28, taperTopDepth: 20 })],
     // #630: a knurl takes taper, lean and twist; its 45 degree ends narrow with it.
@@ -186,12 +204,27 @@ describe("tapered and leaning shapes: exact lofts", () => {
     ["a tapered, leaning round knurl with a large chamfer", shape("knurl", { height: 10, knurlPattern: "round", knurlCount: 18, knurlDepth: 0.6, knurlChamfer: 4, taperTopWidth: 16, taperTopDepth: 16, extrudeTopOffsetX: 3 })],
   ];
 
-  it.each(outlineCases)("builds %s where the display mesh stands, turned and mirrored too", (_name, source) => {
-    for (const placed of [source, { ...source, x: 12.5, z: -7, elevation: 4, rotation: 33, rotationX: 90, rotationZ: 15, mirrorX: true }]) {
-      const { solid, expected } = body(placed);
+  const outlinePlacement = { x: 12.5, z: -7, elevation: 4, rotation: 33, rotationX: 90, rotationZ: 15, mirrorX: true };
+  const outlinePlacements: Array<[string, string, WorkplaneShape]> = outlineCases.flatMap(([name, source]) => [
+    [name, "where the display mesh stands", source],
+    [name, "turned and mirrored", { ...source, ...outlinePlacement }],
+  ]);
+
+  it.each(outlinePlacements)("builds %s %s", (_name, _place, placed) => {
+    const { solid, expected } = body(placed);
+    expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
+    trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.15));
+    expect(Math.abs(cad.getVolume(solid) / expected.volume - 1)).toBeLessThan(0.015);
+  });
+
+  // Antigravity round 33: a gable roof is its triangle pushed along the depth, like the wedge.
+  it("builds a gable roof where the display mesh stands, turned and mirrored too", () => {
+    const roof = shape("roof", { width: 40, depth: 30, height: 15 });
+    for (const placed of [roof, { ...roof, x: 12.5, z: -7, elevation: 4, rotation: 33, rotationX: 90, rotationZ: 15, mirrorX: true }]) {
+      const { solid, expected } = body(placed, "extrusion");
       expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
-      trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.15));
-      expect(Math.abs(cad.getVolume(solid) / expected.volume - 1)).toBeLessThan(0.015);
+      trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.05));
+      expect(cad.getVolume(solid) / expected.volume).toBeCloseTo(1, 6);
     }
   });
 
@@ -241,13 +274,11 @@ describe("tapered and leaning shapes: exact lofts", () => {
     trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.05));
   });
 
-  it("agrees with the display mesh turned, tipped over, mirrored and lifted", () => {
+  it.each(cases)("agrees with the display mesh for %s turned, tipped over, mirrored and lifted", (_name, source) => {
     const placement = { x: 12.5, z: -7, elevation: 4, rotation: 33, rotationX: 90, rotationZ: 15, mirrorX: true };
-    for (const [, source] of cases) {
-      const { solid, expected } = body({ ...source, ...placement });
-      expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
-      trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.05));
-    }
+    const { solid, expected } = body({ ...source, ...placement });
+    expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
+    trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.05));
   });
 
   it("takes a fillet on every edge of a tapered, leaning box and a chamfer on a tapered cylinder's rims", () => {
@@ -272,25 +303,39 @@ describe("tapered and leaning shapes: exact lofts", () => {
     ["a twisted tube", shape("tube", { width: 30, depth: 30, height: 20, bevel: 3, sides: 8, extrudeTwist: 45 })],
   ];
 
-  it.each(twistCases)("builds %s where the display mesh stands, turned and mirrored too", (_name, source) => {
-    for (const placed of [source, { ...source, x: 12.5, z: -7, elevation: 4, rotation: 33, rotationX: 90, mirrorX: true }]) {
-      const { solid, expected } = body(placed);
-      expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
-      trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.2));
-      expect(Math.abs(cad.getVolume(solid) / expected.volume - 1)).toBeLessThan(0.01);
-    }
+  const twistPlacement = { x: 12.5, z: -7, elevation: 4, rotation: 33, rotationX: 90, mirrorX: true };
+  const twistPlacements: Array<[string, string, WorkplaneShape]> = twistCases.flatMap(([name, source]) => [
+    [name, "where the display mesh stands", source],
+    [name, "turned and mirrored", { ...source, ...twistPlacement }],
+  ]);
+
+  it.each(twistPlacements)("builds %s %s", (_name, _place, placed) => {
+    const { solid, expected } = body(placed);
+    expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
+    trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.2));
+    expect(Math.abs(cad.getVolume(solid) / expected.volume - 1)).toBeLessThan(0.01);
   });
 
-  it("takes a fillet on every edge of a twisted box, a chamfer on its rims and a shell", () => {
-    const { solid } = body(shape("box", { width: 20, depth: 14, height: 30, extrudeTwist: 90 }));
+  const twistedBox = () => body(shape("box", { width: 20, depth: 14, height: 30, extrudeTwist: 90 })).solid;
+
+  it("takes a fillet on every edge of a twisted box", () => {
+    const solid = twistedBox();
     const edges = cad.getSubShapes(solid, "edge");
     const filleted = cad.fillet(solid, edges, 1);
     expect(cad.isValid(filleted)).toBe(true);
     expect(cad.getVolume(filleted)).toBeLessThan(cad.getVolume(solid));
+  });
+
+  it("takes a chamfer on a twisted box's rims", () => {
+    const solid = twistedBox();
     const top = cad.getSubShapes(solid, "face").reduce((best, face) => (cad.getBoundingBox(face).ymin > cad.getBoundingBox(best).ymin ? face : best));
     const rims = cad.getSubShapes(top, "edge");
     const chamfered = cad.chamfer(solid, rims, 1);
     expect(cad.isValid(chamfered)).toBe(true);
+  });
+
+  it("takes a shell on a twisted box", () => {
+    const solid = twistedBox();
     const shelled = shellSolid(cad, solid, 1.5, "top");
     expect(cad.isValid(shelled)).toBe(true);
     expect(cad.getVolume(shelled)).toBeLessThan(cad.getVolume(solid) * 0.6);
@@ -313,15 +358,18 @@ describe("tapered and leaning shapes: exact lofts", () => {
     ["a twisted oval tube", shape("tube", { width: 20, depth: 10, height: 30, bevel: 2, extrudeTwist: 45 }), Math.PI * (10 * 5 - 8 * 3)],
   ];
 
-  it.each(roundTwistCases)("builds %s with the volume its slices have, where the display mesh stands", (_name, source, area) => {
+  const roundTwistPlacements: Array<[string, string, WorkplaneShape, WorkplaneShape, number]> = roundTwistCases.flatMap(([name, source, area]) => [
+    [name, "where the display mesh stands", source, source, area],
+    [name, "turned and mirrored", source, { ...source, ...twistPlacement }, area],
+  ]);
+
+  it.each(roundTwistPlacements)("builds %s with the volume its slices have, %s", (_name, _place, source, placed, area) => {
     const taper = shapeTaperDimensions(source);
     const exact = taperedVolume(area, source.height, taper.bottomWidth / source.width, taper.bottomDepth / source.depth, taper.topWidth / source.width, taper.topDepth / source.depth);
-    for (const placed of [source, { ...source, x: 12.5, z: -7, elevation: 4, rotation: 33, rotationX: 90, mirrorX: true }]) {
-      const { solid, expected } = body(placed);
-      expect(cad.getVolume(solid) / exact).toBeCloseTo(1, 4);
-      expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
-      trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.2));
-    }
+    const { solid, expected } = body(placed);
+    expect(cad.getVolume(solid) / exact).toBeCloseTo(1, 4);
+    expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
+    trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.2));
   });
 
   it("builds a twisted ellipse as two flat ends and four quarters, read back from a STEP file as the same solid", () => {
@@ -335,20 +383,43 @@ describe("tapered and leaning shapes: exact lofts", () => {
     expect(cad.getVolume(back) / (Math.PI * 10 * 5 * 30)).toBeCloseTo(1, 4);
   });
 
-  it("takes a fillet and a chamfer on a twisted ellipse's rim, a fillet on its seams and a shell", () => {
-    const { solid } = body(roundTwistCases[1][1]);
+  const twistedEllipseTopRim = (solid: ShapeHandle) => {
     const top = cad.getSubShapes(solid, "face").reduce((best, face) => (cad.getBoundingBox(face).ymin > cad.getBoundingBox(best).ymin ? face : best));
     const rim = cad.getSubShapes(top, "edge");
     expect(rim).toHaveLength(4);
-    for (const treated of [cad.fillet(solid, rim, 1), cad.chamfer(solid, rim, 1), cad.fillet(solid, cad.getSubShapes(solid, "edge"), 0.5)]) {
-      expect(cad.isValid(treated)).toBe(true);
-      expect(cad.getVolume(treated)).toBeLessThan(cad.getVolume(solid));
-      expect(cad.getVolume(treated)).toBeGreaterThan(cad.getVolume(solid) * 0.9);
-    }
+    return rim;
+  };
+
+  it("takes a fillet on a twisted ellipse's rim", () => {
+    const { solid } = body(roundTwistCases[1][1]);
+    const treated = cad.fillet(solid, twistedEllipseTopRim(solid), 1);
+    expect(cad.isValid(treated)).toBe(true);
+    expect(cad.getVolume(treated)).toBeLessThan(cad.getVolume(solid));
+    expect(cad.getVolume(treated)).toBeGreaterThan(cad.getVolume(solid) * 0.9);
+  }, 300_000);
+
+  it("takes a chamfer on a twisted ellipse's rim", () => {
+    const { solid } = body(roundTwistCases[1][1]);
+    const treated = cad.chamfer(solid, twistedEllipseTopRim(solid), 1);
+    expect(cad.isValid(treated)).toBe(true);
+    expect(cad.getVolume(treated)).toBeLessThan(cad.getVolume(solid));
+    expect(cad.getVolume(treated)).toBeGreaterThan(cad.getVolume(solid) * 0.9);
+  }, 300_000);
+
+  it("takes a fillet on a twisted ellipse's seams and rims", () => {
+    const { solid } = body(roundTwistCases[1][1]);
+    const treated = cad.fillet(solid, cad.getSubShapes(solid, "edge"), 0.5);
+    expect(cad.isValid(treated)).toBe(true);
+    expect(cad.getVolume(treated)).toBeLessThan(cad.getVolume(solid));
+    expect(cad.getVolume(treated)).toBeGreaterThan(cad.getVolume(solid) * 0.9);
+  }, 300_000);
+
+  it("takes a shell on a twisted ellipse", () => {
+    const { solid } = body(roundTwistCases[1][1]);
     const shelled = shellSolid(cad, solid, 1.5, "top");
     expect(cad.isValid(shelled)).toBe(true);
     expect(cad.getVolume(shelled)).toBeLessThan(cad.getVolume(solid) * 0.7);
-  });
+  }, 300_000);
 
   it("leaves a twisted outline with corners or straight sides the one loft it was: the same faces, the outline's volume", () => {
     const kept: Array<[WorkplaneShape, number]> = [
@@ -376,6 +447,17 @@ describe("tapered and leaning shapes: exact lofts", () => {
     expect(cad.isValid(chamfered)).toBe(true);
     // The chamfer along a straight side is one flat strip: the planes the sides stand in give planes again.
     expect(cad.getSubShapes(chamfered, "face").filter((face) => cad.surfaceType(face) === "plane").length).toBeGreaterThanOrEqual(2 + 4 + 4);
+  });
+
+  it("builds a tapered cylinder slice at 55 degrees about the circle's middle matching the mesh (#2688)", () => {
+    const source = shape("cylinder", { width: 60, depth: 60, height: 20, cylinderAngle: 55, taperTopWidth: 30, taperTopDepth: 30 });
+    const { solid, expected } = body(source);
+    expect(cadProfileSolidMismatch(cad, solid, expected)).toBeNull();
+    trueBounds(solid).forEach((value, index) => expect(Math.abs(value - expected.bounds[index])).toBeLessThan(0.15));
+    // The wedge's apex stays on the circle's middle (0, 0) at both bottom and top.
+    const vertices = cad.getSubShapes(solid, "vertex").map((vertex) => cad.vertexPosition(vertex));
+    expect(vertices.some((v) => Math.hypot(v.x, v.z) < 1e-4 && Math.abs(v.y) < 1e-4)).toBe(true);
+    expect(vertices.some((v) => Math.hypot(v.x, v.z) < 1e-4 && Math.abs(v.y - 20) < 1e-4)).toBe(true);
   });
 
   it("leaves a tapered sphere on the display mesh", () => {

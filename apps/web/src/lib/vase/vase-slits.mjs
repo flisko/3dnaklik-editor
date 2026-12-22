@@ -21,7 +21,7 @@ export const REINFORCE = { keine: 'Keine', rippen: 'Rippen innen', doppelwand: '
  * `coords(v)`: [x, y, z] of a point. Locked (no pattern): slit walls, webs, the floor of the slits
  * and the inner wall. Returns the points of the lowest ring (for the bottom).
  */
-export function slitBody({ p, segments, rows, bottom, outer, inner, tris, addVertex, coords, locked }) {
+export function slitBody({ p, segments, rows, bottom, outer, inner, tris, addVertex, coords, locked, clampSlits = false }) {
   const J = segments
   const mode = p.reinforce
   const w = p.slitWidth
@@ -39,12 +39,29 @@ export function slitBody({ p, segments, rows, bottom, outer, inner, tris, addVer
   }
   const byCol = new Map(slits.map((s) => [s.col, s]))
   const at = (r, th, z) => addVertex(r * Math.cos(th), r * Math.sin(th), z)
+  const maxShift = Math.min(0.9, 0.45 * ((2 * Math.PI) / J))
+  const dthHalf = Math.PI / J
+  const cosH = Math.cos(dthHalf), sinH = Math.sin(dthHalf)
+  // Distance from the axis along ray phi to the chord between column col and col + 1 at sideways offset `side`.
+  const chordX = (r0, r1, side) => {
+    const x0 = r0 * cosH, y0 = -r0 * sinH
+    const x1 = r1 * cosH, y1 = r1 * sinH
+    const dy = y1 - y0
+    if (Math.abs(dy) < 1e-12) return Math.min(x0, x1)
+    const u = Math.max(0, Math.min(1, (side - y0) / dy))
+    return x0 + u * (x1 - x0)
+  }
   // Point on the line at distance `side` (mm, sideways) beside the ray phi, at distance rho from the axis.
-  const onLine = (rho, phi, side, z) => addVertex(rho * Math.cos(phi) - side * Math.sin(phi), rho * Math.sin(phi) + side * Math.cos(phi), z)
+  const onLine = (rho, phi, side, z) => {
+    const cap = Math.max(1e-4, rho * Math.sin(maxShift))
+    const s = Math.max(-cap, Math.min(cap, side))
+    return addVertex(rho * Math.cos(phi) - s * Math.sin(phi), rho * Math.sin(phi) + s * Math.cos(phi), z)
+  }
   // Point of a contour where it crosses the line at distance `side` beside the ray phi.
   const onContour = (radius, phi, side, z) => {
     const r0 = radius(phi, z)
-    const th = phi + Math.asin(Math.max(-0.9, Math.min(0.9, side / r0)))
+    const raw = Math.asin(Math.max(-0.9, Math.min(0.9, side / Math.max(r0, 1e-6))))
+    const th = phi + Math.max(-maxShift, Math.min(maxShift, raw))
     return at(radius(th, z), th, z)
   }
   /** A ring at height z: points counter-clockwise (material on the left) and their kinds. */
@@ -55,8 +72,11 @@ export function slitBody({ p, segments, rows, bottom, outer, inner, tris, addVer
     const start = through ? through.col + 1 : 0
     const tipDepth = (s) => {
       const ro = outer(s.phi, z)
-      if (mode === 'rippen') return Math.max(ro * 0.3, ro - Math.min(p.reinforceDepth, ro * 0.7))
-      return inner(s.phi, z) + bond
+      const cap = ro > 0.45 ? ro - 0.4 : ro * 0.5
+      if (mode === 'rippen') return Math.min(cap, Math.max(ro * 0.3, ro - Math.min(p.reinforceDepth, ro * 0.7)))
+      const ri = inner(s.phi, z)
+      const raw = ri + bond
+      return raw <= cap ? raw : Math.max(ri + (ro - ri) * 0.25, Math.min(cap, ro - 0.05))
     }
     // Outside, all the way round, starting at the through slit.
     if (through) push(onContour(outer, through.phi, w / 2, z), 'M')
@@ -76,7 +96,21 @@ export function slitBody({ p, segments, rows, bottom, outer, inner, tris, addVer
           const t = byCol.get((jj - 1 + J) % J)
           if (t && t.kind === 'innen') {
             // Slit from the inside: inner edge, outwards to just short of the outer wall, and back.
-            const rho = outer(t.phi, z) - bond
+            const ro = outer(t.phi, z)
+            const ri = inner(t.phi, z)
+            const cap = ro > 0.45 ? ro - 0.4 : ro * 0.5
+            let rho = Math.max(ri + (ro - ri) * 0.25, Math.min(cap, ro - bond))
+            if (clampSlits) {
+              // Keep the tip behind the outer chord between adjacent columns only when it actually crosses it.
+              const sEff = Math.min(w / 2, Math.max(1e-4, rho * Math.sin(maxShift)))
+              const r0 = outer((2 * Math.PI * t.col) / J, z)
+              const r1 = outer((2 * Math.PI * ((t.col + 1) % J)) / J, z)
+              const chordOuter = Math.min(chordX(r0, r1, -sEff), chordX(r0, r1, sEff))
+              if (rho >= chordOuter) {
+                const safeOuter = chordOuter - 0.15
+                rho = Math.max(ri + Math.min(0.1, Math.max(0, (safeOuter - ri) * 0.5)), safeOuter)
+              }
+            }
             push(onContour(inner, t.phi, w / 2, z), 'I')
             push(onLine(rho, t.phi, w / 2, z), 'T')
             push(onLine(rho, t.phi, -w / 2, z), 'T')
@@ -88,7 +122,18 @@ export function slitBody({ p, segments, rows, bottom, outer, inner, tris, addVer
       }
       push(onContour(outer, s.phi, -w / 2, z), 'M')
       if (full) {
-        const rho = tipDepth(s)
+        let rho = tipDepth(s)
+        if (clampSlits && mode === 'doppelwand') {
+          const sEff = Math.min(w / 2, Math.max(1e-4, rho * Math.sin(maxShift)))
+          const ir0 = inner((2 * Math.PI * s.col) / J, z)
+          const ir1 = inner((2 * Math.PI * ((s.col + 1) % J)) / J, z)
+          const chordInner = Math.max(chordX(ir0, ir1, -sEff), chordX(ir0, ir1, sEff))
+          if (rho <= chordInner) {
+            const ro = outer(s.phi, z)
+            const cap = ro > 0.45 ? ro - 0.4 : ro * 0.5
+            rho = Math.min(cap, chordInner + 0.15)
+          }
+        }
         push(onLine(rho, s.phi, -w / 2, z), 'T')
         push(onLine(rho, s.phi, w / 2, z), 'T')
       }

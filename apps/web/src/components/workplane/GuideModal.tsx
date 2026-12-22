@@ -4,6 +4,7 @@ import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { BookOpen, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useModalDialog } from "@/lib/useModalDialog";
+import { markEscapeHandled } from "@/lib/escapeHandled";
 import { isSaveShortcut } from "@/lib/keyPressed";
 import { useMovablePanel } from "@/lib/useMovablePanel";
 import { guideHref, type GuideChapter } from "@/lib/guideLinks";
@@ -44,7 +45,7 @@ function guideSections(sharedStore: boolean): GuideSection[] {
     {
       title: "guide.group.select",
       chapter: "select",
-      lines: ["guide.select.click", "guide.select.position", "guide.select.group", "guide.select.align", "guide.select.pivot", "guide.select.layFlat", "guide.select.carry", "guide.select.mateFaces", "guide.select.matePoint", "guide.select.holePattern", "guide.select.threadInsert", "guide.select.magnetPocket", "guide.select.faceTool", "guide.select.supportRib", "guide.select.overhangs", "guide.select.printCheck", "guide.select.pattern", "guide.select.notes", "guide.select.history"],
+      lines: ["guide.select.click", "guide.select.position", "guide.select.group", "guide.select.align", "guide.select.pivot", "guide.select.layFlat", "guide.select.alignFrame", "guide.select.carry", "guide.select.mateFaces", "guide.select.matePoint", "guide.select.holePattern", "guide.select.threadInsert", "guide.select.magnetPocket", "guide.select.faceTool", "guide.select.supportRib", "guide.select.overhangs", "guide.select.printCheck", "guide.select.pattern", "guide.select.notes", "guide.select.history"],
     },
     {
       title: "guide.group.measure",
@@ -149,8 +150,10 @@ export function GuideModal({ onClose, sharedStore = false, sketchMode = false }:
         // Saving stays with the editor; stopped here, the browser would offer to save the web page.
         if (isSaveShortcut(event)) return;
         event.stopPropagation();
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
           event.preventDefault();
+          event.nativeEvent.stopPropagation();
+          markEscapeHandled(event.nativeEvent);
           onClose();
         }
       }}
@@ -206,7 +209,7 @@ export function GuideModal({ onClose, sharedStore = false, sketchMode = false }:
           </div>
         </div>
       </div>
-      <button className="workspace-modal-backdrop" aria-label={t("guide.close")} onClick={onClose} />
+      <button type="button" tabIndex={-1} className="workspace-modal-backdrop" aria-label={t("guide.close")} onClick={onClose} />
     </div>
   );
 }

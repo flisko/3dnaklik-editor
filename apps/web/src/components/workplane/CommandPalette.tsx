@@ -4,6 +4,7 @@ import { Search, X } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
+import { markEscapeHandled } from "@/lib/escapeHandled";
 import { keyLabel } from "@/lib/keyNames";
 import { pressedKey } from "@/lib/keyPressed";
 import { rememberCommand, searchCommands } from "@/lib/commandSearch";
@@ -25,6 +26,8 @@ export type PaletteCommand = {
   /** A picture instead of an icon, for shapes. */
   image?: string;
   enabled: boolean;
+  /** Why a disabled command cannot run right now (e.g. locked selection), shown as tooltip and when tried. */
+  reason?: string | null;
   /** A tool that is switched on right now. */
   active?: boolean;
   /** Only listed once something is typed, like the bodies of a design - too many for the empty list. */
@@ -66,7 +69,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
   const listRef = useRef<HTMLUListElement | null>(null);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
-  const [blocked, setBlocked] = useState(false);
+  const [blockedReason, setBlockedReason] = useState<string | null>(null);
   const [recentIds, setRecentIds] = useState<string[]>(readRecent);
   const typing = query.trim().length > 0;
   // An empty field lists what was used last on top, then everything in toolbar
@@ -95,7 +98,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
   const choose = (command: PaletteCommand | undefined) => {
     if (!command) return;
     if (!command.enabled) {
-      setBlocked(true);
+      setBlockedReason(command.reason || t("palette.disabled"));
       return;
     }
     if (!command.transient) {
@@ -110,7 +113,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
 
   const move = (step: number) => {
     if (results.length === 0) return;
-    setBlocked(false);
+    setBlockedReason(null);
     setIndex((value) => (Math.min(value, results.length - 1) + step + results.length) % results.length);
   };
 
@@ -147,6 +150,10 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Escape" || ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && pressedKey(event) === "k")) {
             event.preventDefault();
+            if (event.key === "Escape") {
+              event.nativeEvent.stopPropagation();
+              markEscapeHandled(event.nativeEvent);
+            }
             onClose();
           } else if (event.key === "ArrowDown") {
             event.preventDefault();
@@ -188,7 +195,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
             onChange={(event) => {
               setQuery(event.currentTarget.value);
               setIndex(0);
-              setBlocked(false);
+              setBlockedReason(null);
             }}
           />
           <GuideHelpLink section="commandSearch" />
@@ -213,6 +220,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
                   role="option"
                   aria-selected={position === current}
                   aria-disabled={!command.enabled}
+                  title={!command.enabled && command.reason ? command.reason : undefined}
                   className={`command-palette-item${position === current ? " selected" : ""}${command.enabled ? "" : " disabled"}${command.active ? " active" : ""}`}
                   onPointerMove={() => {
                     if (position !== current) setIndex(position);
@@ -236,7 +244,7 @@ export function CommandPalette({ commands, onClose }: { commands: PaletteCommand
           </ul>
         )}
         <div className="command-palette-footer" aria-live="polite">
-          {blocked ? <span className="command-palette-blocked">{t("palette.disabled")}</span> : <span>{t("palette.hint")}</span>}
+          {blockedReason ? <span className="command-palette-blocked">{blockedReason}</span> : <span>{t("palette.hint")}</span>}
         </div>
       </div>
     </div>,

@@ -79,7 +79,7 @@ Yksityiskohtaiset ohjeet kullekin asiakkaalle löytyvät [README-tiedostosta Git
 
 Itse ylläpitämäsi kopio voi antaa tekoälyasiakkaan ohjata avoinna olevia editorejaan verkon yli. Tämä on oletuksena pois päältä, koska jokainen siltaa ohjaava pääsee lukemaan ja muokkaamaan avoinna olevia suunnitelmia. Aseta palvelimella `LAYERLING_MCP_REMOTE` arvoon `true` ja `LAYERLING_MCP_TOKEN` vähintään 16 merkkiä pitkäksi salaiseksi tunnukseksi (Docker-versiossa compose-tiedoston `environment:`-kohtaan; uudelleenrakennusta ei tarvita). Avaa tämän kopion editorivälilehti ja pidä se auki, ja anna MCP-asiakkaalle osoite sekä sama tunnus: `LAYERLING_URL=http://nas:3000` ja `LAYERLING_MCP_TOKEN=<tunnus>`.
 
-Vain tunnuksen tietävä asiakas voi luetella tai ohjata editoreja. Editorisivut eivät tarvitse tunnusta, mutta ne kelpaavat vain osoitteessa tai nimessä, jota vain oma verkkosi voi käyttää (IP-osoite, pisteetön nimi tai `.local`- tai `.lan`-päätteinen nimi); varsinainen toimialue käänteisen välityspalvelimen takana lisätään muuttujaan `LAYERLING_MCP_ALLOWED_HOSTS`. Käytä sitä vain verkossa, johon luotat, ja sen ulkopuolella HTTPS-yhteydellä. Yksityiskohdat löytyvät README-tiedostosta.
+Vain tunnuksen tietävä asiakas voi luetella tai ohjata editoreja. Editorisivut eivät tarvitse tunnusta, mutta ne kelpaavat vain osoitteessa tai nimessä, jota vain oma verkkosi voi käyttää (IP-osoite, pisteetön nimi tai `.local`-, `.lan`-, `.home`-, `.internal`-, `.localdomain`-, `.home.arpa`- tai `.localhost`-päätteinen nimi); varsinainen toimialue käänteisen välityspalvelimen takana lisätään muuttujaan `LAYERLING_MCP_ALLOWED_HOSTS`. Käytä sitä vain verkossa, johon luotat, ja sen ulkopuolella HTTPS-yhteydellä. Yksityiskohdat löytyvät README-tiedostosta.
 
 ## Mitä tekoäly osaa
 
@@ -102,7 +102,7 @@ Tekoäly toimii samoilla toiminnoilla kuin sinä ja kulkee samaa reittiä kuin o
 | `layerling_add_font` | lisää oman fontin tekstiä varten TrueType-, OpenType- tai WOFF-tiedostosta; fontti säilyy selaimessa, ja suunnitelma säilyttää vain käyttämänsä kirjaimet |
 | `layerling_list_fonts` | luettelee sisäänrakennetut ja omat fontit tunnisteineen ja nimineen |
 | `layerling_import_mesh` | tuo kolmioverkon suunnitelmaan |
-| `layerling_update_object` | muuttaa mittoja, sijaintia, väriä, nimeä, tilaa (kiinteä tai reikä) ja kaikkea muuta, mikä muotoon kuuluu, myös tekstin kirjainreunan |
+| `layerling_update_object` | muuttaa mittoja, sijaintia, väriä, nimeä, tilaa (kiinteä tai reikä) ja kaikkea muuta, mikä muotoon kuuluu, myös tekstin kirjainreunan; kappaleluettelon kansio |
 | `layerling_align_objects` | tasaa kohteita toisiinsa nähden |
 | `layerling_scale_objects` | skaalaa kohteita prosenttiarvolla, yhdessä tai kunkin paikallaan, tai pienoismallin mittakaavaan kuten 1:87 |
 | `layerling_lay_flat` | asettaa kohteen yhdellä pinnallaan tulostusalustalle |
@@ -112,10 +112,10 @@ Tekoäly toimii samoilla toiminnoilla kuin sinä ja kulkee samaa reittiä kuin o
 | `layerling_magnet_pocket` | leikkaa kolon pyöreälle magneetille (2 × 1 – 12 × 3 mm tai oma koko) ja sen alle kapeamman liimakuopan tasaiseen pintaan tai sylinterin tai putken ulkoseinämään saman tarkistuksen jälkeen, sekä saman kolon vastakkain siihen osaan, joka koskettaa pintaa kyseisessä kohdassa; kumpikin jää reikänä oman osansa kanssa ryhmitetyksi |
 | `layerling_sweep_sketch` | pyyhkäisee suorakulmaisen tai pyöreän poikkileikkauksen pistepolkua pitkin yhdeksi tarkaksi kappaleeksi; suljetusta polusta syntyy rengas |
 | `layerling_push_face` | työntää tasaista pintaa ulos tai leikkaa siihen taskun, tai käsittelee useita saman kappaleen pintoja kerralla (`targetFaces`), reunavaralla ja kulmasäteellä; uusi osa on kappaleen kanssa ryhmitetty luonnoskappale tai valinnalla `separate` oma erillinen kappaleensa |
-| `layerling_paint` | maalaa kappaleen osia omilla väreillään moniväritulostusta varten (Maalaus): täyttää pinnan sen teräviin särmiin saakka, maalaa pyöreän täplän tai litteässä näkymässä piirretyn lasson; pyyhkii ja tyhjentää; tallentuu kappaleen mukana ja kirjoitetaan 3MF-tiedostoon maalattuina pintoina |
+| `layerling_paint` | maalaa kappaleen osia omilla väreillään moniväritulostusta varten (Maalaus): täyttää pinnan sen teräviin särmiin saakka, maalaa pyöreän täplän, siveltimenvedon polkua pitkin, vaakasuoran vyöhykkeen tietyllä korkeudella tai litteässä näkymässä piirretyn lasson, tai täyttää pienet hajanaiset aukot; pyyhkii ja tyhjentää; tallentuu kappaleen mukana ja kirjoitetaan 3MF-tiedostoon maalattuina pintoina |
 | `layerling_support_rib` | pystyttää ohuen tukirivan yhden särmänsä varassa vinoon tulostettavan osan alapinnan alle yhden kerroksen korkuisilla silloilla (Tukiripa) |
 | `layerling_stencil_bridges` | pitää läpi leikatulla tekstillä varustetun levyn muuten irtoavat osat paikallaan silloilla, jotka ryhmitetään levyn kanssa annetun levyisinä ja korkuisina (Sapluunan sillat) |
-| `layerling_mate_faces` | tuo kohteen pinnan toisen kohteen pintaa vasten, pinnat vastakkain tai tasan, tai asettaa kaksi pyöreää pintaa samalle akselille |
+| `layerling_mate_faces` | tuo kohteen pinnan toisen kohteen pintaa vasten, pinnat vastakkain tai tasan, asettaa kaksi pyöreää pintaa samalle akselille tai siirtää pisteen (tai enintään kolme pisteparia) kohdepisteisiin |
 | `layerling_open_group` | avaa ryhmän, jotta sen osia voidaan muokata yksitellen, myös avoimen ryhmän sisällä olevan ryhmän |
 | `layerling_close_group` | sulkee ryhmän jälleen (”Valmis”) tai peruuttaa |
 | `layerling_add_to_group` | lisää irrallisia kohteita ryhmään avaamatta sitä |
@@ -126,9 +126,9 @@ Tekoäly toimii samoilla toiminnoilla kuin sinä ja kulkee samaa reittiä kuin o
 | `layerling_intersect_objects` | säilyttää vain sen, mikä on kohteille yhteistä (Leikkaus) |
 | `layerling_hull_objects` | kietoo kohteet yhdeksi kuperaksi kappaleeksi kuin kutistemuovilla (Kupera verho) |
 | `layerling_cookie_cutter` | tekee kohteista piparkakkumuotin: seinämä leikkuureunalla ja reunus peilatun ääriviivan ympärillä (Piparkakkumuotti) |
-| `layerling_flexi_joints` | leikkaa litteän kappaleen paloiksi paikoillaan tulostettavilla nivelillä, jotka kääntyvät sivuille (Flexi-nivelet) |
+| `layerling_flexi_joints` | leikkaa litteän kappaleen paloiksi paikoillaan tulostettavilla nivelillä, jotka kääntyvät sivuille tai taittuvat ylös ja alas (Flexi-nivelet) |
 | `layerling_make_lid` | tekee kannen päältä avoimelle kappaleelle: sisään painettavan, päälle asettuvan tai litteän, valitsemallasi sovitteella ja halutessasi magneeteilla (Kansi) |
-| `layerling_make_mold` | tekee mallikappaleesta muotin tai leimasimen: kaksiosaisen valumuotin (myös neljässä osassa, sauman kautta valettavan, sydänlangan reiällä), silikonivalukehyksen, silikonisen nahkamuotin tukikuorineen, keernamuotin astialle, kaksi koteloa muotin puolikkaiden valamista varten, avoimen muotin tai leimasimen ja vastinkappaleen levylle; vastaus kertoo sekoitettavat määrät (Muotti ja leimasin) |
+| `layerling_make_mold` | tekee mallikappaleesta muotin tai leimasimen: kaksiosaisen valumuotin (myös neljässä osassa, sauman kautta valettavan, sydänlangan reiällä), silikonivalukehyksen, silikonisen nahkamuotin tukikuorineen, keernamuotin astialle, kaksi koteloa muotin puolikkaiden valamista varten, osista koostuvan kipsisen valumassamuotin tulostettuine valulaatikoineen, avoimen muotin tai leimasimen ja vastinkappaleen levylle; vastaus kertoo sekoitettavat määrät (Muotti ja leimasin) |
 | `layerling_make_cable_channel` | vetää pyöreän kaapelikanavan kappaleen läpi sisääntulosta ulostuloon ja etsii reitin itse loivin kaartein (Kaapelikanava) |
 | `layerling_loft_sketches` | yhdistää kaksi luonnoskappaletta loftiksi ääriviivasta toiseen (Loft luonnoksista) |
 | `layerling_separate_parts` | jakaa muodon irrallisiin osiinsa, luonnoskappaleen yhdeksi kappaleeksi ääriviivaa kohden |
@@ -149,9 +149,10 @@ Tekoäly toimii samoilla toiminnoilla kuin sinä ja kulkee samaa reittiä kuin o
 | `layerling_layer_icon` | tekee SVG-kuvakkeesta (tiedoston tekstistä tai pursotetusta luonnoskappaleesta) kerrostetun kuvakekyltin moniväritulostukseen – kuvakkeen, leveämmät reunukset ja reiättömän pohjalevyn – tai rakentaa sellaisen uudelleen uudella leveydellä tai uusilla kerroksilla; määrän avulla se täyttää tulostusalustan kopioilla; `flush` upottaa kerrokset alimpaan kerrokseen niin, että kaikki värit päättyvät samalle tasaiselle pinnalle (true, false tai syvyys 0,2–5 mm) |
 | `layerling_create_qr_code` | luo tekstistä tai verkko-osoitteesta QR-koodin, kuten muotokirjaston muoto {{ui:shape.qrCode}} – pelkän koodin, kohokuviona laatalla tai kaiverrettuna – virheenkorjauksella, leveydellä, korkeudella, suoja-alueella ja pyydettäessä reikänä; varoittaa, jos moduuli jää alle 0,8 mm:n |
 | `layerling_create_tool_insert` | tekee kaukalon, jossa on työkaluihin sovitetut taskut, kuten muotokirjaston muoto {{ui:shape.toolInsert}} – paperiarkilla olevien työkalujen valokuvasta (A4, Letter ja muut koot tai annetut arkin kulmat) tai SVG-piirroksesta, väljyydellä työkalujen ympärillä, taskujen syvyydellä, pohjalla ja sormikoloilla sekä umpinaisena kappaleena laatikkoon tai vetolaatikkoon tai Gridfinity-rasiana |
-| `layerling_create_sbc_board` | asettaa SBC-piirilevyn todellisessa koossaan, kuten muotokirjaston muoto {{ui:shape.sbcBoard}} – Raspberry Pi 5, 4, 3 B+, Zero 2 W tai BIGTREETECH Pi – reikineen ja liittimineen, reunaliittimien välyksineen, annettuun paikkaan sekä tarvittaessa reikänä kotelon leikkaamista varten |
-| `layerling_create_fan` | asettaa tuulettimen todellisessa koossaan, kuten muotokirjaston muoto {{ui:shape.fan}} – 5015-radiaalipuhaltimen tai 30 x 10 -aksiaalituulettimen; sen imuaukko, poistoaukko ja ruuvinreiät voivat ulottua ulos leikkaamaan seinämän läpi |
+| `layerling_create_sbc_board` | asettaa SBC-piirilevyn todellisessa koossaan, kuten muotokirjaston muoto {{ui:shape.sbcBoard}} – 27 piirilevyä, mukaan lukien Raspberry Pi, Pico, Arduino, ESP32 ja BIGTREETECH Pi – reikineen ja liittimineen, reunaliittimien välyksineen, annettuun paikkaan sekä tarvittaessa reikänä kotelon leikkaamista varten |
+| `layerling_create_fan` | asettaa tuulettimen todellisessa koossaan, kuten muotokirjaston muoto {{ui:shape.fan}} – 16 radiaalipuhallinta ja aksiaalituuletinta (kuten 5015-radiaalipuhallin tai 30 x 10 -aksiaalituuletin); sen imuaukko, poistoaukko ja ruuvinreiät voivat ulottua ulos leikkaamaan seinämän läpi |
 | `layerling_create_folding_handle` | asettaa taittuvan kantokahvan, kuten muotokirjaston muoto {{ui:shape.foldingHandle}}: paikalleen tulostuvana korvakkeineen ja tappeineen, pinnalle tai omaan kaukaloonsa upotettuna |
+| `layerling_create_energy_chain` | asettaa kaapeliketjun, kuten {{ui:shape.energyChain}} muotokirjastossa: lenkit spiraalissa yhtenä kappaleena tulostettuina, 10 × 15 tai 15 × 20, haluttaessa päätekappaleineen ja luukkuineen |
 | `layerling_reference_image` | lisää viitekuvan kuvatiedostosta kuten toiminto {{ui:import.referenceImage}}, tai siirtää, kääntää, kalibroi (kaksi kuvan pistettä ja niiden todellinen etäisyys), häivyttää tai lukitsee sen – apukuva, jota ei koskaan viedä tai tulosteta; `trace` muuntaa kuvan tumman tai vaalean osan sen päällä seisovaksi luonnoskappaleeksi |
 | `layerling_measure_section` | mittaa leikkaustasolla kahden ääriviivaan tarttuvan pisteen välistä etäisyyttä – seinämän paksuuksia, rakoja ja sovitteita |
 | `layerling_show_overhangs` | kytkee ylitysten viivoituksen päälle tai pois, asettaa kulman ja kertoo jokaisen kappaleen osalta tukia tarvitsevan pinta-alan |
@@ -164,6 +165,9 @@ Tekoäly toimii samoilla toiminnoilla kuin sinä ja kulkee samaa reittiä kuin o
 | `layerling_add_reference_points` | merkitsee vertailupisteitä – kohteiden keskikohtaan, kulmiin tai särmien keskikohtiin tai tarkkoihin paikkoihin – joihin muodot tarttuvat |
 | `layerling_list_reference_points` | luettelee vertailupisteet tunnisteineen ja sijainteineen |
 | `layerling_remove_reference_points` | poistaa vertailupisteitä tunnisteen mukaan tai kaikki kerralla |
+| `layerling_add_guide_lines` | lisää katkoviivaisia apuviivoja yläpinnan reunojen suuntaisesti (etäisyydellä mm) tai tarkkojen koordinaattien välille |
+| `layerling_list_guide_lines` | listaa apuviivat tunnuksineen ja päätepisteineen |
+| `layerling_remove_guide_lines` | poistaa apuviivoja tunnuksen mukaan tai kaikki kerralla |
 | `layerling_list_notes` | lukee käyttäjän muistiinpanot teksteineen, kappaleineen, johon kukin on kiinnitetty, ja tietoineen siitä, onko se pyyntö tekoälylle |
 | `layerling_wait_for_notes` | odottaa, kunnes rastitat muistiinpanossa valinnan {{ui:note.forAi}}, ja välittää pyynnön heti eteenpäin |
 | `layerling_add_note` | lisää malliin muistiinpanon joko kappaleeseen kiinnitettynä tai vapaasti tulostusalustalle |
@@ -171,34 +175,36 @@ Tekoäly toimii samoilla toiminnoilla kuin sinä ja kulkee samaa reittiä kuin o
 | `layerling_remove_notes` | poistaa muistiinpanoja tunnisteen mukaan |
 | `layerling_inspect_errors` | näyttää viimeisimmän ilmoituksen ja viimeisimmän virheen sekä istunnon ilmoitukset ja virheet |
 | `layerling_wrap_around_cylinder` | kiertää vaakatasossa makaavan kappaleen, esimerkiksi SVG-kuvan tai tekstin, sylinterin ympärille ulospäin tai sisäänpäin kaiverruksena |
-| `layerling_take_rotation_as_zero` | ottaa käännetyn verkon nykyisen asennon nollaksi: kappale jää paikalleen, ja sen kulmat ovat 0; tavallinen ryhmä ryhmitellään uudelleen paikallaan, ja sen osat säilyttävät mittansa |
+| `layerling_take_rotation_as_zero` | ottaa käännetyn verkon nykyisen asennon nollaksi: kappale jää paikalleen, ja sen kulmat ovat 0; tavallinen ryhmä ryhmitellään uudelleen paikallaan, ja sen osat säilyttävät mittansa; tasaisen pinnan `point`- ja `normal`-arvoilla kohdistaa kehyksen sen sijaan tuohon pintaan kappaletta liikuttamatta (myös 0°:ssa) |
 | `layerling_texture_surface` | lisää kappaleen pintaan pintakuvioinnin: urat, uurteituksen, kennoston tai nypyt parempaa pitoa tai ulkonäköä varten, ja muuttaa tai poistaa sen myöhemmin |
 | `layerling_simplify_mesh` | vähentää tuodun verkon kolmiomäärää prosenttiosuuteen tai tiettyyn kolmiomäärään |
 | `layerling_make_exact` | muuntaa tuodun verkon tarkaksi CAD-kappaleeksi: tasoista, sylintereistä, kartioista, palloista ja toruksista tulee oikeita pintoja, jotta särmät pyöristyvät siististi ja STEP-vienti säilyttää ne |
 | `layerling_save_custom_shape` | tallentaa kappaleita omaksi muodoksi palvelimelle tai selaimeen muihin suunnitelmiin lisättäväksi |
+| `layerling_new_design_from_selection` | luo uuden mallin vain valituista kappaleista (tai `ids`) ja jättää avoimen mallin ennalleen |
 | `layerling_list_custom_shapes` | luettelee palvelimella ja selaimessa olevat omat muodot |
 | `layerling_insert_custom_shape` | lisää oman muodon avoinna olevaan suunnitelmaan, halutessasi tiettyyn x/z-kohtaan |
 | `layerling_delete_custom_shape` | poistaa oman muodon; suunnitelmiin lisätyt kappaleet säilyvät |
 | `layerling_show_workplane` | piilottaa ja näyttää tulostusalustan ruudukkoineen esimerkiksi alapuolen kuvaa varten (koskee vain näkymää) |
 | `layerling_focus_mode` | kytkee keskittymistilan päälle ja pois: piilottaa otsikkorivin ja alatunnisteen lisätilaa varten (koskee vain editorin kehystä) |
+| `layerling_view_mode` | kytkee esikatselun (palkit ja paneelit pois, työtaso jää) tai esityksen (vain malli, koko näyttö) päälle ja pois |
 | `layerling_detail_level` | lukee tai asettaa editorin tai luonnoksen yksityiskohtaisuuden: kuinka paljon apumerkintöjä mallin ympärille piirretään (koskee vain näkymää) |
 | `layerling_set_section_view` | leikkaa näkymän auki tasoa pitkin sisään katsomista varten (koskee vain näkymää, mitään ei leikata poikki) |
 | `layerling_measurements` | näyttää tai piilottaa mittanauhan mittaukset ja luettelee ne pituuksineen, piilottaa tai näyttää valinnan ympärillä olevat mitat kuten [[Q]] ja kirjoittaa johonkin niistä pituuden, mikä siirtää sen päässä olevaa kappaletta samalla tavalla kuin luvun napsauttaminen |
-| `layerling_measure_angle` | mittaa kulman kuten kulmamitta: kolmen pisteen kärjestä tai kahden tasaisen pinnan väliltä, ja näyttää sen näkymässä |
-| `layerling_saved_view` | tallentaa nykyisen näkymän numeronäppäimeen 7, 8, 9 tai 0 ja palaa siihen kuten Shift+näppäin ja kyseinen näppäin (koskee vain näkymää); asettaa myös uusien suunnitelmien aloitusnäkymän |
+| `layerling_measure_angle` | mittaa kulman kuten kulmamitta: kolmen pisteen kärjestä, kahden tasaisen pinnan väliltä tai viivan akseleita vasten, ja näyttää sen näkymässä |
+| `layerling_saved_view` | tallentaa nykyisen näkymän numeronäppäimeen 7, 8, 9 tai 0 ja palaa siihen kuten Shift+näppäin ja kyseinen näppäin (koskee vain näkymää); asettaa myös uusien suunnitelmien aloitusnäkymän; frame zoomaa näkymää niin, että annetut objektit tai kaikki näkyvät täyttävät sen, kuten F |
 | `layerling_build_plates` | luettelee, lisää, nimeää, järjestää ja poistaa tulostusalustoja, siirtää kohteita tulostusalustalle ja järjestelee niitä alustoille kuten tulostusalustapalkki |
 | `layerling_clear_history` | poistaa jokaisen kumousaskeleen lopullisesti kuten Historia-näkymän ”Poista historia” -painike; vaatii arvon `confirm: true` |
 | `layerling_delete_history_steps` | poistaa yksittäisiä historian tiloja lopullisesti, ei koskaan nykyistä, kuten Historia-näkymän luettelossa askeleen vieressä oleva roskakori; vaatii parametrin `steps` ja arvon `confirm: true` |
 | `layerling_list_backups` | luettelee avoinna olevan suunnitelman automaattiset varmuuskopiot (Aiemmat versiot), tai parametrilla `all: true` tämän selaimen kaikkien suunnitelmien varmuuskopiot |
 | `layerling_open_backup` | avaa varmuuskopion sen tunnisteella `id` uutena suunnitelmana, ei koskaan alkuperäiseen tiedostoon sidottuna |
-| `layerling_set_history_view` | katsoo taaksepäin projektin aiempaan tilaan kuten Historia-näkymä (varsinainen suunnitelma pysyy koskemattomana; muokkaavat työkalut odottavat, kunnes näkymä suljetaan) |
+| `layerling_set_history_view` | katsoo taaksepäin projektin aiempaan tilaan kuten Historia-näkymä (varsinainen suunnitelma pysyy koskemattomana; muokkaavat työkalut palauttavat virheen, kunnes näkymä suljetaan) |
 | `layerling_restore_from_history` | tuo kohteita (myös ryhmien sisällä olevia osia) aiemmasta tilasta takaisin suunnitelmaan kopioina, kuten Historia-näkymän ”Tuo suunnitelmaan” – yhdessä askeleessa, jonka kumoa peruu |
 | `layerling_export_section_svg` | palauttaa leikkaustasolla olevat ääriviivat SVG-muodossa mittakaavassa 1:1 samoista kappaleista kuin vienti |
 | `layerling_sketch_from_section` | tekee leikkaustasolla olevista ääriviivoista leikkauksessa makaavan luonnoksen: avattuna editoriin muokkausta varten tai suoraan annetun korkuiseksi kappaleeksi rakennettuna |
 | `layerling_sketch_from_face` | tekee kohteen yhden tasaisen sivun ääriviivasta, reikiä myöten, kyseisellä sivulla makaavan luonnoksen: avattuna editoriin muokkausta varten tai suoraan annetun korkuiseksi kappaleeksi rakennettuna |
 | `layerling_sketch_from_outline` | tekee suoraan nykyiselle työtasolle katsotusta kokonaisten kohteiden ääriviivasta työtasolla makaavan luonnoksen: avattuna editoriin muokkausta varten tai suoraan annetun korkuiseksi kappaleeksi rakennettuna |
 | `layerling_export_drawing` | tekee ”2D”-viennin työpiirustuksen: kolme kuvantoa mittakaavassa 1:1 ISO-arkilla ulkomittoineen ja pyöreiden porausten taulukkoineen, SVG-tekstinä tai PDF:nä |
-| `layerling_export_mesh` | kirjoittaa vienti-ikkunan tiedoston muodossa STL, 3MF, OBJ, SVG (ylänäkymä, pohjajälki, näkyvät särmät tai nykyinen näkymä viivoina) tai DXF laserleikkausta varten samoista kappaleista; polkuun tälle tietokoneelle tai base64-muodossa |
+| `layerling_export_mesh` | kirjoittaa vienti-ikkunan tiedoston muodossa STL, 3MF, OBJ, STEP, SVG (ylänäkymä, pohjajälki, näkyvät särmät tai nykyinen näkymä viivoina) tai DXF laserleikkausta varten samoista kappaleista; polkuun tälle tietokoneelle tai base64-muodossa; olemassa oleva tiedosto korvataan vain parametrilla `overwrite` |
 | `layerling_save_project` | tallentaa koko muokattavan suunnitelman .lyl-tiedostona polkuun sillä tietokoneella, jolla MCP-palvelin toimii, ilman valintaikkunaa; olemassa oleva tiedosto korvataan vain parametrilla `overwrite`, kirjoitus tapahtuu väliaikaisen tiedoston kautta, ja editorin Ctrl+S-komennon kohde pysyy ennallaan |
 | `layerling_open_project` | avaa tallennetun .lyl-tiedoston polusta sillä tietokoneella, jolla MCP-palvelin toimii, uutena suunnitelmana samalla tavalla kuin avatessasi tiedoston itse; uusi suunnitelma ei ole sidottu tiedostoon, joten muutokset kirjoitetaan takaisin työkalulla `layerling_save_project` samaan polkuun parametrilla `overwrite` |
 | `layerling_list_attachments` | luettelee suunnitelmaan liitetyt tiedostot (nimi, tyyppi, koko) kuten Liitteet-paneeli ne näyttää |

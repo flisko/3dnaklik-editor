@@ -3,18 +3,20 @@
 import { AlertOctagon, AlertTriangle, Check, ChevronDown, ChevronUp, CircleCheck, Layers, LoaderCircle, Pause, Play, RefreshCw, Square, Wrench, X } from "lucide-react";
 import { useEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
-import { formatClearanceLength } from "@/components/workplane/ClearancePanel";
+import { formatClearanceLength } from "@/components/workplane/checkResultPlaces";
 import { EdgeModifierSlider } from "@/components/workplane/EdgeModifierPanel";
 import { findingKindName, findingLine, findingRemedy } from "@/components/workplane/findingText";
 import { MovableToolPanel } from "@/components/workplane/MovableToolPanel";
-import { formatPrintCheckArea } from "@/components/workplane/PrintCheckPanel";
+import { formatPrintCheckArea } from "@/components/workplane/checkResultPlaces";
 import { pressedKey } from "@/lib/keyPressed";
 import { formatEstimateNumber } from "@/lib/editorBooleans";
 import { countFindings, filterFindings, type Finding, type FindingKind } from "@/lib/findings";
 import { t } from "@/lib/i18n";
+import { formatLengthWithUnit } from "@/lib/measurementUnits";
 import { LAYER_CHECK_LIMITS, layerCheckMinimumWall, type LayerCheckOptions, type LayerCheckResult } from "@/lib/layerCheck";
 import { useLanguage } from "@/lib/useLanguage";
-import type { WorkplaneWorkspaceSettings } from "@/types/layerling";
+import type { MeasurementAccuracy, WorkplaneWorkspaceSettings } from "@/types/layerling";
+import { capturePointer } from "@/lib/pointerCapture";
 
 /** The settings the panel offers: everything of the check but the printer's volume, which comes from the workspace. */
 export type LayerCheckSettings = Omit<LayerCheckOptions, "buildVolume">;
@@ -45,6 +47,7 @@ export type LayerCheckToolState = {
   stopped: boolean;
   error: string | null;
   checked: ReadonlyMap<string, unknown> | null;
+  checkedWorkspace?: string | null;
   scopeIds: readonly string[] | null;
   activeId: string | null;
   /** Counts the jumps to a finding: each brings the camera there. */
@@ -54,7 +57,7 @@ export type LayerCheckToolState = {
   view: LayerViewState;
 };
 
-export const LAYER_VIEW_DEFAULTS: LayerViewState = { open: false, layer: 1, mode: "upTo", from: 1, ghost: true, playing: false, speed: 10 };
+export { LAYER_VIEW_DEFAULTS } from "@/components/workplane/panelDefaults";
 
 type Limited = keyof typeof LAYER_CHECK_LIMITS;
 
@@ -101,7 +104,7 @@ function LayerSlider({
   }, [result.layers, maxArea, count]);
   const pick = (event: PointerEvent<HTMLElement>) => {
     const rect = trackRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    if (!rect || rect.height <= 0) return;
     onLayer(fromY(((event.clientY - rect.top) / rect.height) * height));
   };
   const current = result.layers[layer - 1];
@@ -121,7 +124,7 @@ function LayerSlider({
         style={{ height }}
         onKeyDown={onKey}
         onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
+          capturePointer(event.currentTarget, event.pointerId);
           pick(event);
         }}
         onPointerMove={(event) => {
@@ -159,6 +162,7 @@ function LayerSlider({
         aria-label={t("layerCheck.view.chart")}
         onPointerDown={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
+          if (rect.height <= 0) return;
           onLayer(fromY(((event.clientY - rect.top) / rect.height) * height));
         }}
       >
@@ -216,21 +220,28 @@ export function LayerCheckPanel({
   const active = all.find((finding) => finding.id === state.activeId) ?? null;
   const length = (mm: number) => formatClearanceLength(mm, workspace);
 
-  // Playing: a layer up at the speed chosen, until the top.
+  // Playing: a layer up at the speed chosen, until the top (paused when stale and the 3D layer view is closed).
   useEffect(() => {
-    if (!view.playing || !count) return;
+    if (!view.playing || !count || stale) return;
     const timer = window.setInterval(() => {
       onView({ layer: Math.min(count, view.layer + 1), ...(view.layer + 1 >= count ? { playing: false } : {}) });
     }, 1000 / Math.max(1, view.speed));
     return () => window.clearInterval(timer);
-  }, [count, onView, view.layer, view.playing, view.speed]);
+  }, [count, onView, stale, view.layer, view.playing, view.speed]);
 
   const key = (event: KeyboardEvent<HTMLElement>) => {
     // With Ctrl, Cmd or Alt the keys are the browser's (Ctrl+N, Ctrl+Page Up), not the layers'.
     if (!count || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Native controls inside the layer view keep their own arrows, Home/End and Space
+    // (speed select, range-from slider, ghost checkbox); buttons keep Space to activate themselves.
+    if (event.target instanceof HTMLElement) {
+      if (event.target.matches("input, select, textarea") || event.target.isContentEditable) return;
+      if (event.key === " " && event.target.closest("button, a[href]")) return;
+    }
     const go = (layer: number) => {
       event.preventDefault();
       event.stopPropagation();
+      event.nativeEvent.stopPropagation();
       onView({ layer: Math.min(count, Math.max(1, layer)), playing: false });
     };
     if (event.key === "ArrowUp" || event.key === "ArrowRight") go(view.layer + 1);
@@ -242,10 +253,12 @@ export function LayerCheckPanel({
     else if (event.key === " ") {
       event.preventDefault();
       event.stopPropagation();
+      event.nativeEvent.stopPropagation();
       onView({ playing: !view.playing, ...(view.layer >= count ? { layer: 1 } : {}) });
     } else if (pressedKey(event) === "n") {
       event.preventDefault();
       event.stopPropagation();
+      event.nativeEvent.stopPropagation();
       onStep(event.shiftKey ? -1 : 1);
     }
   };
@@ -260,7 +273,8 @@ export function LayerCheckPanel({
       workspace={workspace}
       length={!unit}
       unit={unit}
-      disabled={running}
+      // Not disabled while a check runs: each step starts one, and a disabled range lets go of the pointer after the
+      // first step (Antigravity, round 31). A newer check stops the one before it.
       onChange={(value) => onChange({ [name]: value } as Partial<LayerCheckSettings>)}
     />
   );
@@ -332,7 +346,9 @@ export function LayerCheckPanel({
           ) : stale ? (
             <button type="button" className="clearance-stale" onClick={onCheck}><RefreshCw size={15} aria-hidden="true" />{t("layerCheck.stale")}</button>
           ) : result ? (
-            <span>{all.length ? t("layerCheck.summary", { problems: counts.problems, hints: counts.hints }) : t("layerCheck.noFindings")}</span>
+            all.length ? <span>{t("layerCheck.summary", { problems: counts.problems, hints: counts.hints })}</span>
+            : !result.unchecked.length ? <span>{t("layerCheck.noFindings")}</span>
+            : null
           ) : null}
         </div>
 
@@ -381,10 +397,10 @@ export function LayerCheckPanel({
               );
             })}
           </ul>
-        ) : result && !running && !all.length ? (
+        ) : result && !running && !all.length && !result.unchecked.length ? (
           <p className="layer-check-clear"><CircleCheck size={16} aria-hidden="true" /> {t("layerCheck.noFindingsLong")}</p>
         ) : null}
-        {result?.coarsened ? <span className="shell-openings-summary">{t("layerCheck.coarsened", { mm: formatEstimateNumber(result.layerHeight, 2) })}</span> : null}
+        {result?.coarsened ? <span className="shell-openings-summary">{t("layerCheck.coarsened", { mm: formatLengthWithUnit(result.layerHeight, { ...workspace, accuracy: Math.max(workspace.accuracy, 2) as MeasurementAccuracy }) })}</span> : null}
       </div>
 
       {result && count ? (

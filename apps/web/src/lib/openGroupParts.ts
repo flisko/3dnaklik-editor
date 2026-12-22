@@ -6,7 +6,13 @@ import type { WorkplaneNote, WorkplaneShape } from "@/types/layerling";
  * and the notes pinned to it when it was opened, where they stood - cancelling
  * puts them back.
  */
-export type OpenGroupLevel = { original: WorkplaneShape; childIds: string[]; notes: WorkplaneNote[] };
+export type OpenGroupLevel = {
+  original: WorkplaneShape;
+  childIds: string[];
+  /** The loose part ids created when the group was opened (before any replacements). */
+  openedIds?: readonly string[];
+  notes: WorkplaneNote[];
+};
 
 export function mcpOpenGroupSummary(level: OpenGroupLevel) {
   return { groupId: level.original.id, name: displayShapeName(level.original), partIds: level.childIds };
@@ -48,6 +54,20 @@ export function trackOpenGroupLevels(
   const at = partIds.findIndex(removed) + 1;
   const tracked = [...partIds.slice(0, at), ...added, ...partIds.slice(at)];
   return levels.map((ids, index) => (index === level ? tracked : ids));
+}
+
+/**
+ * The order Done builds an open group in (Antigravity round 39): the parts it was opened with in the order the object
+ * list shows them now, so a part dragged up or down in the list keeps that place (in a multi-colour group the order
+ * says which colour a flush overlap takes); a part that came in later, in place of one it replaced, keeps the place
+ * `trackOpenGroupLevels` gave it. Nothing dragged, nothing changes.
+ */
+export function openGroupPartOrder(childIds: readonly string[], openedIds: ReadonlySet<string>, listOrder: readonly string[]): string[] {
+  const position = new Map(listOrder.map((id, index) => [id, index]));
+  const present = childIds.filter((id) => position.has(id));
+  const opened = present.filter((id) => openedIds.has(id)).sort((a, b) => position.get(a)! - position.get(b)!);
+  let next = 0;
+  return present.map((id) => (openedIds.has(id) ? opened[next++]! : id));
 }
 
 /** The same rule for a single open group. */

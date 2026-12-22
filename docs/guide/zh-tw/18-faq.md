@@ -16,7 +16,7 @@ contents: questions
 
 ### 我的設計不見了。怎麼回事？
 
-設計只存在於一台電腦上的一個瀏覽器裡。如果瀏覽器中該頁面的資料被清除，設計就沒了；在另一個瀏覽器或另一台電腦上也看不到它們。Mac、iPhone 和 iPad 上的 Safari 會在七天沒有造訪頁面後刪除它的資料，除非 layerling 已安裝為應用程式。如果你有備份，起始頁上的 {{ui:dashboard.restoreBackup}} 可以把設計連同資料夾和圖片一起找回來。 如果設計的卡片還在，但內容已經不見了，layerling 不會把它當成空白設計開啟，這樣就不會有空白內容覆蓋儲存；請用 {{ui:dashboard.restoreBackup}} 或 {{ui:backups.title}} 找回。如果有設計遺失了內容，{{ui:dashboard.backupAll}} 會在備份前列出它們，備份資料夾保持不變，這樣仍包含它們的較早備份不會被覆寫。
+設計只存在於一台電腦上的一個瀏覽器裡。如果瀏覽器中該頁面的資料被清除，設計就沒了；在另一個瀏覽器或另一台電腦上也看不到它們。如果 Chrome 設定為關閉時刪除網站資料，那麼每次關閉所有視窗時（包括已安裝的應用程式）都會這樣；可以在 `chrome://settings/content/siteData` 中關閉該設定。此時主題和其他設定也會恢復為預設值。Mac、iPhone 和 iPad 上的 Safari 會在七天沒有造訪頁面後刪除它的資料，除非 layerling 已安裝為應用程式。如果你有備份，起始頁上的 {{ui:dashboard.restoreBackup}} 可以把設計連同資料夾和圖片一起找回來。 如果設計的卡片還在，但內容已經不見了，layerling 不會把它當成空白設計開啟，這樣就不會有空白內容覆蓋儲存；請用 {{ui:dashboard.restoreBackup}} 或 {{ui:backups.title}} 找回。如果有設計遺失了內容，{{ui:dashboard.backupAll}} 會在備份前列出它們，備份資料夾保持不變，這樣仍包含它們的較早備份不會被覆寫。
 
 更多：[你的設計，你的備份](chapter:files-and-saving#your-designs-your-backup)
 
@@ -62,6 +62,12 @@ layerling 只能看到「檔案」App 顯示的內容，因為 iPad 上的檔案
 
 更多：[設定視窗](chapter:view-and-workplane#the-settings-window)
 
+### 如何在其他設計中重複使用零件？
+
+需要放進很多設計裡的零件，請儲存到{{ui:myShapes.title}}：選取它，打開形狀圖庫，按一下{{ui:myShapes.saveSelection}}。之後在任何設計中按一下或拖曳即可放入。如果想讓所選零件成為獨立的設計，以它為起點做新的東西，請使用{{ui:newFromSelection.command}}；目前開啟的設計維持不變。
+
+更多：[自訂形狀](chapter:shapes#custom-shapes), [從所選內容新增設計](chapter:shapes#new-design-from-selection)
+
 ### 怎樣回到先前的狀態？
 
 復原會一步一步往回走。歷史記錄檢視用滑桿顯示每一步，不會更動設計，還能從任一步建立新設計。如果想要今天稍早或上週的狀態，可以從早期版本清單把舊版本當成新設計開啟，目前的設計保持原樣。
@@ -90,7 +96,7 @@ layerling 是從瀏覽器安裝的：安裝後它有自己的圖示和視窗，�
 
 ### layerling 沒有網路能用嗎？
 
-可以。第一次造訪之後，沒有網路也能啟動，最好安裝為應用程式。只有一樣東西要到第一次需要時才載入：第一次匯出 STEP 時用到的 CAD 核心，約 22 MB。
+可以。第一次造訪之後，沒有網路也能啟動，最好安裝為應用程式——離線副本在背景儲存完畢後，CAD 核心也會保留在你的電腦上。只有日文與中文字元集以及指南中的圖片會依需求下載。
 
 更多：[安裝為應用程式](chapter:offline-and-install#installing-as-an-app)
 
@@ -114,7 +120,7 @@ layerling 是從瀏覽器安裝的：安裝後它有自己的圖示和視窗，�
 
 ### 我的 3D 滑鼠無法辨識，或轉動方向相反，怎麼辦？
 
-在 Chrome 或 Edge 中開啟設定，在 {{ui:workspace.controls}} 下點擊 {{ui:workspace.spaceMouseConnect}} 並選擇裝置；只需做一次。有些 3D 滑鼠瀏覽器也會當作遊戲控制器找到：這時只要一動球帽，layerling 就會使用它，不必按該按鈕。方向相反時，在按鈕下方勾選；兩種方式的勾選分開儲存。滑鼠上的額外按鍵不會被使用。
+在 Chrome 或 Edge 中開啟設定，在 {{ui:workspace.controls}} 下點擊 {{ui:workspace.spaceMouseConnect}} 並選擇裝置；只需做一次。有些 3D 滑鼠瀏覽器也會當作遊戲控制器找到：這時只要一動球帽，layerling 就會使用它，不必按該按鈕。方向相反時，在按鈕下方勾選；兩種方式的勾選分開儲存。滑鼠上的額外按鍵不會被使用。在 Firefox 和 Safari 中，或使用 3Dconnexion 的驅動程式 3DxWare 時，請改為勾選 {{ui:workspace.spaceMouse3dx}}：這樣 3DxWare 會在所有瀏覽器中移動視圖，滑鼠按鍵也可以執行在 3DxWare 設定中指定的 layerling 命令。
 
 更多：[移動檢視](chapter:view-and-workplane#moving-around)
 
@@ -123,6 +129,30 @@ layerling 是從瀏覽器安裝的：安裝後它有自己的圖示和視窗，�
 頂面總是把檢視轉到列印板正面朝下的方向。如果你之前是從後面或側面看的，設計就會為此轉過來。要讓檢視保持目前的旋轉，請開啟設定，在{{ui:workspace.appearance}}下開啟{{ui:workspace.viewCubeKeepsTurn}}：之後頂面和底面以及 [[5]] 和 [[6]] 鍵會正對下方或上方，並保留旋轉，取整到最近的四分之一圈。
 
 更多： [外觀：檢視](chapter:view-and-workplane#appearance-the-view)
+
+### 點擊檢視立方體的側面後會鎖定檢視，如何自由旋轉？
+
+開啟 {{ui:workspace.viewCubeLocksSideView}} 後（預設關閉），點擊檢視立方體的側面或按 [[1]] 到 [[6]] 鍵會將檢視以平面鎖定在該側面，直到按 [[Esc]]、點擊立方體上的鎖圖示或再次點擊同一側面解除。如果希望轉向後立即自由旋轉，請開啟設定，在 {{ui:workspace.appearance}} 下關閉 {{ui:workspace.viewCubeLocksSideView}}。適用於此瀏覽器中的所有設計。
+
+更多： [外觀：檢視](chapter:view-and-workplane#appearance-the-view)
+
+### 為什麼兩個共面表面會閃爍，或者如何看出兩個面位於同一平面？
+
+開啟設定，在 {{ui:workspace.appearance}} 下找到 {{ui:workspace.flushFaces}}。預設為 {{ui:workspace.flushFacesHatch}}，既可防止共面表面閃爍，又會以平穩的斜向剖面線標示所選物體與所有其他可見物體重疊的平面（超過 20,000 個三角形的非常精細的網格會被略過）。若希望畫面穩定且不顯示任何標記，請選擇 {{ui:workspace.flushFacesCalm}}；選擇 {{ui:workspace.flushFacesFlicker}} 則恢復先前的閃爍效果（因顯示卡與瀏覽器而異）。
+
+更多： [外觀：座標軸箭頭與邊線](chapter:view-and-workplane#appearance-axis-arrows-and-edge-lines)
+
+### 尺寸或控制點擋住了我的小零件，要怎麼隱藏？
+
+按 [[Q]] 隱藏尺寸，按 [[Shift+Q]] 隱藏選取項目周圍的控制點；再按一次即可恢復。此時方向鍵與拖曳仍可使用，按住 [[V]] 可暫時顯示全部內容。若要隱藏更多內容（例如格線或參考線），請使用檢視列中的{{ui:detail.title}}。
+
+更多：[細節等級](chapter:view-and-workplane#detail-level)
+
+### 我可以把工具面板或選單移到第二個螢幕上嗎？
+
+不行。因為 layerling 在瀏覽器中執行，而不是原生桌面應用程式，瀏覽器不允許將面板拖出瀏覽器視窗放到另一個螢幕上，而且由於彈出視窗與獨立視窗常被濫用，瀏覽器會加以限制，各瀏覽器的處理方式也不盡相同。將互動式選單放到獨立的瀏覽器視窗中，還會導致無法把形狀拖到工作平面上、搶走快捷鍵的鍵盤焦點，並帶來各瀏覽器不同的錯誤。雙螢幕使用時，可以點擊檢視列中的 {{ui:camera.secondView}}，在獨立視窗中開啟設計的第二個 3D 檢視；在主視窗內，工具面板也可以自由移動或收合，為工作平面留出空間。
+
+更多：[在獨立視窗中顯示第二檢視](chapter:view-and-workplane#a-second-view-in-its-own-window)
 
 ## AI
 
@@ -184,25 +214,25 @@ STL 是由三角形組成的網格，非常大的網格會讓編輯器變慢、�
 
 ### 瀏覽器的儲存空間滿了怎麼辦？
 
-不要關閉或重新載入分頁：你最新的變更只存在那裡。先用匯出為 .lyl 的方式留一份副本。接著騰出空間：在歷史記錄檢視中刪除步驟、移除不再需要的設計，或先備份再刪除它們。
+不要關閉或重新載入分頁：你最新的變更只存在那裡。先用匯出為 .lyl 的方式留一份副本。編輯器中的紅色提示為此提供了按鈕 {{ui:notice.designNotSavedSaveCopy}}：它會下載設計目前的樣子，不含歷史記錄，即使儲存空間已滿也能使用。接著騰出空間：在歷史記錄檢視中刪除步驟、移除不再需要的設計，或先備份再刪除它們。
 
 更多：[你的設計，你的備份](chapter:files-and-saving#your-designs-your-backup)
 
 ### 儲存空間幾乎是空的，設計卻存不了，怎麼辦？
 
-這表示瀏覽器替 layerling.com 保留的儲存空間已經損壞：即使還有空間，它也會拒絕每一次寫入，刪除設計或更新都沒有幫助。先保住你的設計：目前這個用匯出為 .lyl 的方式，其他的用開始頁上的 {{ui:dashboard.backupAll}}。接著在瀏覽器設定中刪除 layerling.com 的網站資料（Chrome 中在 `chrome://settings/content/all`；已安裝的應用程式也包含在內），重新開啟 layerling，再用 {{ui:dashboard.restoreBackup}} 把一切找回來。如果訊息再次出現，請檢查磁碟上還剩多少可用空間。 紅色提示可用右上角的箭頭收合成一條小窄帶，並可拖曳標題列移動。
+這表示瀏覽器替 layerling.com 保留的儲存空間可能已經損壞：即使還有空間，它也會拒絕每一次寫入，刪除設計或更新都沒有幫助。先保住你的設計：目前這個用匯出為 .lyl 的方式，其他的用開始頁上的 {{ui:dashboard.backupAll}}。接著在瀏覽器設定中刪除 layerling.com 的網站資料（Chrome 中在 `chrome://settings/content/all`；已安裝的應用程式也包含在內），重新開啟 layerling，再用 {{ui:dashboard.restoreBackup}} 把一切找回來。如果訊息再次出現，請檢查磁碟上還剩多少可用空間。 紅色提示可用右上角的箭頭收合成一條小窄帶，並可拖曳標題列移動。
 
 更多：[你的設計，你的備份](chapter:files-and-saving#your-designs-your-backup)
 
 ### 一個設計最大能有多大？
 
-沒有統一的數字，取決於設計存放在哪裡。在瀏覽器中，上限由瀏覽器決定，而不是 layerling：Chrome 和 Edge 允許一個網站使用最多 60 % 的磁碟空間，通常所有設計加起來有好幾個 GB。單一設計（.lyl 或整體儲存）壓縮後最大 512 MB，解壓後最大 1 GB，單一匯入網格最多約 330 萬個三角形。在自己的伺服器上使用伺服器儲存時，每個設計同樣為 512 MB。設計變大的主要原因通常是歷史紀錄，因為每一步都保留自己的網格。
+沒有統一的數字，取決於設計存放在哪裡。在瀏覽器中，上限由瀏覽器決定，而不是 layerling：Chrome 和 Edge 允許一個網站使用最多 60 % 的磁碟空間，通常所有設計加起來有好幾個 GB。單一設計（.lyl 或整體儲存）壓縮後最大 512 MB，解壓後最大 1 GB，單一匯入網格最多約 330 萬個三角形。在自己的伺服器上使用伺服器儲存時，每個設計同樣為 512 MB。設計變大的主要原因通常是歷史紀錄，因為每一步都保留自己的網格。視窗底部中間的小條顯示設計離這個上限還有多遠：它從綠色經黃色、橘色填到紅色，指向它會顯示歷史記錄的大小和瀏覽器儲存空間的佔用情況，點擊則開啟帶大小的歷史步驟列表。
 
 更多：[備份與轉交](chapter:files-and-saving#backing-up-and-passing-on)
 
 ### 我的設計太大，存不進去。怎麼辦？
 
-它的歷史記錄和網格加起來佔用太多空間。在出現這個訊息之前，layerling 已經試過用較少的歷史步驟儲存。請在歷史記錄檢視中刪除歷史記錄、簡化佔用最大的匯入網格，或儲存一個只含目前狀態的 .lyl。編輯器裡的紅色提示帶有 {{ui:historyView.delete}} 按鈕，因此不必為此開啟歷史記錄視圖。如果訊息說某一個物件太大，那就是單一網格或一個匯入的檔案超出了專案檔所能容納的大小：這時礙事的不是歷史記錄，只有簡化該網格或移除該物件才有用。
+它的歷史記錄和網格加起來佔用太多空間。上限是未壓縮前純文字專案資料的 64 MB，而不是磁碟上的檔案大小（壓縮後最大可達 512 MB）。這些文字必須整份讀入瀏覽器分頁並轉換成物件，在記憶體中會佔用其大小的數倍，而無論電腦有多少 RAM，單一分頁最多只能取得幾 GB。在出現這個訊息之前，layerling 已經試過用較少的歷史步驟儲存。請在歷史記錄檢視中刪除歷史記錄、簡化佔用最大的匯入網格，或儲存一個只含目前狀態的 .lyl。編輯器裡的紅色提示帶有 {{ui:historyView.delete}} 按鈕，因此不必為此開啟歷史記錄視圖。如果訊息說某一個物件太大，那就是單一網格或一個匯入的檔案超出了專案檔所能容納的大小：這時礙事的不是歷史記錄，只有簡化該網格或移除該物件才有用。
 
 更多：[備份與轉交](chapter:files-and-saving#backing-up-and-passing-on)和[簡化匯入的網格](chapter:files-and-saving#simplifying-an-imported-mesh)
 
@@ -252,7 +282,7 @@ STL 是由三角形組成的網格，非常大的網格會讓編輯器變慢、�
 
 ### 怎樣正確匯入 SVG？
 
-SVG 匯入後是一個高 4 mm 的草圖實體，它的點可以在草圖模式中修改。匯入前請在匯入視窗中輸入以公釐為單位的寬度；不填數字就保留它原本的大小。自我交叉的輪廓無法成為實體，會被略過並計數：請在繪圖程式中合併重疊的部分並封閉輪廓，然後重新匯入。如果輪廓無法建成精確實體，SVG 會以網格形式匯入，編輯器會提示：網格沒有填充設定，也沒有 {{ui:nameTag.makeLayers}}。
+SVG 匯入後是一個高 4 mm 的草圖實體，它的點可以在草圖模式中修改。匯入前請在匯入視窗中輸入以公釐為單位的寬度；不填數字就保留它原本的大小。自我交叉的輪廓無法成為實體，會被略過並計數：請在繪圖程式中合併重疊的部分並封閉輪廓，然後重新匯入。如果輪廓無法建成精確實體，SVG 會以網格形式匯入，編輯器會提示：網格沒有填充設定，也沒有 {{ui:nameTag.makeLayers}}。請先在繪圖軟體中把文字轉換為路徑：仍是文字物件的字母不會被讀取。
 
 更多：[匯入](chapter:files-and-saving#importing)
 
@@ -296,11 +326,11 @@ STL、OBJ 和 3MF 只帶來三角形，而邊緣工具只能處理最多 4,000 �
 
 更多：[將匯入的網格轉為精確實體](chapter:files-and-saving#making-an-imported-mesh-exact)
 
-### 為什麼圓形陣列的副本離得這麼遠？
+### 如何為帶有表面紋理或高密度網格的實體上的開口做倒角或圓角？
 
-圓形陣列讓副本圍繞一個中心旋轉，零件到這個中心的距離就是半徑。如果沒有設定旋轉中心，中心就是工作板的中央，所以離中央較遠的零件會得到很大的圓。要得到緊湊的圓環，請把陣列裡的 {{ui:array.centerX}} 和 {{ui:array.centerY}} 設為零件自身的位置，或者在開啟陣列之前用 {{ui:editor.tool.rotationPivot}} 點擊零件的一個面。
+{{ui:inspector.surfaceTexture}} 會將形狀變成超過 {{ui:editor.tool.chamfer}} 與 {{ui:editor.tool.fillet}} 4,000 個三角形上限的密集網格，而用 {{ui:editor.tool.simplify}} 減到 4,000 個三角形又會破壞精細凹槽或紋樣。請改為最後再加紋理：先取消群組，點擊 {{ui:inspector.surfaceRemove}}（[[Alt+X]]）恢復光滑的精確實體，將其與孔群組後對開口邊緣執行 {{ui:editor.tool.chamfer}} 或 {{ui:editor.tool.fillet}}，最後再重新套用 {{ui:inspector.surfaceTexture}}（關閉 {{ui:inspector.surfaceInside}}，或用 {{ui:inspector.surfaceFacesPick}} 僅選擇外壁）。對於匯入的 STL 網格，可將設為孔的 {{ui:shape.cylinder}} 與開口頂面齊平放置並將高度設為倒角尺寸，在 {{ui:inspector.taper}} 下開啟 {{ui:inspector.keepProportions}}，讓 {{ui:prop.topWidth}} 比 {{ui:prop.bottomWidth}} 大兩倍倒角值後再群組，即可直接在網格上切出 45° 倒角。
 
-更多： [陣列：直線與圓周](chapter:select-and-arrange#patterns-row-and-circle)
+更多：[表面紋理](chapter:shapes#a-surface-texture)和[為邊做倒角與圓角](chapter:edges-and-hollowing#chamfering-and-filleting-edges)
 
 ## 群組、孔與尺寸
 
@@ -312,7 +342,7 @@ STL、OBJ 和 3MF 只帶來三角形，而邊緣工具只能處理最多 4,000 �
 
 ### 為什麼拉一側時圓柱仍然是圓的？
 
-圓柱只有一個直徑，所以每個控點都會同時改變兩側，無論 {{ui:inspector.keepProportions}} 是否開啟。要得到橢圓，選取圓柱，在它的屬性中點選 {{ui:inspector.makeEllipse}}：它會變成 {{ui:shape.ellipse}}，仍是同一個實體，之後可以分別設定長度和寬度。帶倒角、圓角或壁厚的圓柱，以及旋轉過或已群組的圓柱，無法這樣轉換；這些情況請一開始就使用 {{ui:shape.ellipse}}。
+圓柱只有一個直徑，所以每個控點都會同時改變兩側，無論 {{ui:inspector.keepProportions}} 是否開啟。要得到橢圓，選取圓柱，在它的屬性中點選 {{ui:inspector.makeEllipse}}：它會變成 {{ui:shape.ellipse}}，仍是同一個實體，之後可以分別設定長度和寬度。帶倒角、圓角或壁厚的圓柱，經過包覆、切塊或群組的圓柱，以及已經轉成網格的圓柱，無法這樣轉換；這些情況請一開始就使用 {{ui:shape.ellipse}}。
 
 更多：[形狀的設定](chapter:shapes#the-shape-s-settings)
 
@@ -328,11 +358,31 @@ STL、OBJ 和 3MF 只帶來三角形，而邊緣工具只能處理最多 4,000 �
 
 更多：[群組](chapter:solids-and-holes#grouping)
 
+### 為什麼我無法取消群組？
+
+該群組或組合包已鎖定，或其形狀已鎖定（設定頂端的鎖頭或盾牌圖示亮起，控點旁也會顯示鎖頭）。按 [[Ctrl]]+[[L]]（形狀鎖定則按 [[Ctrl]]+[[Shift]]+[[L]]）解鎖，或在設定或物件清單中點擊鎖頭或盾牌圖示；之後 {{ui:editor.tool.ungroup}}（[[Ctrl]]+[[Shift]]+[[G]]）和 {{ui:inspector.separateParts}} 就會恢復可用。
+
+如果分割、縮放或編輯群組時被拒絕，且提示中提到群組內某個零件的名稱，表示該零件已鎖定形狀（在物件清單中展開群組即可看到它的盾牌圖示）。選取該群組並按 [[Ctrl]]+[[Shift]]+[[L]] 或點擊其盾牌圖示，即可一次解鎖該群組及其內部所有鎖定形狀的零件。
+
+更多：[群組](chapter:solids-and-holes#grouping)
+
 ### 怎樣修改群組裡的某一個零件？
 
 選取群組並按 [[E]]，或雙擊它。這時各零件會分開放置，可以修改；完成編輯時群組會重新建立。套在整個群組上的圓角和倒角在重新建立時會遺失。
 
 更多：[編輯群組](chapter:solids-and-holes#editing-a-group)
+
+### 能否把副本連結起來，改一個就全部跟著改？
+
+不能，這是刻意的設計。layerling 像 Tinkercad 一樣運作：所見即所得，修改一個零件絕不會在你不知情時改動另一個。layerling 不是參數化 CAD 軟體，也不打算成為。零件之間的連結幾乎會在每個工具中帶來問題（群組中的孔、鏡像、只替一個副本倒圓角、匯出），會讓 layerling 更難用，尤其是對初學者，而且開發和維護的工作量非常大。要一次修改多個副本，請全部選取：在設定中輸入的尺寸會套用到每一個，而且每個都留在原位。
+
+更多：[同時修改多個零件](chapter:select-and-arrange#changing-several-parts-at-once)
+
+### 用控點調整零件大小時，為什麼保護區域不起作用？
+
+保護區域只對圍繞它縮放或變形零件的指令起作用：{{ui:scalePercent.title}}（右鍵點擊零件）、拉伸，以及用於錐化、扭轉或傾斜的{{ui:inspector.deformKeepingZones}}。如果你拖動控點或輸入尺寸，layerling 會像往常一樣縮放整個零件，區域不起任何作用。另外請檢查區域是否與零件重疊，以及區域的屬性中是否勾選了{{ui:inspector.keepShapeZone}}。
+
+更多：[依百分比縮放](chapter:select-and-arrange#scaling-by-percent)
 
 ### 怎樣從先前的狀態取回某一個零件？
 
@@ -342,9 +392,15 @@ STL、OBJ 和 3MF 只帶來三角形，而邊緣工具只能處理最多 4,000 �
 
 ### 怎樣在三角形正中間開孔？
 
-{{ui:editor.tool.align}}是依照包住形狀的外框來置中的。對三角形來說，這個外框的中心並不是到三個角距離相等的點，而軸或螺絲正應該放在那一點。對於三邊相等的{{ui:shape.polygon}}：先用{{ui:editor.tool.align}}讓孔在左右和前後方向置中，再把孔朝沿{{ui:prop.width}}方向的那條平邊移動{{ui:prop.length}}除以 6 的距離。請在旋轉三角形之前完成。當{{ui:prop.length}}等於{{ui:prop.width}}乘以 0.866 時三邊相等：寬 30 mm 時長為 25.98 mm，孔移動 4.33 mm。
+{{ui:editor.tool.align}}已經會按三邊{{ui:shape.polygon}}自身的自然幾何中心（即到三個角距離相等、軸或螺絲正應該放置的那一點）來置中。只需用{{ui:editor.tool.align}}讓孔在左右和前後方向置中，孔就會正好落在正中間，無需額外移動。當{{ui:prop.length}}等於{{ui:prop.width}}乘以 0.866 時，{{ui:shape.polygon}}的三條邊相等：寬 30 mm 時長為 25.98 mm。
 
 更多：[放置與調整形狀](chapter:shapes#adding-a-shape)
+
+### 為什麼我的草圖線條又細又是虛線，而且產生不出實體？
+
+{{ui:sketch.group.draw}}群組中的{{ui:sketch.construction}}處於開啟狀態：此時新畫的線是構造線，以細虛線顯示，永遠不會成為實體的一部分。用它的按鈕或按 [[6]]（沒有正在畫線時）將其關閉。已經畫好的線，點一下並選擇{{ui:sketch.makeSolid}}即可變回一般線；多條線請先用{{ui:sketch.select}}框選。然後封閉輪廓，點選{{ui:sketch.finishSketch}}。
+
+更多：[構造線](chapter:sketches#construction-lines)
 
 ### 由草圖產生的實體有多高，要怎麼修改？
 
@@ -370,6 +426,48 @@ STL、OBJ 和 3MF 只帶來三角形，而邊緣工具只能處理最多 4,000 �
 
 更多：[將面推出或推入 (Pushing a face out or in)](chapter:select-and-arrange#pushing-a-face-out-or-in)
 
+### 為什麼圓形陣列的副本離得這麼遠？
+
+圓形陣列讓副本圍繞一個中心旋轉，零件到這個中心的距離就是半徑。如果沒有設定旋轉中心，中心就是工作板的中央，所以離中央較遠的零件會得到很大的圓。要得到緊湊的圓環，請把陣列裡的 {{ui:array.centerX}} 和 {{ui:array.centerY}} 設為零件自身的位置，或者在開啟陣列之前用 {{ui:editor.tool.rotationPivot}} 點擊零件的一個面。
+
+更多： [陣列：直線與圓周](chapter:select-and-arrange#patterns-row-and-circle)
+
+### 如何選擇分割時哪一半帶凸銷？
+
+使用 {{ui:split.connectors.plugs}}、{{ui:split.connectors.lip}} 和 {{ui:split.connectors.dovetail}} 時，凸銷、止口或榫舌始終位於切割平面箭頭後方的一半（負側），孔、凹槽或榫槽則位於箭頭指向的一半（正側）。點擊 {{ui:split.title}} 視窗中的 {{ui:split.swapSides}}，即可原地將平面翻轉 180°——在不移動切面的情況下互換兩半的角色。燕尾榫在某一刀中，如果帶減號的那一半比帶加號的那一半能容納更多凹槽（例如零件只在切口一側加厚），會自動互換兩半的角色，這樣每一刀都能保留它的榫舌。
+
+更多：[分割](chapter:solids-and-holes#splitting)
+
+### 如何製作漏斗或空心圓錐？
+
+從形狀庫（{{ui:library.section.vessels}}）中選取{{ui:shape.loft}}。將兩個輪廓都設為{{ui:loft.round}}，給底部和頂部各自設定寬度和長度（即你的兩個直徑），再設定高度和{{ui:prop.loftWall}}（例如 3 mm）：物體就變成兩端開口的管。{{ui:prop.loftTopWall}}可給頂部單獨的壁厚，頂部的偏移和傾斜可使其向一側傾斜（如倒料嘴），{{ui:prop.loftSegments}}決定它有多圓。
+
+更多：[放樣](chapter:threads-and-mechanics#loft)
+
+### 把文字包覆到圓柱上之後，要怎麼再修改它？
+
+包覆會把文字烘焙成網格，文字設定隨之消失，也就無法再編輯。用 {{ui:editor.tool.undo}}（[[Ctrl]]+[[Z]]）復原包覆，修改平面文字，再以相同的直徑重新包覆；歷程檢視可以回看更早的步驟。為求保險，包覆前先複製一份平面文字並隱藏副本，這樣隨時都能回到它。
+
+更多：[包覆到圓柱](chapter:shapes#wrapping-around-a-cylinder)
+
+### 我找不到某個零件了，它在哪裡？
+
+它很可能在離平台很遠的地方。開啟物件清單（{{ui:editor.tool.showOutliner}} 或 [[Ctrl]]+[[Shift]]+[[O]]），點擊該零件並按 [[F]]：無論多遠，視圖都會移到它那裡。要把它移回平台，請在其設定的 {{ui:inspector.position}} 中將 {{ui:prop.positionX}} 和 {{ui:prop.positionY}} 填為 0。如果名稱旁的眼睛有斜線，表示該零件只是被隱藏了；點擊眼睛即可重新顯示。
+
+更多：[物件清單](chapter:select-and-arrange#the-object-list)
+
+### 如何在尺寸輸入欄中輸入單位或百分比？
+
+任何長度欄位都支援在數字後加上單位（`mm`、`cm`、`m`、`in` 或 `"`、`ft` 或 `'`、`stud`）並自動換算為該欄位的單位，也支援英吋分數（`1 5/8 in`）、多單位組合（`1 ft 2 in`）與加減算式（`1 in + 3 mm`）。百分比會套用在目前數值上：`50%` 減半、`110%` 增加十分之一，`(40+10)%` 也可以。像 `10+10%` 這樣含百分比符號的加法不會被套用，因為它可能代表 10.1 或 11——請改輸入 `110%` 或 `10*1.1`。
+
+更多：[形狀](chapter:shapes#the-shape-s-settings)
+
+### 如何把文字平齊地嵌入另一個零件?
+
+放好文字,讓它伸入零件的深度等於你想要的嵌入深度,並使它的頂面與表面齊平。選取文字和零件,按一下{{ui:editor.tool.cutOut}},讓{{ui:cutOut.clearance}}維持為 0,再按一下{{ui:cutOut.apply}}:零件上會出現一個字形的凹槽,文字作為獨立的實體平齊地留在其中,你可以為它換一種顏色,或用另一種線材列印。標誌或任何其他實心體也是同樣的做法。
+
+更多：[從一個實體中挖出另一個實體](chapter:solids-and-holes#cutting-one-body-out-of-another)
+
 ## 列印與匯出
 
 ### STL、3MF、OBJ 還是 STEP：該選哪一個？
@@ -378,12 +476,25 @@ STL、OBJ 和 3MF 只帶來三角形，而邊緣工具只能處理最多 4,000 �
 
 更多：[匯出](chapter:files-and-saving#exporting)
 
+### 為什麼我的 STL 大了或小了十倍？
+
+STL 檔案不帶單位，只有數字。layerling 以公釐寫入。若某個程式把這些數字當成公分讀取，模型就會大十倍。在該程式匯入時選擇公釐，或匯出會註明單位的 3MF。如果 3MF 也太大，請檢查 layerling 中的單位：在{{ui:workspace.title}}選擇{{ui:scale.centimeters}}時，10 表示 100 公釐。 如果程式把這些數字當作英吋讀取,模型會顯得大 25.4 倍:一個高 3.5 英吋(88.9 毫米)的零件會以約 90 英吋匯入。請在那裡同樣選擇毫米。
+
+更多：[匯出](chapter:files-and-saving#exporting)
+
+### 3MF 在切片軟體裡只開在一塊板上。怎樣讓每個零件各占一塊板？
+
+layerling 的 3MF 不帶自己的板：Bambu Studio 和 OrcaSlicer 只會連同專案設定一起讀取 3MF 裡的板，而這些設定會取代你自己的印表機、線材和製程設定檔，所以匯出時不寫入。開啟檔案後在切片軟體裡按 **Arrange**（A）：占滿大部分熱床的零件會一板放一個。或者在匯出的{{ui:export.plates}}下選擇{{ui:export.platesEach}}：得到一個 ZIP，每塊板一個 3MF。
+
+更多：[匯出](chapter:files-and-saving#exporting)
+
 ### 怎樣把我的顏色帶進切片軟體？
 
 匯出 3MF。每個實體都保留自己的顏色，上了多種顏色的實體，其面上帶有上色資訊。Bambu Studio 和 OrcaSlicer 在開啟時會詢問這些顏色如何對應到你的線材。每個實體都會以其顏色對應的線材匯入，你可以在切片軟體中更改；有多種顏色的實體還會用對應的線材為其面塗色，這樣 OrcaSlicer 以及基於它的切片軟體也能帶上這些顏色。匯出視窗在 {{ui:export.colors.title}} 下列出各顏色，編號順序就是切片軟體把它們設為線材 1、2、3 … 的順序：如果印出來顏色對調了，請檢查每個編號對應的線材。兩種幾乎一樣的顏色仍會成為兩種線材；{{ui:export.colors.merge}} 會把它們合併為一種。
 任意另外兩種顏色可在 {{ui:export.colors.combine}} 下合併：選擇要去掉的顏色和它變成的顏色。這樣也能去掉一種幾乎處處都被塗蓋、最後一點殘留卻仍成為單獨線材的顏色。
+要把 3MF 匯入已經開啟的 Bambu Studio 專案嗎？這時 Bambu Studio 會保留專案的線材，並依檔案中的編號替上色的面上色：檔案中為線材 2 的粉紅色，會落在專案的線材 2 上。所以請在匯出視窗中為每種顏色選擇它在印表機中所在線材的編號。設計會記住這些編號；沒有顏色使用的編號在檔案中成為未使用的線材，{{ui:export.colors.renumber}} 會把顏色恢復為原本的順序。
 
-如果您的切片軟體（例如 Creality Print）沒有讀取各個獨立實體的顏色，請選取所有零件，點選{{ui:editor.tool.group}}，開啟{{ui:inspector.multicolor}}（[[Shift+M]]），然後重新匯出 3MF。
+如果您的切片軟體（例如 Creality Print）沒有讀取各個獨立實體的顏色，請選取所有零件，點選{{ui:editor.tool.group}}，開啟{{ui:inspector.multicolor}}（[[Shift+M]]），然後重新匯出 3MF。如果扁平的彩色層上下疊放，最好保持為獨立實體或綁定：群組後，切片軟體中的顏色可能滲到下面的層。
 
 更多：[多色上色](chapter:shapes#painting-in-several-colours)
 
@@ -423,8 +534,21 @@ layerling 是採用 AGPL-3.0 授權的自由軟體，不需要帳號。這項授
 
 更多：[自行執行](chapter:offline-and-install#running-it-yourself)
 
+### 我可以在學校班級中使用 layerling 嗎？
+
+可以。在 layerling.com 上或安裝為離線應用程式後，班級不需帳號或登入即可開始；{{ui:workspace.simpleMode}}（`?mode=simple`）會為低年級學生精簡工具列，{{ui:workspace.classicLook}} 與 Tinkercad 的網格及打光一致，而起始 `.lyl` 檔案可以攜帶逐步[備註](chapter:measuring-and-notes#notes)與[{{ui:editor.attachments}}](chapter:files-and-saving#attachments)。若你在校園網路或雲端伺服器上自行架設 layerling，`LAYERLING_SHARED_PROJECTS_DIR` 搭配 `LAYERLING_NEW_DESIGNS_ON_SERVER=always` 會把所有設計儲存在伺服器上，學生可透過 {{ui:dashboard.openCopy}} 開啟範本，而位於 Basic Auth 或學校 SSO 後方的 `LAYERLING_USER_HEADER` 則會把每位學生隔離到伺服器上的 `.users/<user>/` 資料夾中。
+設定 `LAYERLING_TEACHERS` 後，其中列出的教師還會看到 {{ui:shared.studentsFolder}} 資料夾，並能以副本方式開啟每位學生的設計，不會改動學生的檔案。
+
+更多：[在學校與課堂中使用 layerling](chapter:offline-and-install#using-layerling-in-schools-and-classes)
+
 ### 怎樣回報錯誤或提出需求？
 
 頁尾的 {{ui:editor.bugReport}} 會儲存一個 ZIP，裡面有該設計和一段關於版本與瀏覽器的簡短文字；其中沒有任何個人資料。請把它附在論壇或 GitHub 的討論區裡。兩處都歡迎提問和許願。
 
 更多：[回報問題](chapter:files-and-saving#reporting-a-bug)和[說明與回饋](chapter:offline-and-install#help-and-feedback)
+
+### 在哪裡可以下載 layerling 的標誌？
+
+圖形標誌、適用於淺色與深色背景的文字標誌，以及應用程式圖示，都可以在[標誌頁面](/logos.html?lang=zh-tw)下載，提供 SVG、透明背景 PNG 和一個完整的 ZIP 壓縮檔。歡迎在介紹 layerling 的影片、教學、文章或論壇貼文中使用。
+
+更多：[說明與回饋](chapter:offline-and-install#help-and-feedback)

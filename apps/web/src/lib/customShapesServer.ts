@@ -53,14 +53,17 @@ async function failure(response: Response, fallback: string) {
 
 /** The file a shape is kept under: its name, made safe for every file system. */
 export function customShapeFileName(name: string) {
-  const base = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\s+/g, " ").trim().replace(/^\.+/, "").slice(0, 100) || "Shape";
+  // Dots and spaces in front both go, and a space the cut leaves at the end, as the server takes the name
+  // (Antigravity round 35): otherwise ". Halter" was " Halter.lyl" here and "Halter.lyl" there.
+  const base = name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").replace(/\s+/g, " ").trim().replace(/^[.\s]+/, "").slice(0, 100).trim() || "Shape";
   return `${base}.lyl`;
 }
 
 async function listFolder(folder: string | null) {
   const response = await fetch(query(folder), { cache: "no-store" });
   if (!response.ok) throw await failure(response, "Could not list the custom shapes on the server");
-  const payload = await response.json() as { projects?: Array<Omit<ServerCustomShape, "folder">>; folders?: Array<{ name: string }> };
+  const payload = await response.json().catch(() => null) as { projects?: Array<Omit<ServerCustomShape, "folder">>; folders?: Array<{ name: string }> } | null;
+  if (!payload) throw new Error("Could not list the custom shapes on the server");
   return {
     shapes: (payload.projects ?? []).map((shape) => ({ ...shape, folder })),
     folders: (payload.folders ?? []).map((entry) => entry.name),
@@ -102,26 +105,36 @@ export async function saveServerCustomShape(name: string, bytes: Uint8Array, thu
   await ensureFolder();
   const fileName = customShapeFileName(name);
   const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  const form = new FormData();
-  form.append("project", new Blob([body], { type: LYL_MEDIA_TYPE }), fileName);
-  if (thumbnailDataUrl.startsWith("data:image/png")) {
-    const thumbnail = await (await fetch(thumbnailDataUrl)).blob();
-    if (thumbnail.size > 0) form.append("thumbnail", thumbnail, `${fileName}.png`);
+  const project = new Blob([body], { type: LYL_MEDIA_TYPE });
+  const thumbnail = thumbnailDataUrl.startsWith("data:image/png") ? await (await fetch(thumbnailDataUrl)).blob() : null;
+  // Both endpoints refuse a form without a picture (and without a description); a shape without a picture (from a ZIP,
+  // a ruler, no WebGL) goes up as the bare package, which both accept (Antigravity round 34).
+  let upload: BodyInit = project;
+  if (thumbnail && thumbnail.size > 0) {
+    const form = new FormData();
+    form.append("project", project, fileName);
+    form.append("thumbnail", thumbnail, `${fileName}.png`);
+    upload = form;
   }
-  const response = await fetch(query(folder, fileName), { method: "POST", headers: { "If-None-Match": "*" }, body: form });
+  const response = await fetch(query(folder, fileName), { method: "POST", headers: { "If-None-Match": "*" }, body: upload });
   if (response.status === 409 || response.status === 412) throw new Error(takenMessage);
   if (!response.ok) throw await failure(response, "Could not save the shape on the server");
-  const payload = await response.json() as { project?: Omit<ServerCustomShape, "folder"> };
-  if (!payload.project) throw new Error("Could not save the shape on the server");
+  const payload = await response.json().catch(() => null) as { project?: Omit<ServerCustomShape, "folder"> } | null;
+  if (!payload?.project) throw new Error("Could not save the shape on the server");
   return { ...payload.project, folder };
 }
 
 type ServerShapeRef = Pick<ServerCustomShape, "fileName" | "folder" | "revision">;
 
-export async function readServerCustomShape(shape: Pick<ServerCustomShape, "fileName" | "folder">) {
+export async function readServerCustomShapeWithRevision(shape: Pick<ServerCustomShape, "fileName" | "folder">) {
   const response = await fetch(query(shape.folder, shape.fileName), { cache: "no-store" });
   if (!response.ok) throw await failure(response, "This shape is no longer on the server");
-  return new Uint8Array(await response.arrayBuffer());
+  const revision = response.headers.get("etag")?.replace(/^W\//, "").replace(/^"|"$/g, "") || undefined;
+  return { bytes: new Uint8Array(await response.arrayBuffer()), revision };
+}
+
+export async function readServerCustomShape(shape: Pick<ServerCustomShape, "fileName" | "folder">) {
+  return (await readServerCustomShapeWithRevision(shape)).bytes;
 }
 
 export async function deleteServerCustomShape(shape: ServerShapeRef) {
@@ -129,21 +142,31 @@ export async function deleteServerCustomShape(shape: ServerShapeRef) {
   if (!response.ok) throw await failure(response, "Could not delete the shape on the server");
 }
 
-/** There is no renaming a file in the store, so it is a copy under the new name, then away with the old one. */
+/**
+ * Renames the file in the store, picture and description along, in one step: a change of spelling only ("halter" to
+ * "Halter") works on a file system that ignores case too, and nothing is left behind twice when a step fails.
+ */
 export async function renameServerCustomShape(shape: ServerShapeRef, name: string, takenMessage: string) {
   const target = customShapeFileName(name);
   if (target === shape.fileName) return;
-  const response = await fetch(query(shape.folder, shape.fileName, { copyTo: target }), { method: "POST", headers: { "If-Match": `"${shape.revision}"` } });
-  if (response.status === 409) throw new Error(takenMessage);
+  const response = await fetch(query(shape.folder, shape.fileName, { renameFileTo: target }), { method: "POST", headers: { "If-Match": `"${shape.revision}"` } });
+  // Both refusals are a 409; only the one about a changed file names the revision it found.
+  if (response.status === 409) {
+    const payload = await response.clone().json().catch(() => ({})) as { currentRevision?: string };
+    if (payload.currentRevision === undefined) throw new Error(takenMessage);
+  }
   if (!response.ok) throw await failure(response, "Could not rename the shape on the server");
-  await deleteServerCustomShape(shape);
 }
 
 /** Into a folder, or with `null` back to the top; its picture goes along. A name taken there is refused. */
 export async function moveServerCustomShape(shape: ServerShapeRef, folder: string | null, takenMessage: string) {
   if ((shape.folder ?? null) === folder) return;
   const response = await fetch(query(shape.folder, shape.fileName, { moveTo: folderPath(folder) }), { method: "POST", headers: { "If-Match": `"${shape.revision}"` } });
-  if (response.status === 409) throw new Error(takenMessage);
+  // As with renaming: only the refusal about a changed file names the revision it found; that one says so itself.
+  if (response.status === 409) {
+    const payload = await response.clone().json().catch(() => ({})) as { currentRevision?: string };
+    if (payload.currentRevision === undefined) throw new Error(takenMessage);
+  }
   if (!response.ok) throw await failure(response, "Could not move the shape on the server");
 }
 

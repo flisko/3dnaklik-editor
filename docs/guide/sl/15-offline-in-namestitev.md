@@ -18,7 +18,7 @@ Na začetni strani se za to pokaže opomba z {{ui:installHint.install}}, če tvo
 
 Opombo na začetni strani lahko zapreš z {{ui:installHint.dismiss}}. Če nameščeno aplikacijo v Chromu ali Edgeu zaženeš drugič, prinese odprto okno naprej, namesto da bi odprla novo.
 
-Na računalniku se nameščen layerling v Chromu ali Edgeu registrira tudi kot program za datoteke `.lyl`: dvoklik na načrt v upravitelju datotek ga odpre v layerlingu, [[Ctrl]]+[[S]] pa shranjuje nazaj v to datoteko. Na Androidu to ne deluje, tam brskalnik za nameščene spletne aplikacije ne ponuja povezave datotek; načrt odpri z {{ui:dashboard.importGeometry}} na začetni strani.
+Na računalniku se nameščen layerling v Chromu ali Edgeu registrira tudi kot program za datoteke `.lyl`: dvoklik na načrt v upravitelju datotek ga odpre v layerlingu, [[Ctrl]]+[[S]] pa shranjuje nazaj v to datoteko. Enako naredi za datoteki `.stl` in `.3mf`, ki se odpreta kot nov načrt, kot z {{ui:dashboard.importGeometry}} na začetni strani. Da postane layerling privzeti program zanju, ga izberi pod Odpri z in dovoli sistemu, da ga vedno uporablja. Na Androidu to ne deluje, tam brskalnik za nameščene spletne aplikacije ne ponuja povezave datotek; načrt odpri z {{ui:dashboard.importGeometry}} na začetni strani.
 
 ## Posodobitve
 
@@ -30,7 +30,7 @@ Na layerling.com in na drugih spletnih strežnikih odprta stran posodobitev opaz
 
 ## Jezik in videz
 
-Jezik izbereš zgoraj desno, na seznamu jezikov. Barvna shema ob njem ponuja {{ui:theme.short.system}} (sledi operacijskemu sistemu), {{ui:theme.short.light}}, {{ui:theme.short.dark}} in {{ui:theme.short.graphite}}, nevtralno temno sivo.
+Jezik izbereš zgoraj desno, na seznamu jezikov. Barvna shema ob njem ponuja {{ui:theme.short.system}} (sledi operacijskemu sistemu), {{ui:theme.short.light}}, {{ui:theme.short.silver}}, {{ui:theme.short.dark}} in {{ui:theme.short.graphite}}, nevtralno temno sivo.
 
 Če potrebuješ le nekaj jezikov, {{ui:common.languageChoose}} na koncu seznama ohrani samo označene; {{ui:common.languageShowAll}} jih vrne vse.
 
@@ -43,6 +43,17 @@ layerling je prosta programska oprema (AGPL-3.0) in ga lahko upravljaš na lastn
 - **Statični izvoz:** Rezultat sestoji iz samih datotek, ki jih lahko dostavi vsak spletni strežnik. Sodijo na koren naslova (`https://layerling.example.com/` ali `http://192.168.0.5:8080/`), ne v podmapo in ne odprte z diska; koraki so v README. Z zapisljivo mapo `store` ob `index.html` in PHP na strežniku iz tega nastane tudi skupno odlagališče za načrte.
 
 Most MCP za pomočnike z umetno inteligenco obstaja samo pri razvojnem strežniku ali v kopiji, ki jo gostiš sam in ki ga vklopi, glej [Gradnja z umetno inteligenco](chapter:ai-z-mcp).
+
+## Uporaba programa layerling v šolah in pri pouku
+
+layerling ne potrebuje ne računa ne registracije, zato lahko razred začne takoj v brskalniku ali v nameščeni aplikaciji za delo brez povezave. Vgrajene kode razredov, prijave učencev ali kontrolni seznami opravljenih vaj namerno niso del programa layerling, vendar njegove nastavitve in strežniške možnosti pokrijejo običajne šolske ureditve:
+
+- **Znano upravljanje in pregleden trak orodij:** {{ui:workspace.classicLook}} nastavi belo delovno ravnino, milimetrsko mrežo, robne črte in zgornjo osvetlitev, znane iz Tinkercada, {{ui:workspace.selectBeforeMoving}} pa prepreči nenamerne premike z vlečenjem. Za mlajše razrede {{ui:workspace.simpleMode}} (povezava, ki se konča z `?mode=simple`, ali `LAYERLING_SIMPLE_MODE=always` na strežniku) skrči trak in knjižnico oblik na osnovna orodja, poveča gumbe in z začetne strani odstrani zunanje povezave. Na lastnem strežniku lahko `LAYERLING_EDITOR_PROFILE` za vsak razred posebej prilagodi posamezna orodja v traku in privzete vrednosti.
+- **Začetni načrti in navodila za učno uro:** Datoteka `.lyl` ne vsebuje le 3D-teles in njihove zgodovine, temveč tudi pripete [opombe](chapter:merjenje-in-opombe) na delovni ravnini ali na delih ter [{{ui:editor.attachments}}](chapter:datoteke-in-shranjevanje) (delovne liste kot `.md`, `.txt`, slike ali PDF). Učencem razdeli delno pripravljen začetni načrt `.lyl`, da ga odprejo, ali ga odloži v skupno strežniško mapo, kjer učenci izberejo {{ui:dashboard.openCopy}}, tako da vsak dela v svoji kopiji in predloge ne spremeni.
+- **Osrednje shranjevanje v šolskem omrežju ali na strežniku:** Na skupnih računalnikih v učilnici, kjer se pomnilnik brskalnika ponastavlja ali učenci menjajo mesta, zaženi layerling z `LAYERLING_SHARED_PROJECTS_DIR` in `LAYERLING_NEW_DESIGNS_ON_SERVER=always` (glej [`docs/docker`](https://github.com/henmedia/layerling/blob/main/docs/docker/README.md)), da ostane {{ui:dashboard.newOnServer}} trajno vklopljeno in se vsak načrt shrani kot datoteka `.lyl` na strežniku.
+- **Ločene mape za učence in pregled učitelja:** V zaupanja vrednem lokalnem omrežju učilnice podmape za posamezen razred ali učenca v skupni strežniški mapi omogočajo učitelju, da kateri koli načrt odpre naravnost z začetne strani, kadar kdo potrebuje pomoč. Kjer naj se učenci prijavijo in vidijo le svoje datoteke, pred layerling postavi overovitveni obratni posredniški strežnik (HTTP Basic Auth ali šolski SSO, kot so Authelia, oauth2-proxy ali Cloudflare Access) in nastavi `LAYERLING_USER_HEADER`: vsak učenec dobi ločeno mapo `.users/<user>/`, medtem ko lahko učitelj v strežniškem imeniku pregleda, vanjo kopira ali odpre katero koli datoteko `.users/<user>/*.lyl`.
+- **Dostop za učitelje:** V `LAYERLING_TEACHERS` vpiši prijavna imena učiteljev, ločena z vejicami (na primer `LAYERLING_TEACHERS=ucitelj@sola.si`). Njihov zavihek strežnika nato pokaže mapo {{ui:shared.studentsFolder}} z mapami vseh učencev, samo za branje: odpiranje modela učenca naredi kopijo v učiteljevi lastni mapi, datoteka učenca pa ostane, kakršna je.
+- **Že pripravljeno orodje za razrede:** [classling](https://github.com/ProggroP/classling) je neodvisen projekt (AGPL-3.0), ni del layerlinga in ga nismo preizkusili. Učitelji ustvarijo razrede s kodo, učenci se prijavijo s kodo razreda in vzdevkom brez e-pošte, učitelji pa razdelijo začetne načrte in vidijo delo vseh. Deluje na navadnem PHP-gostovanju pred nespremenjenim izvozom layerlinga in uporablja `LAYERLING_USER_HEADER` in `LAYERLING_TEACHERS`.
 
 ## Pomoč in povratne informacije
 

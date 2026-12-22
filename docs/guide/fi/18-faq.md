@@ -16,7 +16,7 @@ Lisätietoja: [Missä suunnitelmasi sijaitsevat](chapter:files-and-saving#where-
 
 ### Suunnitelmani ovat kadonneet. Mitä tapahtui?
 
-Suunnitelmat sijaitsevat yhden tietokoneen yhdessä selaimessa. Ne katoavat, jos selaimen sivustotiedot on tyhjennetty, eivätkä ne näy toisessa selaimessa tai toisella tietokoneella. Macin, iPhonen ja iPadin Safari poistaa sivuston tiedot seitsemän päivän kuluttua ilman käyntiä, ellei layerling ole asennettuna sovelluksena. Jos sinulla on varmuuskopio, aloitussivun toiminto {{ui:dashboard.restoreBackup}} tuo suunnitelmat takaisin kansioineen ja kuvineen. Jos suunnitelman kortti on yhä paikallaan mutta sen sisältö puuttuu, layerling ei avaa sitä tyhjänä, jotta mitään ei tallenneta sen päälle; palauta se toiminnolla {{ui:dashboard.restoreBackup}} tai {{ui:backups.title}}. Jos suunnitelmat ovat menettäneet sisältönsä, {{ui:dashboard.backupAll}} luettelee ne ennen varmuuskopiointia, ja varmuuskopiokansio jää ennalleen, jotta vanhempaa varmuuskopiota, jossa ne vielä ovat, ei korvata.
+Suunnitelmat sijaitsevat yhden tietokoneen yhdessä selaimessa. Ne katoavat, jos selaimen sivustotiedot on tyhjennetty, eivätkä ne näy toisessa selaimessa tai toisella tietokoneella. Chrome tekee niin aina, kun kaikki sen ikkunat suljetaan, myös asennetussa sovelluksessa, jos se on asetettu poistamaan sivustojen tiedot suljettaessa; kytke se pois kohdassa `chrome://settings/content/siteData`. Silloin myös teema ja muut asetukset palaavat oletuksiin. Macin, iPhonen ja iPadin Safari poistaa sivuston tiedot seitsemän päivän kuluttua ilman käyntiä, ellei layerling ole asennettuna sovelluksena. Jos sinulla on varmuuskopio, aloitussivun toiminto {{ui:dashboard.restoreBackup}} tuo suunnitelmat takaisin kansioineen ja kuvineen. Jos suunnitelman kortti on yhä paikallaan mutta sen sisältö puuttuu, layerling ei avaa sitä tyhjänä, jotta mitään ei tallenneta sen päälle; palauta se toiminnolla {{ui:dashboard.restoreBackup}} tai {{ui:backups.title}}. Jos suunnitelmat ovat menettäneet sisältönsä, {{ui:dashboard.backupAll}} luettelee ne ennen varmuuskopiointia, ja varmuuskopiokansio jää ennalleen, jotta vanhempaa varmuuskopiota, jossa ne vielä ovat, ei korvata.
 
 Lisätietoja: [Omat suunnitelmat, oma varmuuskopio](chapter:files-and-saving#your-designs-your-backup)
 
@@ -62,6 +62,12 @@ Asetusikkunan muutokset koskevat avointa suunnitelmaa. Jotta jokainen uusi suunn
 
 Lisätietoja: [Asetusikkuna](chapter:view-and-workplane#asetusikkuna)
 
+### Miten käytän osia uudelleen muissa malleissa?
+
+Osa, jonka haluat moneen malliin, kannattaa tallentaa kohtaan {{ui:myShapes.title}}: valitse se, avaa muotokirjasto ja napsauta {{ui:myShapes.saveSelection}}. Sen jälkeen lisäät sen mihin tahansa malliin napsauttamalla tai vetämällä. Jos valituista osista pitää tulla oma mallinsa, josta aloitat jotain uutta, käytä toimintoa {{ui:newFromSelection.command}}; avoin malli pysyy ennallaan.
+
+Lisätietoja: [Omat muodot](chapter:shapes#omat-muodot), [Uusi malli valinnasta](chapter:shapes#uusi-malli-valinnasta)
+
 ### Miten palaan aiempaan tilaan?
 
 Kumoaminen siirtyy askel kerrallaan taaksepäin. Historianäkymä esittää kaikki vaiheet liukusäätimellä muuttamatta suunnitelmaa, ja mistä tahansa niistä voi luoda uuden suunnitelman. Jos haluat palata aiemmin tänään tai viime viikolla olleeseen tilaan, aiempien versioiden luettelo avaa vanhan version uutena suunnitelmana ja jättää nykyisen ennalleen.
@@ -90,7 +96,7 @@ Lisätietoja: [Asentaminen sovellukseksi](chapter:offline-and-install#installing
 
 ### Toimiiko layerling ilman internetiä?
 
-Kyllä, ensimmäisen käynnin jälkeen se käynnistyy ilman verkkoyhteyttä, ja se toimii parhaiten sovelluksena asennettuna. Yksi osa ladataan vasta ensimmäisen tarpeen yhteydessä: ensimmäistä STEP-vientiä varten tarvittava CAD-ydin, kooltaan noin 22 MB.
+Kyllä, ensimmäisen käynnin jälkeen se käynnistyy ilman verkkoyhteyttä, ja se toimii parhaiten sovelluksena asennettuna – kun offline-kopio on tallennettu taustalla, myös CAD-ydin pysyy tietokoneella. Vain japanin- ja kiinankieliset merkistöt sekä oppaan kuvat haetaan vasta tarvittaessa.
 
 Lisätietoja: [Asentaminen sovellukseksi](chapter:offline-and-install#installing-as-an-app)
 
@@ -114,7 +120,7 @@ Lisätietoja: [Näkymäpalkki](chapter:view-and-workplane#the-view-bar)
 
 ### 3D-hiirtäni ei tunnisteta tai se kääntää väärään suuntaan. Mitä voin tehdä?
 
-Avaa Chromessa tai Edgessä asetukset, napsauta kohdassa {{ui:workspace.controls}} painiketta {{ui:workspace.spaceMouseConnect}} ja valitse laite; tämä tarvitsee tehdä vain kerran. Selain tunnistaa osan 3D-hiiristä myös peliohjaimena: silloin layerling ottaa tällaisen hiiren käyttöön heti kun liikutat sen nuppia ilman tuota napsautusta. Väärin päin toimivan suunnan voit kääntää rastimalla valinnan painikkeen alta; molemmat yhteystavat säilyttävät rastitut suunnat erillään toisistaan. Hiiren lisäpainikkeet eivät ole käytössä.
+Avaa Chromessa tai Edgessä asetukset, napsauta kohdassa {{ui:workspace.controls}} painiketta {{ui:workspace.spaceMouseConnect}} ja valitse laite; tämä tarvitsee tehdä vain kerran. Selain tunnistaa osan 3D-hiiristä myös peliohjaimena: silloin layerling ottaa tällaisen hiiren käyttöön heti kun liikutat sen nuppia ilman tuota napsautusta. Väärin päin toimivan suunnan voit kääntää rastimalla valinnan painikkeen alta; molemmat yhteystavat säilyttävät rastitut suunnat erillään toisistaan. Hiiren lisäpainikkeet eivät ole käytössä. Firefoxissa ja Safarissa tai 3Dconnexionin ajurin 3DxWaren kanssa valitse sen sijaan {{ui:workspace.spaceMouse3dx}}: silloin 3DxWare liikuttaa näkymää kaikissa selaimissa, ja hiiren painikkeet voivat suorittaa layerlingin komentoja, jotka asetetaan 3DxWaren asetuksissa.
 
 Lisätietoja: [Liikkuminen näkymässä](chapter:view-and-workplane#moving-around)
 
@@ -123,6 +129,30 @@ Lisätietoja: [Liikkuminen näkymässä](chapter:view-and-workplane#moving-aroun
 Ylä-näkymä kääntää katselusuunnan aina niin, että tulostusalustan etureuna on alhaalla. Jos katsoit takaa tai sivulta, suunnitelma kääntyy sen mukana. Jos haluat säilyttää näkymän nykyisen kierron, avaa asetukset ja ota kohdassa {{ui:workspace.appearance}} käyttöön asetus {{ui:workspace.viewCubeKeepsTurn}}: silloin Ylä- ja Alanäkymä sekä näppäimet [[5]] ja [[6]] katsovat suoraan alas tai ylös säilyttäen kierron lähimpään neljänneskierrokseen pyöristettynä.
 
 Lisätietoja: [Ulkoasu: näkymä](chapter:view-and-workplane#appearance-the-view)
+
+### Näkymäkuution sivun napsauttaminen lukitsee näkymän. Miten käännän sitä vapaasti?
+
+Kun {{ui:workspace.viewCubeLocksSideView}} on käytössä (oletuksena se ei ole), näkymäkuution sivun napsautus tai näppäimet [[1]]–[[6]] pitävät näkymän tasaisena kyseisellä sivulla, kunnes vapautat sen [[Esc]]-näppäimellä, kuution lukosta tai samalta sivulta uudelleen. Jos haluat kääntää näkymää heti vapaasti, avaa asetukset ja poista {{ui:workspace.viewCubeLocksSideView}} käytöstä kohdassa {{ui:workspace.appearance}}. Koskee kaikkia tämän selaimen malleja.
+
+Lisätietoja: [Ulkoasu: näkymä](chapter:view-and-workplane#appearance-the-view)
+
+### Miksi kaksi samassa tasossa olevaa pintaa välkkyy, tai miten näen, että ne ovat samassa tasossa?
+
+Avaa asetukset ja etsi kohdasta {{ui:workspace.appearance}} asetus {{ui:workspace.flushFaces}}. Oletuksena se on {{ui:workspace.flushFacesHatch}}, joka estää tasopintojen välkkymisen ja korostaa valittujen kappaleiden sekä muiden näkyvien kappaleiden päällekkäiset tasopinnat rauhallisella vinoviivoituksella (hyvin tiheät yli 20 000 kolmion verkot ohitetaan). Valitse {{ui:workspace.flushFacesCalm}}, jos haluat rauhallisen näkymän ilman merkintöjä, tai {{ui:workspace.flushFacesFlicker}} palauttaaksesi aiemman välkkymisen (joka vaihtelee näytönohjaimen ja selaimen mukaan).
+
+Lisätietoja: [Ulkoasu: akselinuolet ja reunaviivat](chapter:view-and-workplane#appearance-axis-arrows-and-edge-lines)
+
+### Mitat tai kahvat peittävät pienen osani. Miten piilotan ne?
+
+[[Q]] piilottaa mitat ja [[Shift+Q]] valinnan ympärillä olevat kahvat; sama näppäin tuo ne takaisin. Nuolinäppäimet ja vetäminen toimivat edelleen, ja [[V]]-näppäintä pitämällä näet hetken kaiken. Jos haluat piilottaa enemmän, kuten ruudukon tai apuviivat, käytä näkymäpalkin valintaa {{ui:detail.title}}.
+
+Lisätietoja: [Yksityiskohtaisuus](chapter:view-and-workplane#yksityiskohtaisuus)
+
+### Voinko siirtää työkalupaneelit tai valikot toiselle näytölle?
+
+Et. Koska layerling toimii selaimessa eikä erillisenä työpöytäsovelluksena, selaimet eivät salli paneelien vetämistä selainikkunan ulkopuolelle toiselle näytölle ja rajoittavat ponnahdus- ja lisäikkunoita väärinkäytösten vuoksi – lisäksi jokainen selain käsittelee niitä eri tavalla. Interaktiivisten valikoiden siirtäminen erillisiin selainikkunoihin rikkoisi myös muotojen vetämisen työtasolle, veisi näppäimistöfokuksen pikanäppäimiltä ja aiheuttaisi selainkohtaisia virheitä. Kahdella näytöllä voit käyttää näkymäpalkin {{ui:camera.secondView}}-painiketta, joka avaa mallistasi toisen 3D-näkymän omaan ikkunaansa; pääikkunan sisällä työkalupaneeleja voi siirtää vapaasti tai pienentää, jotta työtasolle jää tilaa.
+
+Lisätietoja: [Toinen näkymä omassa ikkunassaan](chapter:view-and-workplane#toinen-naekymae-omassa-ikkunassaan)
 
 ## Tekoäly
 
@@ -184,25 +214,25 @@ Lisätietoja: [Tallennettu historia](chapter:view-and-workplane#saved-history)
 
 ### Mitä teen, kun selaimen tallennustila on täynnä?
 
-Älä sulje äläkä lataa välilehteä uudelleen: uusimmat muutoksesi ovat vain siellä. Ota ensin kopio viemällä suunnitelma .lyl-tiedostona. Vapauta sitten tilaa: poista vaiheita historianäkymässä, poista tarpeettomat suunnitelmat tai varmuuskopioi ja poista ne.
+Älä sulje äläkä lataa välilehteä uudelleen: uusimmat muutoksesi ovat vain siellä. Ota ensin kopio viemällä suunnitelma .lyl-tiedostona. Editorin punaisessa ilmoituksessa on tätä varten painike {{ui:notice.designNotSavedSaveCopy}}: se lataa suunnitelman sellaisena kuin se on nyt, ilman historiaa, ja se toimii myös, kun tallennustila on täynnä. Vapauta sitten tilaa: poista vaiheita historianäkymässä, poista tarpeettomat suunnitelmat tai varmuuskopioi ja poista ne.
 
 Lisätietoja: [Omat suunnitelmat, oma varmuuskopio](chapter:files-and-saving#your-designs-your-backup)
 
 ### Suunnitelma ei tallennu, vaikka tallennustila on lähes tyhjä. Mitä nyt?
 
-Silloin sivuston layerling.com tallennustila selaimessa on vioittunut: se hylkää jokaisen kirjoituksen, vaikka tilaa on, eikä suunnitelmien poistaminen tai päivitys auta. Ota suunnitelmasi ensin talteen: tämä suunnitelma viemällä se .lyl-tiedostona ja muut aloitussivun toiminnolla {{ui:dashboard.backupAll}}. Poista sitten sivuston layerling.com tiedot selaimen asetuksista (Chromessa kohdasta `chrome://settings/content/all`; tämä koskee myös asennettua sovellusta), avaa layerling uudelleen ja tuo kaikki takaisin toiminnolla {{ui:dashboard.restoreBackup}}. Jos ilmoitus palaa, tarkista, paljonko kiintolevyllä on vapaata tilaa. Punaisen ilmoituksen voi pienentää kapeaksi kaistaksi oikean yläkulman nuolella ja siirtää otsikkopalkista.
+Silloin sivuston layerling.com tallennustila selaimessa on luultavasti vioittunut: se hylkää jokaisen kirjoituksen, vaikka tilaa on, eikä suunnitelmien poistaminen tai päivitys auta. Ota suunnitelmasi ensin talteen: tämä suunnitelma viemällä se .lyl-tiedostona ja muut aloitussivun toiminnolla {{ui:dashboard.backupAll}}. Poista sitten sivuston layerling.com tiedot selaimen asetuksista (Chromessa kohdasta `chrome://settings/content/all`; tämä koskee myös asennettua sovellusta), avaa layerling uudelleen ja tuo kaikki takaisin toiminnolla {{ui:dashboard.restoreBackup}}. Jos ilmoitus palaa, tarkista, paljonko kiintolevyllä on vapaata tilaa. Punaisen ilmoituksen voi pienentää kapeaksi kaistaksi oikean yläkulman nuolella ja siirtää otsikkopalkista.
 
 Lisätietoja: [Omat suunnitelmat, oma varmuuskopio](chapter:files-and-saving#your-designs-your-backup)
 
 ### Kuinka suuri suunnitelma voi olla?
 
-Yhtä yksittäistä rajaa ei ole; se riippuu siitä, missä suunnitelmaa säilytetään. Selaimessa rajan asettaa selain, ei layerling: Chrome ja Edge sallivat sivuston käyttää enintään 60 % levystä, eli yleensä monta gigatavua kaikille suunnitelmillesi yhteensä. Yksi suunnitelma .lyl-tiedostona tai yhtenä kokonaisuutena tallennettuna voi olla pakattuna enintään 512 MB ja purettuna 1 GB, ja yksittäinen tuotu verkko enintään noin 3,3 miljoonaa kolmiota. Omalla palvelimella palvelintallennustilassa raja on 512 MB suunnitelmaa kohden. Suunnitelmaa kasvattaa eniten sen historia, sillä jokainen vaihe säilyttää verkkonsa.
+Yhtä yksittäistä rajaa ei ole; se riippuu siitä, missä suunnitelmaa säilytetään. Selaimessa rajan asettaa selain, ei layerling: Chrome ja Edge sallivat sivuston käyttää enintään 60 % levystä, eli yleensä monta gigatavua kaikille suunnitelmillesi yhteensä. Yksi suunnitelma .lyl-tiedostona tai yhtenä kokonaisuutena tallennettuna voi olla pakattuna enintään 512 MB ja purettuna 1 GB, ja yksittäinen tuotu verkko enintään noin 3,3 miljoonaa kolmiota. Omalla palvelimella palvelintallennustilassa raja on 512 MB suunnitelmaa kohden. Suunnitelmaa kasvattaa eniten sen historia, sillä jokainen vaihe säilyttää verkkonsa. Ikkunan alareunan keskellä oleva pieni palkki näyttää, kuinka lähellä suunnitelmasi on sitä: se täyttyy vihreästä keltaisen ja oranssin kautta punaiseen, osoittamalla näet historian koon ja selaimen tallennustilan täyttöasteen, ja napsautus avaa historian vaiheet kokoineen.
 
 Lisätietoja: [Varmuuskopiointi ja jakaminen](chapter:files-and-saving#backing-up-and-passing-on)
 
 ### Suunnitelmani on liian suuri tallennettavaksi. Mitä nyt?
 
-Sen historia ja verkot vievät yhdessä liikaa tilaa. layerling on jo kokeillut tallentamista pienemmällä määrällä historiavaiheita ennen kuin se ilmoittaa tästä. Poista historia historianäkymässä, yksinkertaista raskaimmat tuodut verkot tai tallenna .lyl-tiedosto pelkästä nykyisestä tilasta. Editorissa näkyvässä punaisessa ilmoituksessa on suoraan painike {{ui:historyView.delete}}, joten sinun ei tarvitse avata historianäkymää sitä varten. Jos viesti kertoo, että yksi kohde on liian suuri, yksittäinen verkko tai tuotu tiedosto ylittää projektitiedoston enimmäiskoon: silloin historia ei ole tiellä, vaan vain kyseisen verkon yksinkertaistaminen tai kohteen poistaminen auttaa.
+Sen historia ja verkot vievät yhdessä liikaa tilaa. Raja on 64 MB projektin tiedoille selväkielisenä tekstinä ennen pakkaamista; kyse ei ole tiedoston koosta levyllä, joka voi olla pakattuna enintään 512 MB. Teksti on luettava selainvälilehteen yhtenä kokonaisuutena ja muutettava olioiksi, mikä vie muistia moninkertaisesti kokoonsa nähden, ja yksittäinen välilehti saa käyttöönsä vain muutaman gigatavun riippumatta siitä, kuinka paljon tietokoneessa on RAM-muistia. layerling on jo kokeillut tallentamista pienemmällä määrällä historiavaiheita ennen kuin se ilmoittaa tästä. Poista historia historianäkymässä, yksinkertaista raskaimmat tuodut verkot tai tallenna .lyl-tiedosto pelkästä nykyisestä tilasta. Editorissa näkyvässä punaisessa ilmoituksessa on suoraan painike {{ui:historyView.delete}}, joten sinun ei tarvitse avata historianäkymää sitä varten. Jos viesti kertoo, että yksi kohde on liian suuri, yksittäinen verkko tai tuotu tiedosto ylittää projektitiedoston enimmäiskoon: silloin historia ei ole tiellä, vaan vain kyseisen verkon yksinkertaistaminen tai kohteen poistaminen auttaa.
 
 Lisätietoja: [Varmuuskopiointi ja jakaminen](chapter:files-and-saving#backing-up-and-passing-on) ja [Tuodun verkon yksinkertaistaminen](chapter:files-and-saving#simplifying-an-imported-mesh)
 
@@ -252,7 +282,7 @@ Lisätietoja: [Tulostuksen tarkistaminen](chapter:printing#checking-the-print)
 
 ### Miten tuon SVG-tiedoston oikein?
 
-SVG tuodaan 4 mm korkeana luonnoskappaleena, jonka pisteitä voi muokata luonnostilassa. Kirjoita leveys millimetreinä tuonti-ikkunaan ennen tuontia; ilman lukua se säilyttää oman kokonsa. Itseään leikkaavista ääriviivoista ei voi tehdä kiinteää kappaletta, joten ne jätetään pois ja lasketaan: yhdistä päällekkäiset osat ja sulje ääriviivat piirto-ohjelmassa ja tuo sitten uudelleen. Jos ääriviivoista ei pystytä rakentamaan tarkkaa kappaletta, SVG tuodaan verkkona, ja editori ilmoittaa siitä: verkossa ei ole täyttöasetuksia eikä toimintoa {{ui:nameTag.makeLayers}}.
+SVG tuodaan 4 mm korkeana luonnoskappaleena, jonka pisteitä voi muokata luonnostilassa. Kirjoita leveys millimetreinä tuonti-ikkunaan ennen tuontia; ilman lukua se säilyttää oman kokonsa. Itseään leikkaavista ääriviivoista ei voi tehdä kiinteää kappaletta, joten ne jätetään pois ja lasketaan: yhdistä päällekkäiset osat ja sulje ääriviivat piirto-ohjelmassa ja tuo sitten uudelleen. Jos ääriviivoista ei pystytä rakentamaan tarkkaa kappaletta, SVG tuodaan verkkona, ja editori ilmoittaa siitä: verkossa ei ole täyttöasetuksia eikä toimintoa {{ui:nameTag.makeLayers}}. Muunna teksti ensin poluiksi piirto-ohjelmassa: tekstinä säilyneitä kirjaimia ei lueta.
 
 Lisätietoja: [Tuonti](chapter:files-and-saving#importing)
 
@@ -296,11 +326,11 @@ STL, OBJ ja 3MF tuovat mukanaan vain kolmioita, ja särmätyökalut toimivat eni
 
 Lisätietoja: [Tuodun verkon muuttaminen tarkaksi](chapter:files-and-saving#making-an-imported-mesh-exact)
 
-### Miksi ympyräkuvion kopiot ovat niin kaukana toisistaan?
+### Miten viistän tai pyöristän aukkojen reunat kappaleessa, jossa on pintakuviointi tai tiheä verkko?
 
-Ympyräkuvio kääntää kopioita keskipisteen ympäri, ja kappaleen etäisyys keskipisteeseen on säde. Jos et aseta kiertopistettä, keskipiste on alustan keskellä. Keskeltä sivussa oleva kappale saa siksi suuren ympyrän. Tiiviin renkaan saat asettamalla kuvion kentät {{ui:array.centerX}} ja {{ui:array.centerY}} kappaleen omaan paikkaan tai napsauttamalla kappaleen pintaa työkalulla {{ui:editor.tool.rotationPivot}} ennen kuvion avaamista.
+{{ui:inspector.surfaceTexture}} muuttaa muodon tiheäksi kolmioverkoksi yli työkalujen {{ui:editor.tool.chamfer}} ja {{ui:editor.tool.fillet}} 4 000 kolmion rajan, ja {{ui:editor.tool.simplify}} 4 000 kolmioon pilaisi hienot urat tai kuviot. Lisää pintakuviointi sen sijaan vasta viimeisenä: pura ryhmä, palauta sileä tarkka muoto napsauttamalla {{ui:inspector.surfaceRemove}} ([[Alt+X]]), ryhmittele se reikien kanssa, viistä tai pyöristä reunat työkaluilla {{ui:editor.tool.chamfer}} tai {{ui:editor.tool.fillet}} ja lisää {{ui:inspector.surfaceTexture}} lopuksi (jätä {{ui:inspector.surfaceInside}} pois päältä tai valitse {{ui:inspector.surfaceFacesPick}} -toiminnolla vain ulkoseinät). Tuodussa STL-verkossa aseta {{ui:shape.cylinder}} reikänä aukon yläpinnan tasalle viisteen korkuisena, kytke {{ui:inspector.taper}} -kohdasta {{ui:inspector.keepProportions}} päälle, aseta {{ui:prop.topWidth}} kahta viistettä leveämmäksi kuin {{ui:prop.bottomWidth}} ja ryhmittele leikataksesi 45° viisteen suoraan verkkoon.
 
-Lisää: [Kuviot: rivi ja ympyrä](chapter:select-and-arrange#kuviot-rivi-ja-ympyrae)
+Lisätietoja: [Pintakuviointi](chapter:shapes#pintakuviointi) ja [Särmien viistäminen ja pyöristäminen](chapter:edges-and-hollowing#chamfering-and-filleting-edges)
 
 ## Ryhmät, reiät ja mitat
 
@@ -312,7 +342,7 @@ Lisätietoja: [Ryhmän koon muuttaminen: reikien ja pienten osien säilyttämine
 
 ### Miksi sylinterini pysyy pyöreänä, kun vedän yhdestä reunasta?
 
-Sylinterillä on yksi halkaisija, joten jokainen kahva muuttaa molempia puolia yhdessä riippumatta siitä, onko valinta {{ui:inspector.keepProportions}} päällä vai pois. Jos haluat soikion, valitse sylinteri ja napsauta sen ominaisuuksissa painiketta {{ui:inspector.makeEllipse}}: siitä tulee muoto {{ui:shape.ellipse}}, sama kappale, jonka pituuden ja leveyden voit asettaa erikseen. Jos sylinterissä on viiste, pyöristys tai seinämä tai jos se on käännetty tai ryhmitetty, sitä ei voi muuttaa näin; käytä sellaisissa tapauksissa muotoa {{ui:shape.ellipse}} alusta alkaen.
+Sylinterillä on yksi halkaisija, joten jokainen kahva muuttaa molempia puolia yhdessä riippumatta siitä, onko valinta {{ui:inspector.keepProportions}} päällä vai pois. Jos haluat soikion, valitse sylinteri ja napsauta sen ominaisuuksissa painiketta {{ui:inspector.makeEllipse}}: siitä tulee muoto {{ui:shape.ellipse}}, sama kappale, jonka pituuden ja leveyden voit asettaa erikseen. Jos sylinterissä on viiste, pyöristys tai seinämä, jos se on ympärille kierretty, palaksi leikattu tai ryhmitetty tai jos se on jo muutettu verkoksi, sitä ei voi muuttaa näin; käytä sellaisissa tapauksissa muotoa {{ui:shape.ellipse}} alusta alkaen.
 
 Lisätietoja: [Muodon asetukset](chapter:shapes#the-shape-s-settings)
 
@@ -328,11 +358,31 @@ Ryhmässä reiät leikkaavat jokaista koskettamaansa kiinteää kappaletta. Myö
 
 Lisätietoja: [Ryhmittely](chapter:solids-and-holes#grouping)
 
+### Miksi en voi purkaa ryhmää?
+
+Ryhmä tai nippu on lukittu, tai sen muoto on lukittu (asetusten yläreunan lukko tai kilpi palaa, ja kahvojen vieressä näkyy lukko). Avaa lukitus painamalla [[Ctrl]]+[[L]] (tai [[Ctrl]]+[[Shift]]+[[L]] muotolukolle) tai napsauttamalla lukkoa tai kilpeä asetuksissa tai kohdeluettelossa; sen jälkeen {{ui:editor.tool.ungroup}} ([[Ctrl]]+[[Shift]]+[[G]]) ja {{ui:inspector.separateParts}} toimivat taas.
+
+Jos ryhmän jakaminen, skaalaaminen tai muokkaaminen estetään ja ilmoitus mainitsee sen sisällä olevan osan nimen, kyseisen osan muoto on lukittu (sen kilpi näkyy, kun avaat ryhmän kohdeluettelossa). Valitse ryhmä ja paina [[Ctrl]]+[[Shift]]+[[L]] tai napsauta sen kilpeä avataksesi ryhmän ja kaikki sen sisällä olevat muotolukitut osat kerralla.
+
+Lisätietoja: [Ryhmittely](chapter:solids-and-holes#grouping)
+
 ### Miten muokkaan yhtä osaa ryhmän sisällä?
 
 Valitse ryhmä ja paina [[E]], tai kaksoisnapsauta sitä. Osat näkyvät silloin erillisinä ja niitä voi muuttaa; lopettaminen rakentaa ryhmän uudelleen. Koko ryhmään tehdyt pyöristykset ja viisteet katoavat, kun ryhmä rakennetaan uudelleen.
 
 Lisätietoja: [Ryhmän muokkaaminen](chapter:solids-and-holes#editing-a-group)
+
+### Voinko linkittää kopiot niin, että yhden muuttaminen muuttaa kaikki?
+
+Et, ja se on tarkoituksellista. layerling toimii kuten Tinkercad: näet sen, mitä sinulla on, eikä yhden osan muuttaminen koskaan muuta toista salaa. layerling ei ole parametrinen CAD-ohjelma eikä halua sellaiseksi. Osien väliset linkit herättäisivät kysymyksiä lähes jokaisessa työkalussa (reiät ryhmissä, peilaus, vain yhden kopion pyöristys, vienti), tekisivät layerlingista vaikeamman käyttää etenkin aloittelijoille, ja niiden rakentaminen ja ylläpito olisi hyvin työlästä. Jos haluat muuttaa monta kopiota kerralla, valitse ne kaikki: asetuksiin kirjoittamasi mitta koskee jokaista, ja jokainen pysyy paikallaan.
+
+Lisätietoja: [Useiden osien muuttaminen kerralla](chapter:select-and-arrange#useiden-osien-muuttaminen-kerralla)
+
+### Miksi suojattu alue ei toimi, kun muutan kappaleen kokoa kahvoista?
+
+Suojattu alue toimii vain komennoilla, jotka skaalaavat tai muokkaavat kappaletta sen ympärillä: {{ui:scalePercent.title}} (napsauta kappaletta hiiren oikealla), venytys ja {{ui:inspector.deformKeepingZones}} kapenemiselle, kierrolle tai kallistukselle. Jos vedät kahvaa tai kirjoitat koon, layerling skaalaa koko kappaleen kuten aina, eikä alueella ole vaikutusta. Tarkista myös, että alue limittyy kappaleen kanssa ja että alueen ominaisuuksissa {{ui:inspector.keepShapeZone}} on valittuna.
+
+Lisätietoja: [Skaalaaminen prosenteilla](chapter:select-and-arrange#skaalaaminen-prosenteilla)
 
 ### Miten saan yhden osan takaisin aiemmasta tilasta?
 
@@ -342,9 +392,15 @@ Lisätietoja: [Palaaminen taaksepäin: historianäkymä](chapter:select-and-arra
 
 ### Miten sijoitan reiän kolmion keskelle?
 
-Työkalu {{ui:editor.tool.align}} keskittää muodon sitä ympäröivän suorakulmaisen laatikon mukaan. Kolmiossa tuon laatikon keskipiste ei ole sama piste, joka on yhtä kaukana kaikista kolmesta kärjestä ja johon akseli tai ruuvi kuuluu. Kun muoto {{ui:shape.polygon}} on kolmesivuinen ja kaikki sen sivut ovat yhtä pitkät, keskitä reikä työkalulla {{ui:editor.tool.align}} ensin vasemmalta oikealle ja edestä taakse, ja siirrä sitä sitten mitta {{ui:prop.length}} jaettuna kuudella kohti suoraa sivua, joka kulkee mitan {{ui:prop.width}} suunnassa. Tee tämä ennen kuin käännät kolmiota. Kaikki kolme sivua ovat yhtä pitkiä, kun {{ui:prop.length}} on {{ui:prop.width}} kerrottuna luvulla 0,866: kun leveys on 30 mm, pituus on 25,98 mm ja reikä siirtyy 4,33 mm.
+Työkalu {{ui:editor.tool.align}} keskittää kolmesivuisen {{ui:shape.polygon}}-muodon jo valmiiksi sen luonnolliseen geometriseen keskipisteeseen – pisteeseen, joka on yhtä kaukana kaikista kolmesta kärjestä ja johon akseli tai ruuvi kuuluu. Keskitä reikä työkalulla {{ui:editor.tool.align}} vasemmalta oikealle ja edestä taakse, niin se osuu suoraan keskelle ilman lisäsiirtoa. Muodon {{ui:shape.polygon}} kaikki kolme sivua ovat yhtä pitkiä, kun {{ui:prop.length}} on {{ui:prop.width}} kerrottuna luvulla 0,866: kun leveys on 30 mm, pituus on 25,98 mm.
 
 Lisätietoja: [Muotojen asettaminen ja säätäminen](chapter:shapes#adding-a-shape)
+
+### Miksi luonnoksen viivat ovat ohuita katkoviivoja, eikä niistä synny kappaletta?
+
+{{ui:sketch.construction}} on päällä ryhmässä {{ui:sketch.group.draw}}: uudet viivat ovat silloin apuviivoja, jotka piirretään ohuina katkoviivoina eivätkä koskaan kuulu kappaleeseen. Kytke se pois sen painikkeella tai näppäimellä [[6]] (kun viivaa ei olla piirtämässä). Jo piirretty viiva muuttuu tavalliseksi, kun napsautat sitä ja valitset {{ui:sketch.makeSolid}}; useaa viivaa varten vedä ensin kehys niiden ympärille työkalulla {{ui:sketch.select}}. Sulje sitten ääriviiva ja napsauta {{ui:sketch.finishSketch}}.
+
+Lisätietoja: [Apuviivat](chapter:sketches#construction-lines)
 
 ### Kuinka korkea luonnoksesta tehty kappale on, ja miten muutan sitä?
 
@@ -370,6 +426,48 @@ Työkalu {{ui:editor.tool.hollow}} tekee seinämistä ja pohjasta samanpaksuiset
 
 Lisätietoja: [Pinnan työntäminen ulos tai sisään](chapter:select-and-arrange#pushing-a-face-out-or-in)
 
+### Miksi ympyräkuvion kopiot ovat niin kaukana toisistaan?
+
+Ympyräkuvio kääntää kopioita keskipisteen ympäri, ja kappaleen etäisyys keskipisteeseen on säde. Jos et aseta kiertopistettä, keskipiste on alustan keskellä. Keskeltä sivussa oleva kappale saa siksi suuren ympyrän. Tiiviin renkaan saat asettamalla kuvion kentät {{ui:array.centerX}} ja {{ui:array.centerY}} kappaleen omaan paikkaan tai napsauttamalla kappaleen pintaa työkalulla {{ui:editor.tool.rotationPivot}} ennen kuvion avaamista.
+
+Lisää: [Kuviot: rivi ja ympyrä](chapter:select-and-arrange#kuviot-rivi-ja-ympyrae)
+
+### Miten valitsen, kumpi puolisko saa tapit jaettaessa?
+
+Liittimillä {{ui:split.connectors.plugs}}, {{ui:split.connectors.lip}} ja {{ui:split.connectors.dovetail}} tapit, huullos tai kieleke tulevat aina leikkaustason nuolen takana olevalle puoliskolle (miinuspuoliskolle) ja reiät, syvennys tai ura puoliskolle, johon nuoli osoittaa (pluspuoliskolle). Napsauta {{ui:split.swapSides}} ikkunassa {{ui:split.title}} kääntääksesi tason 180° paikallaan — puoliskot vaihtavat rooleja leikkauksen siirtymättä. Lohenpyrstö vaihtaa ne itse sellaisessa leikkauksessa, jossa miinuspuoliskoon mahtuu enemmän sen uria kuin pluspuoliskoon, kuten osassa, jota on paksunnettu vain leikkauksen toiselta puolelta; näin jokainen leikkaus säilyttää kielensä.
+
+Lisätietoja: [Jakaminen](chapter:solids-and-holes#jakaminen)
+
+### Miten teen suppilon tai ontelon kartion?
+
+Ota {{ui:shape.loft}} muotokirjastosta (kohdasta {{ui:library.section.vessels}}). Aseta molemmat ääriviivat arvoon {{ui:loft.round}}, anna pohjalle ja yläosalle omat leveytensä ja pituutensa (kaksi halkaisijaasi), aseta korkeus ja {{ui:prop.loftWall}}, esimerkiksi 3 mm: kappaleesta tulee putki, joka on auki molemmista päistä. {{ui:prop.loftTopWall}} antaa yläosalle oman seinämän, yläosan siirto ja kallistus kallistavat sen sivulle, kuten kaatonokassa, ja {{ui:prop.loftSegments}} määrää, kuinka pyöreä se on.
+
+Lisätietoja: [Loft](chapter:threads-and-mechanics#loft)
+
+### Miten muutan tekstiä sen jälkeen, kun olen kiertänyt sen sylinterin ympärille?
+
+Kiertäminen leipoo tekstin verkoksi, joten sen tekstiasetukset häviävät eikä sitä voi enää muokata. Kumoa kiertäminen painikkeella {{ui:editor.tool.undo}} ([[Ctrl]]+[[Z]]), muuta litteää tekstiä ja kierrä se uudelleen samalla halkaisijalla; historianäkymällä pääsee katsomaan kauemmas taaksepäin. Varmuuden vuoksi monista litteä teksti ennen kiertämistä ja piilota kopio: silloin voit aina palata siihen.
+
+Lisätietoja: [Kiertäminen sylinterin ympärille](chapter:shapes#kiertaeminen-sylinterin-ympaerille)
+
+### En löydä enää yhtä osaa. Missä se on?
+
+Se on luultavasti kaukana alustan vieressä. Avaa kohdeluettelo ({{ui:editor.tool.showOutliner}} tai [[Ctrl]]+[[Shift]]+[[O]]), napsauta osaa ja paina [[F]]: näkymä siirtyy sen luo, olipa se kuinka kaukana tahansa. Palauta osa alustalle kirjoittamalla sen asetuksissa kohdassa {{ui:inspector.position}} kenttiin {{ui:prop.positionX}} ja {{ui:prop.positionY}} arvo 0. Jos nimen vieressä oleva silmä on yliviivattu, osa on vain piilotettu; silmän napsautus tuo sen taas näkyviin.
+
+Lisätietoja: [Kohdeluettelo](chapter:select-and-arrange#the-object-list)
+
+### Miten kirjoitan yksikön tai prosentin mittakenttään?
+
+Jokainen pituuskenttä hyväksyy yksikön luvun perässä (`mm`, `cm`, `m`, `in` tai `"`, `ft` tai `'`, `stud`) ja muuntaa sen kentän yksikköön – myös tuumamurtoluvut (`1 5/8 in`), useat yksiköt (`1 ft 2 in`) ja laskutoimitukset (`1 in + 3 mm`). Prosenttiluku lasketaan nykyisestä arvosta: `50%` puolittaa sen, `110%` lisää kymmenyksen ja `(40+10)%` toimii myös. Summa, jossa on prosenttimerkki (kuten `10+10%`), jätetään lukematta, koska se voi tarkoittaa 10,1 tai 11 – kirjoita sen sijaan `110%` tai `10*1.1`.
+
+Lisätietoja: [Muodot](chapter:shapes#muodon-asetukset)
+
+### Miten upotan tekstin tasaisesti toiseen kappaleeseen?
+
+Aseta teksti niin, että se ulottuu kappaleeseen niin syvälle kuin haluat sen upotettavan ja sen yläpinta on tasan pinnan kanssa. Valitse teksti ja kappale, napsauta {{ui:editor.tool.cutOut}}, jätä {{ui:cutOut.clearance}} arvoon 0 ja napsauta {{ui:cutOut.apply}}: kappaleeseen tulee kirjainten muotoinen tasku, ja teksti jää siihen tasan pinnan kanssa omana kappaleenaan, jolle voit antaa toisen värin tai jonka voit tulostaa toisella filamentilla. Logo tai mikä tahansa muu umpikappale toimii samoin.
+
+Lisätietoja: [Kappaleen leikkaaminen pois toisesta](chapter:solids-and-holes#cutting-one-body-out-of-another)
+
 ## Tulostaminen ja vienti
 
 ### STL, 3MF, OBJ vai STEP: minkä valitsen?
@@ -378,12 +476,25 @@ Tulostimelle 3MF tai STL. 3MF säilyttää jokaisen kappaleen omana osanaan nimi
 
 Lisätietoja: [Vienti](chapter:files-and-saving#exporting)
 
+### Miksi STL-tiedostoni on kymmenen kertaa liian suuri tai pieni?
+
+STL-tiedostossa ei ole yksikköä, vain pelkkiä lukuja. layerling kirjoittaa ne millimetreinä. Ohjelma, joka lukee ne senttimetreinä, näyttää mallin kymmenen kertaa liian suurena. Valitse millimetrit, kun tuot tiedoston siihen, tai vie 3MF, joka kertoo yksikkönsä. Jos 3MF:kin on liian suuri, tarkista yksikkö layerlingissä: kun {{ui:workspace.title}} on {{ui:scale.centimeters}}, luku 10 tarkoittaa 100 mm. Jos ohjelma lukee luvut tuumina, malli näkyy 25,4 kertaa liian suurena: 3,5 tuumaa (88,9 mm) korkea kappale tulee sisään noin 90 tuumana. Valitse sielläkin millimetrit.
+
+Lisätietoja: [Vienti](chapter:files-and-saving#exporting)
+
+### 3MF avautuu viipalointiohjelmassa yhdelle alustalle. Miten saan jokaisen kappaleen omalle alustalleen?
+
+layerlingin 3MF ei sisällä omia alustoja: Bambu Studio ja OrcaSlicer lukevat alustat 3MF-tiedostosta vain yhdessä sen projektiasetusten kanssa, ja ne korvaisivat omat tulostin-, filamentti- ja prosessiprofiilisi, joten vienti jättää ne pois. Paina tiedoston avaamisen jälkeen viipalointiohjelmassa **Arrange** (A): kappaleet, jotka vievät suurimman osan pöydästä, menevät yksi kullekin alustalle. Tai valitse viennissä kohdassa {{ui:export.plates}} {{ui:export.platesEach}}: saat ZIP-tiedoston, jossa on yksi 3MF alustaa kohden.
+
+Lisätietoja: [Vienti](chapter:files-and-saving#exporting)
+
 ### Miten värini siirtyvät viipalointiohjelmaan?
 
 Vie 3MF-muodossa. Jokainen kappale säilyttää värinsä, ja usealla värillä maalattu kappale kuljettaa maalauksen pinnoillaan. Bambu Studio ja OrcaSlicer kysyvät avattaessa, miten värit vastaavat filamenttejasi. Jokainen kappale tuodaan oman värinsä filamentille, jonka voit vaihtaa viipalointiohjelmassa; useampivärisen kappaleen pinnat on lisäksi maalattu omilla filamenteillaan, joten OrcaSlicer ja siihen pohjautuvat viipalointiohjelmat ottavat myös nuo värit mukaan. Vienti-ikkuna luettelee värit otsikon {{ui:export.colors.title}} alla numeroituina siinä järjestyksessä, jossa viipalointiohjelma tekee niistä filamentit 1, 2, 3 …: jos värit menevät tulosteessa sekaisin, tarkista minkä filamentin kukin numero sai. Kaksi lähes samanlaista väriä muuttuu silti kahdeksi eri filamentiksi; painike {{ui:export.colors.merge}} yhdistää ne yhdeksi.
 Mitkä tahansa kaksi muuta väriä voit yhdistää kohdassa {{ui:export.colors.combine}}, jossa valitset poistuvan värin ja värin, joksi se muuttuu. Samalla pääset eroon myös melkein kokonaan päällemaalatusta väristä, jonka viimeiset pilkut muodostivat yhä oman filamentin.
+Tuotko 3MF:n Bambu Studion projektiin, joka on jo auki? Silloin Bambu Studio pitää projektin filamentit ja maalaa maalatut pinnat tiedoston numeroilla: pinkki, joka on tiedostossa filamentti 2, tulee projektin filamentille 2. Valitse siksi vientiikkunassa jokaiselle värille sen filamentin numero, jolla väri on tulostimessasi. Malli muistaa numerot; numero, jota millään värillä ei ole, on tiedostossa käyttämätön filamentti, ja {{ui:export.colors.renumber}} palauttaa värit järjestykseensä.
 
-Jos viipalointiohjelmasi, kuten Creality Print, ei ota erillisten kappaleiden värejä suoraan mukaan, valitse kaikki osat, napsauta työkalua {{ui:editor.tool.group}}, kytke asetus {{ui:inspector.multicolor}} päälle ([[Shift+M]]) ja vie 3MF uudelleen.
+Jos viipalointiohjelmasi, kuten Creality Print, ei ota erillisten kappaleiden värejä suoraan mukaan, valitse kaikki osat, napsauta työkalua {{ui:editor.tool.group}}, kytke asetus {{ui:inspector.multicolor}} päälle ([[Shift+M]]) ja vie 3MF uudelleen. Jos litteät värikerrokset ovat päällekkäin, pidä ne mieluummin erillisinä kappaleina tai nippuna: ryhmässä väri voi viipalointiohjelmassa valua alla oleviin kerroksiin.
 
 Lisätietoja: [Maalaaminen usealla värillä](chapter:shapes#painting-in-several-colours)
 
@@ -423,8 +534,21 @@ Jos haluat tukea projektia, [pieni lahjoitus](support:) auttaa kattamaan palveli
 
 Lisätietoja: [Ajaminen omalla koneella tai palvelimella](chapter:offline-and-install#running-it-yourself)
 
+### Voinko käyttää layerlingiä koululuokan kanssa?
+
+Kyllä. Osoitteessa layerling.com tai offline-sovellukseksi asennettuna luokka pääsee alkuun ilman käyttäjätilejä tai kirjautumista; tila {{ui:workspace.simpleMode}} (`?mode=simple`) karsii työkaluriviä nuoremmille oppilaille, asetus {{ui:workspace.classicLook}} vastaa Tinkercadin ruudukkoa ja valaistusta, ja aloitusmalleina jaettavat `.lyl`-tiedostot voivat sisältää vaiheittaiset [muistiinpanot](chapter:measuring-and-notes#notes) sekä [{{ui:editor.attachments}}](chapter:files-and-saving#attachments). Jos ylläpidät layerlingiä itse koulun verkossa tai pilvipalvelimella, `LAYERLING_SHARED_PROJECTS_DIR` yhdessä asetuksen `LAYERLING_NEW_DESIGNS_ON_SERVER=always` kanssa pitää kaikki suunnitelmat palvelimella, oppilaat voivat avata mallipohjia toiminnolla {{ui:dashboard.openCopy}}, ja `LAYERLING_USER_HEADER` Basic Auth -tunnistuksen tai koulun kertakirjautumisen takana eristää kunkin oppilaan omaan `.users/<user>/`-kansioonsa palvelimella.
+`LAYERLING_TEACHERS`-asetuksessa nimetyt opettajat näkevät lisäksi kansion {{ui:shared.studentsFolder}} ja avaavat jokaisen oppilaan mallin kopiona muuttamatta oppilaan tiedostoa.
+
+Lisätietoja: [layerlingin käyttö kouluissa ja oppitunneilla](chapter:offline-and-install#using-layerling-in-schools-and-classes)
+
 ### Miten ilmoitan virheestä tai esitän toiveen?
 
 Alatunnisteen toiminto {{ui:editor.bugReport}} tallentaa ZIP-tiedoston, joka sisältää suunnitelman sekä lyhyen tekstin versiosta ja selaimesta; mitään henkilökohtaista ei ole mukana. Liitä se viestiin foorumilla tai GitHub-keskusteluissa. Kysymykset ja toiveet ovat tervetulleita molemmissa.
 
 Lisätietoja: [Virheestä ilmoittaminen](chapter:files-and-saving#reporting-a-bug) ja [Ohje ja palaute](chapter:offline-and-install#help-and-feedback)
+
+### Mistä voin ladata layerling-logon?
+
+Kuvamerkki, sanamerkki vaalealle ja tummalle taustalle sekä sovelluskuvake ovat saatavilla [logosivulla](/logos.html?lang=fi) SVG-tiedostoina, läpinäkyvinä PNG-kuvina ja yhtenä ZIP-pakettina. Voit käyttää niitä vapaasti layerlingistä kertovissa videoissa, ohjeissa, artikkeleissa ja foorumiviesteissä.
+
+Lisätietoja: [Ohje ja palaute](chapter:offline-and-install#help-and-feedback)

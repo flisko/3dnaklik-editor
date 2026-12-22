@@ -36,8 +36,9 @@ function meshSpans(positions: number[]) {
  */
 export function repairClampedMeshBase(shape: WorkplaneShape): WorkplaneShape {
   const mesh = shape.importedMesh;
-  if (!mesh || mesh.positions.length < 3) return shape;
-  if (mesh.baseWidth !== 1 && mesh.baseHeight !== 1 && mesh.baseDepth !== 1) return shape;
+  // The base sizes first: on a history step's stand-in, reading `positions` unpacks the whole mesh (round 35).
+  if (!mesh || (mesh.baseWidth !== 1 && mesh.baseHeight !== 1 && mesh.baseDepth !== 1)) return shape;
+  if (mesh.positions.length < 3) return shape;
   const [spanX, spanY, spanZ] = meshSpans(mesh.positions);
   const real = (span: number, base: number) => (base === 1 && Number.isFinite(span) && span >= MIN_MESH_EXTENT && span < 1 - 1e-6 ? span : base);
   const baseWidth = real(spanX, mesh.baseWidth);
@@ -46,12 +47,13 @@ export function repairClampedMeshBase(shape: WorkplaneShape): WorkplaneShape {
   if (baseWidth === mesh.baseWidth && baseHeight === mesh.baseHeight && baseDepth === mesh.baseDepth) return shape;
   const width = shape.width * (baseWidth / mesh.baseWidth);
   const depth = shape.depth * (baseDepth / mesh.baseDepth);
+  const oldFootprint = Math.max(shape.width, shape.depth);
   return {
     ...shape,
     width,
     depth,
     height: shape.height * (baseHeight / mesh.baseHeight),
-    size: shape.size * Math.max(width, depth) / Math.max(shape.width, shape.depth),
+    size: oldFootprint > 0 ? shape.size * Math.max(width, depth) / oldFootprint : shape.size,
     importedMesh: { ...mesh, baseWidth, baseHeight, baseDepth },
   };
 }

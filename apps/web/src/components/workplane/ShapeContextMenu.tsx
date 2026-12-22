@@ -1,5 +1,7 @@
 "use client";
 
+import { modalHoldsKeys } from "@/lib/editorKeyTargets";
+import { escapeWasHandled, markEscapeHandled } from "@/lib/escapeHandled";
 import { comboLabel } from "@/lib/keyNames";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
@@ -9,6 +11,10 @@ export type ShapeContextMenuItem = {
   /** As the shortcuts list writes it, "Ctrl+D"; shown with Cmd on a Mac. */
   shortcut?: string;
   danger?: boolean;
+  /** Shown greyed out with a reason tooltip; clicking still runs `onSelect` so it can report why. */
+  disabled?: boolean;
+  /** Native tooltip, e.g. why a disabled item cannot run. */
+  title?: string;
   /** Draws a line above the item. */
   separated?: boolean;
   /** The menu stays open after the click, for an item that shows other items in its place. */
@@ -42,6 +48,8 @@ export function ShapeContextMenu({ x, y, label, items, onClose }: {
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: x, top: y });
+  // Remember what held focus before the menu opened (captured during initial render, before useLayoutEffect moves focus inside).
+  const [before] = useState(() => (typeof document !== "undefined" && document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null));
   // Another set of items (the list of "Select other") is placed and focused anew.
   const itemsKey = items.map((item) => item.key).join(" ");
 
@@ -66,10 +74,11 @@ export function ShapeContextMenu({ x, y, label, items, onClose }: {
       if (!menuRef.current?.contains(event.target as Node)) onClose();
     };
     const closeOnKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
+      if (event.key !== "Escape" || event.isComposing || escapeWasHandled(event) || modalHoldsKeys()) return;
+      event.preventDefault();
+      // The editor, which listens later, would otherwise drop the tool or the selection with the same key (round 24).
+      markEscapeHandled(event);
+      onClose();
     };
     window.addEventListener("pointerdown", closeOutside, true);
     window.addEventListener("keydown", closeOnKey, true);
@@ -85,10 +94,24 @@ export function ShapeContextMenu({ x, y, label, items, onClose }: {
     };
   }, [onClose]);
 
+  useEffect(() => {
+    const menu = menuRef.current;
+    return () => {
+      const now = document.activeElement;
+      if (before?.isConnected && (!now || now === document.body || menu?.contains(now))) {
+        before.focus({ preventScroll: true });
+      }
+    };
+  }, [before]);
+
   const moveFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
     const buttons = [...(menuRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
+    if (buttons.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.nativeEvent.stopPropagation();
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const next = event.key === "ArrowDown" ? (index + 1) % buttons.length : (index - 1 + buttons.length) % buttons.length;
     buttons[next]?.focus();
@@ -110,7 +133,9 @@ export function ShapeContextMenu({ x, y, label, items, onClose }: {
           key={item.key}
           type="button"
           role="menuitem"
-          className={`${item.danger ? "danger" : ""}${item.separated ? " separated" : ""}`.trim() || undefined}
+          aria-disabled={item.disabled || undefined}
+          title={item.title}
+          className={`${item.danger ? "danger" : ""}${item.separated ? " separated" : ""}${item.disabled ? " disabled" : ""}`.trim() || undefined}
           onClick={(event) => {
             if (!item.keepOpen) onClose();
             item.onSelect({ shift: event.shiftKey });
@@ -123,7 +148,7 @@ export function ShapeContextMenu({ x, y, label, items, onClose }: {
           <span>
             {item.hole
               ? <i className="shape-context-menu-swatch swatch-hole" aria-hidden="true" />
-              : item.color ? <i className="shape-context-menu-swatch" style={{ background: item.color }} aria-hidden="true" /> : null}
+              : item.color ? <i className="shape-context-menu-swatch" style={{ backgroundColor: item.color }} aria-hidden="true" /> : null}
             {item.label}
           </span>
           {item.note ? <small className="shape-context-menu-note">{item.note}</small> : null}

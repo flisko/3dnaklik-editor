@@ -13,7 +13,7 @@ summary: 選擇自己的印表機、在零件放不下時收到警告，以及�
 
 - 工作平面會採用列印床的尺寸。
 - 工作平面的角落會顯示印表機名稱與其建構體積。如果這些文字擋住視線，可以用 {{ui:workspace.showPlateLabels}} 關閉（在 {{ui:workspace.workplane}} 下）；左前方的設計名稱也一樣。
-- 零件放不下時，layerling 會**警告**。
+- 零件放不下時，layerling 會**警告**。想把零件放在平台旁而不出現提示，請在{{ui:workspace.workplane}}中關閉{{ui:workspace.warnBedOverhang}}；匯出時仍會警告。
 
 大多數印表機設定來自 OrcaSlicer。如果不想使用印表機，選擇 {{ui:workspace.printerNone}}。也可以手動設定工作平面的尺寸。
 
@@ -26,6 +26,8 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）印表機以及 Anycubic Predat
 ![這個長方體比 Bambu Lab A1 mini 的列印床還寬。底部的訊息說明了超出多少。](shot:printer-overhang)
 
 警告不會阻止你繼續操作。它只是提示，免得你到了切片軟體裡才發現零件太大。太大的零件通常可以分割：用 {{ui:editor.tool.split}} 切成兩半，分別列印。
+
+點一下訊息中的{{ui:status.bedOverhangMove}}按鈕，超出側邊的實體會放回列印板上，避開板上的其他東西；按 [[Ctrl+Z]] 復原。
 
 如果刻意把零件停放在平台旁邊，點擊訊息中的小叉。警告就會對這些實體消失。一旦其中一個重新放得下、之後又被你移出去，或者有別的實體伸出，訊息就會再次出現。隱藏的實體永遠不列入計算，所以把停放的零件隱藏起來也同樣有效。
 
@@ -44,7 +46,7 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）印表機以及 Anycubic Predat
 
 ## 尋找懸垂
 
-在眼睛圖示旁的下拉選單（{{ui:editor.group.visibility}}）中，**顯示懸垂**會開啟懸垂標示。所有向下傾斜超過 45° 的面都會以紅白斜線標示——那裡就是印表機會需要支撐的地方。貼在平台上的面不會被標示。如此一來，在設計時就能看出球體、拱形或水平孔能否不加支撐列印；[淚滴孔](chapter:threads-and-mechanics)正是為此而設。轉動零件，或用 {{ui:editor.tool.layFlat}} 讓它以另一個面朝下，斜線會立刻跟著更新。
+在眼睛圖示旁的下拉選單（{{ui:editor.visibilityOptions}}）中，**顯示懸垂**會開啟懸垂標示。所有向下傾斜超過 45° 的面都會以紅白斜線標示——那裡就是印表機會需要支撐的地方。貼在平台上的面不會被標示。如此一來，在設計時就能看出球體、拱形或水平孔能否不加支撐列印；[淚滴孔](chapter:threads-and-mechanics)正是為此而設。轉動零件，或用 {{ui:editor.tool.layFlat}} 讓它以另一個面朝下，斜線會立刻跟著更新。
 
 印表機應付得了多陡的斜面，可在設定的 {{ui:workspace.appearance}} 下調整：從 30°（保守）到 70°（適合散熱良好的印表機）。位於另一個實體內部或搭在其上的面可能仍顯示斜線，但不計入視圖下方的數字，也不計入列印檢查：它會作為那個實體的內部被列印出來。
 
@@ -52,13 +54,15 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）印表機以及 Anycubic Predat
 
 以一條稜邊傾斜列印的零件（例如 45°）往往完全不需要支撐：它的面夠陡。但它立在一條細稜上，可能會倒。{{ui:supportRib.title}} 可以撐住它：在它的下表面下方留一點間隙立起一條薄肋，站在橢圓底座上，再用細小的連接橋把零件固定住。請先把零件轉到稜邊上，讓它立在列印板上。
 
+![以 45° 傾斜立著列印的平板，由下表面下方的支撐肋撐住。](shot:support-rib)
+
 1. 選取零件，在功能區的 {{ui:editor.section.splitShape}} 群組中點擊 {{ui:supportRib.title}}，或在零件上按右鍵，或用 [[Ctrl]]+[[K]] 尋找。
 2. 點擊下表面上要放支撐肋的位置。該面必須朝下、傾斜 15° 到 75°，並一直延伸到列印板；支撐肋從你點擊處沿該面筆直向下。如果零件的底部稜邊已倒圓或倒角，該面可以在列印板上方最多 3 mm 處結束：請點擊圓角上方的平面。
 3. 依照切片軟體設定 {{ui:supportRib.nozzle}}、{{ui:supportRib.layerHeight}} 和 {{ui:supportRib.firstLayer}}。支撐肋厚度為兩條噴嘴線寬，與零件的間隙為半條線寬；每個連接橋寬一條線、高正好一層，並落在列印的某一層上，因此切片軟體會把它印成一條細線，能乾淨地折斷。{{ui:supportRib.height}} 表示支撐肋沿該面向上到達多高（開始時為一半），{{ui:supportRib.bridgeSpacing}} 表示連接橋之間的距離，以整層計。
 4. 在 {{ui:supportRib.more}} 中可以手動設定厚度、間隙、連接橋寬度和底座厚度（在此之前它們跟隨噴嘴和層高），以及底座寬度、底部和頂部的圓角。當{{ui:supportRib.bridgeGap}}大於 0 時，連接橋不再伸入零件，而是在零件前這麼遠處停止（在層內測量）：切片軟體會把每座橋列印成獨立路徑，它靠線條的擠壓托住零件，取下時不留痕跡（半條線寬，即 0.4 mm 噴嘴的 0.2 mm，是不錯的起點）。同時加大{{ui:supportRib.gap}}，讓連接橋仍然跨過其中一段。
 5. {{ui:supportRib.apply}} 加入支撐肋。勾選 {{ui:supportRib.bundle}}（初始為開）時，支撐肋與零件綁定在一起：它們一起移動，作為並排的兩個實體進入切片軟體，列印時由連接橋連接。
 
-支撐肋是網格實體：要修改它，請刪除後重新建立。每次點擊產生一條支撐肋；要更多，請點擊 {{ui:supportRib.repick}}，或用 {{ui:editor.tool.array}} 重複。支撐肋不能伸入零件的任何地方，零件也必須立在列印板上，否則視窗會說明原因。你的設定會保存在這個瀏覽器中，供下一條支撐肋使用。
+支撐肋是網格實體：要修改它，請刪除後重新建立。每次使用產生一條支撐肋；建立前要改選另一面請點擊 {{ui:supportRib.repick}}，要更多支撐肋請再次開啟此工具，或用 {{ui:editor.tool.array}} 重複該支撐肋。支撐肋不能伸入零件的任何地方，零件也必須立在列印板上，否則視窗會說明原因。你的設定會保存在這個瀏覽器中，供下一條支撐肋使用。
 
 {{ui:clearance.title}}和{{ui:printCheck.title}}認得支撐肋：連接橋伸入零件，支撐肋和連接橋很薄、以一層的高度跨過間隙，這些都是有意為之，不會回報。用 layerling 1.148.0 製作的支撐肋還沒有這個標記；重新建立一次，檢查就會略過它。
 
@@ -92,7 +96,7 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）印表機以及 Anycubic Predat
 
 ## 檢查列印
 
-{{ui:editor.tool.printCheck}} 位於 {{ui:editor.group.combine}} 中 {{ui:editor.tool.clearance}} 的旁邊。它檢查選取的物件；沒有選取任何物件時，檢查所有可見物件，並在一個視窗中說明列印時會出什麼問題。五行檢查中，沒發現問題的顯示為綠色，發現問題的顯示為橘色，並說明是什麼、在哪裡：
+{{ui:editor.tool.printCheck}} 位於 {{ui:editor.group.print}} 中 {{ui:editor.tool.clearance}} 的旁邊。它檢查選取的物件；沒有選取任何物件時，檢查所有可見物件，並在一個視窗中說明列印時會出什麼問題。五行檢查中，沒發現問題的顯示為綠色，發現問題的顯示為橘色，並說明是什麼、在哪裡：
 
 - **{{ui:printCheck.thin.title}}**：比噴嘴兩條線更薄的地方——0.4 mm 噴嘴時為 0.8 mm。切片軟體會省略這樣的壁，或只列印成一條脆弱的線。在視窗頂部的{{ui:printCheck.nozzle}}中選擇你的噴嘴（0.2 到 0.8 點一下即可，其他尺寸填在輸入框中）。過薄的地方會在實體上塗成帶淺色網格的紅色，這一行會列出最薄處以及過薄表面的面積。小於 1 mm² 的地方和尖銳邊緣（例如楔形的稜邊）不計入。
 - **{{ui:printCheck.floating.title}}**：既不接觸平台也不接觸其他零件（容差 0.05 mm）的實體或實體中分開的部分。它會被列印在半空中。放在一個立著的零件上的零件沒有問題。
@@ -108,10 +112,12 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）印表機以及 Anycubic Predat
 
 {{ui:editor.tool.layerCheck}} 位於 {{ui:editor.tool.printCheck}} 旁邊，更進一步：它把選取的物件（或所有可見物件）切成印表機逐層列印的層，並把每一層與下面一層比較，一次完成。你不必逐層翻看來尋找問題：視窗會列出它的**發現項目**，先是問題（紅色），再是提示（黃色），由下往上排列。每一行說明位置與嚴重程度，例如「第 83–97 層（16.6–19.4 mm）：懸垂 62°，1.4 cm²」，以及怎樣補救。連續多層在同一位置有相同問題時，合併為一個發現項目。
 
+![球體的列印分析。](shot:layer-view)
+
 在查看各層之前，它先檢查整體：伸進列印平台的零件（{{ui:finding.kind.inBed}}；工作平面以下的層不計入）、懸浮在平台上方的零件、不封閉的網格、比設定中所選印表機更大的零件。接著逐層檢查：{{ui:finding.kind.unsupported}}（下面什麼都沒有就開始的地方，例如 T 形的兩臂）、{{ui:finding.kind.overhang}}（與垂直方向夾角 45° 起為提示，60° 起為問題）、{{ui:finding.kind.bridge}}（跨距 10 mm 起為提示）、{{ui:finding.kind.thinWall}}（小於噴嘴的兩條線寬）、{{ui:finding.kind.smallIsland}}（小於 2 mm² 且延續 2 mm 或以上的獨立區域）以及 {{ui:finding.kind.adhesion}}。在頂部選擇 {{ui:layerCheck.layerHeight}} 與 {{ui:layerCheck.nozzle}}；各項界限在 {{ui:layerCheck.advanced}} 下。小於 0.05 mm² 的地方（例如尖端或最後一層）不作評估。檢查在背景執行並顯示進度列；{{ui:layerCheck.stop}} 會立即停止它。
 
-點擊一個發現項目：**分層檢視**會在它涉及的第一層開啟，相機移到該位置，該位置在這一層上塗成紅色或黃色，下面的層仍然可見。滑桿直立在沿高度的截面輪廓旁邊；它旁邊的標記顯示發現項目所在的位置，點擊某個標記即可跳過去。在滑桿上，[[↑]] 與 [[↓]] 移動一層，[[Page Up]] 與 [[Page Down]] 移動十層，[[Home]] 與 [[End]] 跳到兩端，[[Space]] 播放，[[N]] 跳到下一個發現項目，[[Shift+N]] 跳到上一個。{{ui:layerCheck.view.mode}} 可選 {{ui:layerCheck.view.mode.upTo}}、{{ui:layerCheck.view.mode.only}} 或 {{ui:layerCheck.view.mode.range}}；後面還沒列印的層可以顯示為淡淡的影子。對於 Layerling 有對應工具的發現項目，會有一個按鈕開啟該工具：{{ui:finding.action.dropToPlate}}、{{ui:finding.action.layFlat}} 或 {{ui:finding.action.supportRib}}。修改設計後，清單會標為已過時，直到你點擊 {{ui:layerCheck.checkAgain}}。關閉視窗後，相機回到原來的位置。這不是切片預覽：支撐、填充與列印時間請以切片軟體為準。
+點擊一個發現項目：**分層檢視**會在它涉及的第一層開啟，相機移到該位置，該位置在這一層上塗成紅色或黃色，下面的層仍然可見。滑桿直立在沿高度的截面輪廓旁邊；它旁邊的標記顯示發現項目所在的位置，點擊某個標記即可跳過去。在滑桿上，[[↑]]、[[↓]]、[[←]] 與 [[→]] 移動一層，[[Page Up]] 與 [[Page Down]] 移動十層，[[Home]] 與 [[End]] 跳到兩端，[[空白鍵]] 播放，[[N]] 跳到下一個發現項目，[[Shift+N]] 跳到上一個。{{ui:layerCheck.view.mode}} 可選 {{ui:layerCheck.view.mode.upTo}}、{{ui:layerCheck.view.mode.only}} 或 {{ui:layerCheck.view.mode.range}}；後面還沒列印的層可以顯示為淡淡的影子。對於 Layerling 有對應工具的發現項目，會有一個按鈕開啟該工具：{{ui:finding.action.dropToPlate}}、{{ui:finding.action.layFlat}} 或 {{ui:finding.action.supportRib}}。修改設計後，清單會標為已過時，直到你點擊 {{ui:layerCheck.checkAgain}}。關閉視窗後，相機回到原來的位置。這不是切片預覽：支撐、填充與列印時間請以切片軟體為準。
 
 ## 準備就緒時
 
-點擊 {{ui:editor.export}}，然後選擇 **STL** 或 **3MF**。STL 是最簡單的格式。3MF 會保留各個實體的名稱與顏色，因此多色列印時很方便。匯出視窗也會顯示零件以實心列印時需要多少克、多少公尺線材。更多內容見[檔案與儲存](chapter:files-and-saving)。
+點擊 {{ui:editor.export}}，然後選擇 **STL** 或 **3MF**。STL 是最簡單的格式。3MF 會保留各個實體的名稱與顏色，因此多色列印時很方便。匯出視窗也會估算零件帶壁與填充列印時需要多少克、多少公尺線材（並在下方顯示實心重量）。更多內容見[檔案與儲存](chapter:files-and-saving)。

@@ -254,6 +254,14 @@ export const PRINTERS = [
   ["Anycubic", "Anycubic Predator"],
   ["RolohaunDesign", "Rolohaun Delta Flyer Refit"],
   ["BenFab", "BenFab 450"],
+  ["Namma", "Namma ANA 300 HT"],
+  ["Namma", "Namma ANA 300G"],
+  ["Namma", "Namma ANA 300X"],
+  ["Namma", "Namma ANA 300X V2"],
+  ["Namma", "Namma ANA 600X"],
+  ["Namma", "Namma EVA 500 - 3DF05"],
+  ["Namma", "Namma EVA 1000 - 3DF05"],
+  ["Namma", "Namma Lucy 300Y"],
 ];
 
 /** How the vendor is written in the menu. */
@@ -296,6 +304,7 @@ export function vendorMachines(profilesRoot, vendor) {
   const resolved = new Map();
   const resolve = (name, trail = []) => {
     if (resolved.has(name)) return resolved.get(name);
+    if (trail.includes(name)) throw new Error(`${vendor}: cyclic inherits (${[...trail, name].join(" -> ")})`);
     const own = byName.get(name);
     if (!own) throw new Error(`${vendor}: profile "${name}" not found (${trail.join(" <- ")})`);
     const parent = own.inherits ? resolve(own.inherits, [...trail, name]) : {};

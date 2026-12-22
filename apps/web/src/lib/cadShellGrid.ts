@@ -1,6 +1,7 @@
 import type { OcctKernel, ShapeHandle, Vec3 } from "occt-wasm";
 import { block, rimFaces, tracking } from "@/lib/cadLid";
-import { GRIDFINITY_BASEPLATE_HEIGHT, GRIDFINITY_BASEPLATE_RADIUS, GRIDFINITY_GRID, GRIDFINITY_MAGNET_DEPTH, GRIDFINITY_MAGNET_DIAMETER, GRIDFINITY_MAGNET_OFFSET, GRIDFINITY_SOCKET, MAX_GRIDFINITY_LARGE_PLATE_UNITS, gridfinityDividerHeightTop, gridfinityOutlineCells } from "@/lib/gridfinityGeometry";
+import { isKernelMemoryFault } from "@/lib/kernelFault";
+import { GRIDFINITY_BASEPLATE_HEIGHT, GRIDFINITY_BASEPLATE_RADIUS, GRIDFINITY_GRID, GRIDFINITY_MAGNET_DEPTH, GRIDFINITY_MAGNET_DIAMETER, GRIDFINITY_MAGNET_OFFSET, GRIDFINITY_SOCKET, gridfinityDividerHeightTop, gridfinityOutlineCells } from "@/lib/gridfinityGeometry";
 import {
   DIVIDERS_FAILED_MESSAGE,
   DIVIDERS_NEEDS_TOP_MESSAGE,
@@ -18,6 +19,7 @@ import {
   SHELL_GRID_SCREW_SINK,
   SHELL_GRID_MIN_DEPTH,
   SHELL_GRID_PLAY,
+  MAX_SHELL_GRID_UNITS,
   type ShellDividers,
   type ShellGrid,
 } from "@/lib/shellGridLimits";
@@ -108,6 +110,16 @@ function oneSolid(cad: OcctKernel, shape: ShapeHandle, message: string) {
   return solids[0];
 }
 
+/** Simplifies `shape` when that leaves one valid solid, otherwise keeps the valid unsimplified solid. */
+function simplifiedOneSolid(cad: OcctKernel, shape: ShapeHandle, message: string) {
+  try {
+    return oneSolid(cad, cad.simplify(shape), message);
+  } catch (error) {
+    if (isKernelMemoryFault(error)) throw error;
+    return oneSolid(cad, shape, message);
+  }
+}
+
 /** The cavity of a box open on top as its outline in the rim's plane (one face with one opening), or throws `message`. */
 function cavityOutline(cad: OcctKernel, body: ShapeHandle, message: string) {
   const box = cad.getBoundingBox(body);
@@ -128,7 +140,7 @@ function bounds(points: readonly Cell[]) {
 
 /** The cells the inside holds, the `count` nearest its middle: the grid of the existing baseplate fitted to the outline. */
 export function shellGridCells(polygon: readonly Cell[], count: number): Cell[] {
-  const all = gridfinityOutlineCells(polygon, MAX_GRIDFINITY_LARGE_PLATE_UNITS);
+  const all = gridfinityOutlineCells(polygon, MAX_SHELL_GRID_UNITS);
   if (all.length === 0) throw new Error(GRID_NO_CELL_MESSAGE);
   const b = bounds(polygon);
   const middle = { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 };
@@ -199,8 +211,8 @@ export function shellGridSolid(kernel: OcctKernel, original: ShapeHandle, shelle
       if (handle === result) return;
       try {
         kernel.release(handle);
-      } catch {
-        // already gone
+      } catch (error) {
+        if (isKernelMemoryFault(error)) throw error;
       }
     });
   }
@@ -216,6 +228,19 @@ function dividerTopOf(top: number, base: number) {
 
 /** Dividers under the foot of a box stacked on this one are at least this high over the floor, in mm; lower, there is no room for them. */
 const MIN_STACKED_DIVIDER = 1;
+
+/**
+ * The body before a stackable box's foot, less the rooms the foot and the grip recess take out of it on the outside: what the
+ * dividers and the shaped filling are clipped to, so none stands out of the foot's wall or into the grip (forum 51057). What the
+ * stacked `body` leaves of `original` is the cavity (the largest piece, open at the top) and those outside rooms, each a solid of
+ * its own, told apart by height. `original` itself where there are none.
+ */
+function outlineOfStackedBody(cad: OcctKernel, original: ShapeHandle, body: ShapeHandle, top: number): ShapeHandle {
+  // The cavity is open at the top and reaches it; the foot's ring and the grip recess lie well below (by height, not by size:
+  // on a compact box the ring can hold more than the cavity does).
+  const outside = cad.getSubShapes(cad.cut(original, body), "solid").filter((room) => cad.getBoundingBox(room, false).ymax < top - 0.5);
+  return outside.length === 0 ? original : cad.cut(original, cad.fuseAll(outside));
+}
 
 /**
  * The body with dividers: `dividers.x` walls across (along z) and `dividers.z` along, evenly spaced over the inside, from
@@ -283,7 +308,9 @@ export function shellDividersSolid(kernel: OcctKernel, original: ShapeHandle, bo
         const block = cad.makeBoxFromCorners({ x: -half, y: base - 0.2, z: -t / 2 }, { x: half, y: dividerTop, z: t / 2 });
         pieces.push(cad.transform(block, [ca, 0, -sa, middle.x * cos - middle.z * sin, 0, 1, 0, 0, sa, 0, ca, middle.x * sin + middle.z * cos]));
       }
-      if (pieces.length === 0) throw new Error(DIVIDERS_FAILED_MESSAGE);
+      // Walls set by hand that all missed the inside are an error; none at all ("Clear" in the panel) leaves the box with
+      // its scoops or shaped pockets alone (Antigravity round 39).
+      if (pieces.length === 0 && (dividers.walls?.length ?? 0) > 0) throw new Error(DIVIDERS_FAILED_MESSAGE);
     } else {
       for (let i = 1; i <= dividers.x; i += 1) {
         const x = b.minX + ((b.maxX - b.minX) * i) / (dividers.x + 1);
@@ -295,8 +322,11 @@ export function shellDividersSolid(kernel: OcctKernel, original: ShapeHandle, bo
       }
     }
     // A box with scoops alone has no dividers to join.
-    let joined = pieces.length > 0 ? cad.simplify(cad.fuseAll([body, cad.common(original, cad.fuseAll(pieces))])) : body;
-    if (pieces.length > 0) joined = oneSolid(cad, joined, DIVIDERS_FAILED_MESSAGE);
+    // A stackable box is narrower than the body it was made from at its foot and in its grip: the dividers and the filling are
+    // clipped to what the stacked body really takes up, not to the body before (forum 51057).
+    const envelope = stackRoom > 0 ? outlineOfStackedBody(cad, original, body, top) : original;
+    const standing = pieces.length > 0 ? cad.common(envelope, cad.fuseAll(pieces)) : null;
+    let joined = standing ? simplifiedOneSolid(cad, cad.fuseAll([body, standing]), DIVIDERS_FAILED_MESSAGE) : body;
     const scoops = dividers.scoops ?? [];
     if (scoops.length > 0) {
       // The compartments are what the body leaves open of the body before it: each a solid of its own. Worked in the
@@ -307,7 +337,7 @@ export function shellDividersSolid(kernel: OcctKernel, original: ShapeHandle, bo
       // Over lowered dividers the compartments run into one another: there only what lies below the dividers' top is
       // taken, where each compartment stands alone (#2011).
       const lowered = pieces.length > 0 && dividerTop < top - 1e-6;
-      const whole = cad.cut(original, joined);
+      const whole = cad.cut(envelope, joined);
       const outer = cad.getBoundingBox(original);
       const open = lowered ? cad.common(whole, cad.makeBoxFromCorners({ x: outer.xmin - 1, y: base - 0.2, z: outer.zmin - 1 }, { x: outer.xmax + 1, y: dividerTop, z: outer.zmax + 1 })) : whole;
       // Turned back they are only measured; the scoop is cut to the compartment as it stands in the scene.
@@ -315,13 +345,16 @@ export function shellDividersSolid(kernel: OcctKernel, original: ShapeHandle, bo
       const rooms = standing.map(back);
       const radiusAsked = dividers.scoopRadius ?? SHELL_SCOOP_RADIUS;
       const added: ShapeHandle[] = [];
-      const used = new Set<ShapeHandle>();
-      // The last scoop named for a compartment counts.
+      // A compartment can have a scoop on each side (#2737); the last one named for a side counts.
+      const used = new Map<ShapeHandle, Set<string>>();
       for (const scoop of [...scoops].reverse()) {
         const at = { x: b.minX + scoop.x, y: base + 0.5, z: b.minZ + scoop.z };
-        const room = rooms.find((entry) => !used.has(entry) && cad.containsPoint(entry, at));
+        const room = rooms.find((entry) => cad.containsPoint(entry, at));
         if (!room) continue;
-        used.add(room);
+        const sides = used.get(room) ?? new Set<string>();
+        if (sides.has(scoop.side)) continue;
+        sides.add(scoop.side);
+        used.set(room, sides);
         const box = cad.getBoundingBox(room);
         const across = scoop.side === "front" || scoop.side === "back";
         // Between lowered dividers a scoop reaches no higher than they do.
@@ -350,30 +383,39 @@ export function shellDividersSolid(kernel: OcctKernel, original: ShapeHandle, bo
         }
         added.push(cad.common(forth(cad.cut(corner, round)), standing[rooms.indexOf(room)]));
       }
-      if (added.length > 0) joined = oneSolid(cad, cad.simplify(cad.fuseAll([joined, ...added])), SCOOPS_FAILED_MESSAGE);
+      // Scoops that all missed the compartments are an error, as walls that all missed the inside are: left out without a
+      // word, nobody could tell why the box came without them.
+      if (added.length === 0) throw new Error(SCOOPS_FAILED_MESSAGE);
+      joined = simplifiedOneSolid(cad, cad.fuseAll([joined, ...added]), SCOOPS_FAILED_MESSAGE);
     }
     const pockets = dividers.pockets ?? [];
     if (pockets.length > 0) {
       // Shaped pockets: what the body leaves open is filled from the floor up, and each part's outline is cut into that
       // filling from above, never below the floor. The walls and dividers are not touched: only the filling is cut.
-      const fillTop = Math.min(top, base + (dividers.pocketFill ?? Infinity));
+      // In a stackable box the filling leaves the room the foot of the box above goes into, as the dividers do.
+      const fillTop = Math.min(top - Math.max(0, stackRoom), base + (dividers.pocketFill ?? Infinity));
       const outer = cad.getBoundingBox(original);
       const slab = cad.makeBoxFromCorners({ x: outer.xmin - 1, y: base - 0.2, z: outer.zmin - 1 }, { x: outer.xmax + 1, y: fillTop, z: outer.zmax + 1 });
-      const filling = cad.common(cad.cut(original, joined), slab);
+      const filling = cad.common(cad.cut(envelope, joined), slab);
       const prisms = pockets.map((pocket) => {
         // A pocket through the whole filling starts a little under it, so its floor is the box's own.
         const wanted = fillTop - pocket.depth;
         const low = wanted <= base + 0.05 ? base - 0.1 : wanted;
-        const corners = pocket.points.map((point) => {
+        // Points that fall together (outlines are stored to 0.01 mm) give no edge: the kernel cannot make one of no length.
+        const corners = pocket.points.filter((point, index, all) => {
+          const next = all[(index + 1) % all.length];
+          return Math.hypot(point.x - next.x, point.z - next.z) > 1e-6;
+        }).map((point) => {
           const lx = b.minX + point.x;
           const lz = b.minZ + point.z;
           return { x: lx * cos - lz * sin, y: low, z: lx * sin + lz * cos };
         });
+        if (corners.length < 3) return null;
         const face = cad.makeFace(cad.makeWire(corners.map((corner, i) => cad.makeLineEdge(corner, corners[(i + 1) % corners.length]))));
         return cad.extrude(face, 0, top - low + 1, 0);
-      });
-      const cut = cad.cut(filling, prisms.length === 1 ? prisms[0] : cad.fuseAll(prisms));
-      joined = oneSolid(cad, cad.simplify(cad.fuseAll([joined, cut])), POCKETS_FAILED_MESSAGE);
+      }).filter((prism): prism is ShapeHandle => prism !== null);
+      const cut = prisms.length === 0 ? filling : cad.cut(filling, prisms.length === 1 ? prisms[0] : cad.fuseAll(prisms));
+      joined = simplifiedOneSolid(cad, cad.fuseAll([joined, cut]), POCKETS_FAILED_MESSAGE);
     }
     result = joined;
     return result;
@@ -382,8 +424,8 @@ export function shellDividersSolid(kernel: OcctKernel, original: ShapeHandle, bo
       if (handle === result) return;
       try {
         kernel.release(handle);
-      } catch {
-        // already gone
+      } catch (error) {
+        if (isKernelMemoryFault(error)) throw error;
       }
     });
   }

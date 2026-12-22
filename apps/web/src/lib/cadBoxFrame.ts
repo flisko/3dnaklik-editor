@@ -1,4 +1,5 @@
 import type { OcctKernel, ShapeHandle } from "occt-wasm";
+import { isKernelMemoryFault } from "@/lib/kernelFault";
 
 /**
  * The box frame (boxFrame.ts) as the kernel's exact body: the box, standing on y = 0 round the y axis, less three
@@ -14,6 +15,7 @@ export function boxFrameSolid(cad: OcctKernel, width: number, depth: number, hei
     throw new Error("The selected primitive has invalid dimensions");
   }
   const made: ShapeHandle[] = [];
+  let result: ShapeHandle | null = null;
   const block = (sx: number, sy: number, sz: number) => {
     const handle = cad.makeBoxFromCorners({ x: -sx / 2, y: height / 2 - sy / 2, z: -sz / 2 }, { x: sx / 2, y: height / 2 + sy / 2, z: sz / 2 });
     made.push(handle);
@@ -56,19 +58,19 @@ export function boxFrameSolid(cad: OcctKernel, width: number, depth: number, hei
       body = cad.cut(body, tool(sx, sy, sz));
       made.push(body);
     }
-    made.pop();
     if (!cad.isSolid(body)) {
       const solids = cad.getSubShapes(body, "solid");
-      cad.release(body);
       if (solids.length !== 1) {
         for (const solid of solids) cad.release(solid);
         throw new Error("The box frame could not be built as one body");
       }
-      return solids[0];
+      result = solids[0];
+      return result;
     }
-    return body;
+    result = body;
+    return result;
   } finally {
-    for (const handle of made) cad.release(handle);
+    for (const handle of made) if (handle !== result) cad.release(handle);
   }
 }
 
@@ -114,12 +116,19 @@ function roundedOutline(cad: OcctKernel, made: ShapeHandle[], width: number, dep
  * trimmed together to 0.02 mm short of the height, as cadProfileSolid.ts does.
  */
 function roundedEnds(cad: OcctKernel, made: ShapeHandle[], body: ShapeHandle, height: number, top: number, bottom: number, halfNarrow: number): ShapeHandle {
-  const endEdges = (shape: ShapeHandle, atTop: boolean) => cad.getSubShapes(shape, "edge").filter((edge) => {
-    const box = cad.getBoundingBox(edge);
-    return Math.abs(box.ymax - box.ymin) < 1e-6 && Math.abs(box.ymin - (atTop ? height : 0)) < 1e-6;
-  });
+  const endEdges = (shape: ShapeHandle, atTop: boolean) => {
+    const all = cad.getSubShapes(shape, "edge");
+    made.push(...all);
+    return all.filter((edge) => {
+      const box = cad.getBoundingBox(edge);
+      return Math.abs(box.ymax - box.ymin) < 1e-6 && Math.abs(box.ymin - (atTop ? height : 0)) < 1e-6;
+    });
+  };
   const valid = (shape: ShapeHandle) => {
-    if (!cad.isSolid(shape) || !cad.isValid(shape) || !(cad.getVolume(shape) > 0)) throw new Error("The rounded ends of the box frame are not valid");
+    if (!cad.isSolid(shape) || !cad.isValid(shape) || !(cad.getVolume(shape) > 0)) {
+      made.push(shape);
+      throw new Error("The rounded ends of the box frame are not valid");
+    }
     return shape;
   };
   const roundBoth = (topRadius: number, bottomRadius: number) => {
@@ -136,6 +145,8 @@ function roundedEnds(cad: OcctKernel, made: ShapeHandle[], body: ShapeHandle, he
   try {
     return roundBoth(top, bottom);
   } catch (error) {
+    // A kernel whose memory broke is not asked again: the error goes to the worker, which starts a fresh one.
+    if (isKernelMemoryFault(error)) throw error;
     // An end rounded to exactly half the narrower side leaves no flat cap where it meets the opposite side's round,
     // and the kernel refuses; 0.01 mm less is the first radius it takes (Antigravity, PR #2443).
     const cap = halfNarrow - 0.01;

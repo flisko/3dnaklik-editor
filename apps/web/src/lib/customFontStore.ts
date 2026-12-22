@@ -1,6 +1,6 @@
 import type { FontData } from "three/examples/jsm/loaders/FontLoader.js";
-import { checkedTypefaceData, isCustomFontId, repairedTypefaceData, type CustomTypeface } from "@/lib/customFonts";
-import { registerCustomFont } from "@/lib/textFonts";
+import { checkedTypefaceData, isCustomFontId, repairedTypefaceData, sanitizeStoredTypefaceData, type CustomTypeface } from "@/lib/customFonts";
+import { customFontEntry, registerCustomFont } from "@/lib/textFonts";
 
 /*
  * Fonts of one's own are kept in this browser's IndexedDB, already read into the typeface format,
@@ -23,12 +23,28 @@ function openDatabase(): Promise<IDBDatabase> {
       return;
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
+    let settled = false;
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE, { keyPath: "id" });
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Could not open the font list"));
-    request.onblocked = () => reject(new Error("The font list is busy in another tab"));
+    request.onsuccess = () => {
+      if (settled) {
+        request.result.close();
+        return;
+      }
+      settled = true;
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(request.error ?? new Error("Could not open the font list"));
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("The font list is busy in another tab"));
+    };
   });
 }
 
@@ -63,8 +79,9 @@ function announceChange() {
 /** The fonts kept in this browser, lightest first: id, name and when they came. */
 export async function storedCustomFonts(): Promise<Array<{ id: string; name: string; addedAt: number }>> {
   const all = (await withStore<StoredFont[]>("readonly", (store) => store.getAll() as IDBRequest<StoredFont[]>)) ?? [];
-  return all
-    .filter((font) => isCustomFontId(font?.id) && typeof font.name === "string")
+  const valid = all.filter((font) => isCustomFontId(font?.id) && typeof font.name === "string");
+  if (valid.some((font) => !customFontEntry(font.id)?.complete)) void registerStoredFonts(true);
+  return valid
     .map(({ id, name, addedAt }) => ({ id, name, addedAt }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -74,16 +91,47 @@ export async function storedCustomFonts(): Promise<Array<{ id: string; name: str
  * database (a private window, say) there are simply none, and a damaged entry is skipped.
  */
 export async function loadStoredCustomFonts() {
+  followOtherTabs();
+  await registerStoredFonts(false);
+}
+
+/** Whether this tab listens for fonts another tab keeps. */
+let followingOtherTabs = false;
+
+/**
+ * A font another tab adds is registered here as well, so it is in the font lists and its texts draw without reopening
+ * the editor. Only fonts this tab does not have complete yet: registering again would draw every text in it anew.
+ */
+function followOtherTabs() {
+  if (followingOtherTabs || typeof BroadcastChannel === "undefined") return;
+  followingOtherTabs = true;
+  try {
+    const channel = new BroadcastChannel(CHANGE_CHANNEL);
+    channel.onmessage = () => void registerStoredFonts(true);
+  } catch {
+    // Other tabs' fonts come the next time the editor starts.
+  }
+}
+
+async function registerStoredFonts(onlyMissing: boolean) {
   try {
     const all = (await withStore<StoredFont[]>("readonly", (store) => store.getAll() as IDBRequest<StoredFont[]>)) ?? [];
     for (const font of all) {
       try {
         if (!isCustomFontId(font?.id) || typeof font.name !== "string") continue;
-        const checked = checkedTypefaceData(font.data, font.name);
+        if (onlyMissing && customFontEntry(font.id)?.complete) continue;
+        let checked: FontData;
+        try {
+          checked = checkedTypefaceData(font.data, font.name);
+        } catch {
+          // A single oversized ornament or NaN metric in one unused character previously discarded the whole
+          // stored font, leaving only a project's embedded A–Z subset so punctuation fell back to Sans.
+          checked = checkedTypefaceData(sanitizeStoredTypefaceData(font.data), font.name);
+        }
         // A font read by an earlier version may have filled counters and lost marks; put right once and kept so.
         const data = repairedTypefaceData(checked);
         registerCustomFont({ id: font.id, name: font.name, data }, true);
-        if (data !== checked) {
+        if (data !== font.data) {
           void withStore("readwrite", (store) => store.put({ id: font.id, name: font.name, addedAt: font.addedAt, data } satisfies StoredFont)).catch(() => undefined);
         }
       } catch {
@@ -97,8 +145,8 @@ export async function loadStoredCustomFonts() {
 
 /** Keeps a font in this browser and makes it usable at once. */
 export async function storeCustomFont(typeface: CustomTypeface) {
-  registerCustomFont(typeface, true);
   await withStore("readwrite", (store) => store.put({ id: typeface.id, name: typeface.name, addedAt: Date.now(), data: typeface.data } satisfies StoredFont));
+  registerCustomFont(typeface, true);
   announceChange();
 }
 
@@ -114,7 +162,11 @@ export async function deleteStoredCustomFont(id: string) {
 /** Calls back when another tab added or removed a font. */
 export function onStoredCustomFontsChanged(listener: () => void) {
   if (typeof BroadcastChannel === "undefined") return () => undefined;
-  const channel = new BroadcastChannel(CHANGE_CHANNEL);
-  channel.onmessage = () => listener();
-  return () => channel.close();
+  try {
+    const channel = new BroadcastChannel(CHANGE_CHANNEL);
+    channel.onmessage = () => listener();
+    return () => channel.close();
+  } catch {
+    return () => undefined;
+  }
 }

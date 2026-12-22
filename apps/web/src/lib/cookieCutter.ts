@@ -618,6 +618,18 @@ function regionOf(runtime: ManifoldToplevel, profile: SketchProfile | null, keep
 }
 
 /**
+ * A sketch's closed outlines each filled and all united; null without one. For the bridges: two bars may lie over each other,
+ * and by the even-odd rule their overlap was left empty (Antigravity round 39).
+ */
+function unitedRegionOf(runtime: ManifoldToplevel, profile: SketchProfile | null, keep: <T extends { delete(): void }>(item: T) => T) {
+  if (!profile) return null;
+  const loops = orderedCadSketchPaths(profile).filter((path) => path.closed).map((path) => sampledPath(path)).filter((loop) => loop.length >= 3);
+  if (!loops.length) return null;
+  const sections = loops.map((loop) => keep(new runtime.CrossSection([loop.map((point) => [point.x, point.z] as [number, number])], "NonZero")));
+  return sections.length === 1 ? sections[0] : keep(runtime.CrossSection.union(sections));
+}
+
+/**
  * The fillets of a cutter (avxmw, #982), as one mesh in the sketch's coordinates (y up): 45° slopes `fillet` mm high and wide,
  * in fine steps, where the outer wall stands on the rim, and where the walls stand on the bridges or the plate - so a thin part
  * such as the dot of an i is held by more than its foot. Null without fillets or with nothing to fillet.
@@ -637,7 +649,7 @@ export function cookieCutterFillets(runtime: ManifoldToplevel, profiles: ReturnT
     const holes = regionOf(runtime, profiles.inner, keep);
     const innerWalls = holes ? keep(holes.subtract(keep(holes.offset(-options.wall, "Round", 2, 48)))) : null;
     const walls = innerWalls ? keep(outerWall.add(innerWalls)) : outerWall;
-    const bars = regionOf(runtime, profiles.bridges, keep);
+    const bars = unitedRegionOf(runtime, profiles.bridges, keep);
     const support = profiles.plate ? silhouette : bars ? keep(bars.intersect(silhouette)) : null;
     const supportHeight = profiles.plate ? options.plate : options.bridgeHeight;
     // On the bridges or the plate a fillet ends where its wall ends: these stand higher than the rim, and the inner walls
@@ -815,13 +827,23 @@ function cubicControls(from: { x: number; z: number }, controls: ReadonlyArray<{
 export function outlineFromCurves(loops: readonly CurveLoop[]): { profile: SketchProfile; x: number; z: number } | null {
   const usable = loops.filter((loop) => loop.segments.length >= 2);
   if (!usable.length) return null;
-  const all = usable.flatMap((loop) => sampledCurveLoop(loop).points);
-  const us = all.map((point) => point.u);
-  const vs = all.map((point) => point.v);
-  const x = (Math.min(...us) + Math.max(...us)) / 2;
-  const z = (Math.min(...vs) + Math.max(...vs)) / 2;
+  // Box by loops, not Math.min(...)/Math.max(...) spreads, which throw from some 125,000 points in V8 (long, detailed texts).
+  let minU = Infinity;
+  let maxU = -Infinity;
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (const loop of usable) {
+    for (const point of sampledCurveLoop(loop).points) {
+      if (point.u < minU) minU = point.u;
+      if (point.u > maxU) maxU = point.u;
+      if (point.v < minV) minV = point.v;
+      if (point.v > maxV) maxV = point.v;
+    }
+  }
+  const x = (minU + maxU) / 2;
+  const z = (minV + maxV) / 2;
   const round = (value: number) => Math.round(value * 1e5) / 1e5;
-  const at = (place: { x: number; z: number }) => ({ x: round(place.x - x), z: round(place.z - z) });
+  const at =(place: { x: number; z: number }) => ({ x: round(place.x - x), z: round(place.z - z) });
   const profile: SketchProfile = { points: [], segments: [] };
   usable.forEach((loop, loopIndex) => {
     const ids: string[] = [];
@@ -846,7 +868,7 @@ export function outlineFromCurves(loops: readonly CurveLoop[]): { profile: Sketc
       profile.segments.push({ id: `gs${loopIndex}-${index}`, startId: startPoint.id, endId: endPoint.id, kind: curved ? "bezier" : "line" });
       from = { x: segment.x, z: segment.z };
     });
-    profile.points.push(...points);
+    for (const point of points) profile.points.push(point);
   });
   return { profile, x, z };
 }

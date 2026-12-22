@@ -1,5 +1,31 @@
 import * as THREE from "three";
 import { quaternionForShape } from "@/lib/geometryRotation";
+import {
+  CORNER_RULER_AXES,
+  CORNER_RULER_MAX_ARM,
+  CORNER_RULER_MIN_ARM,
+  fromVector,
+  keptCornerRulerArms,
+  cornerRulerArmsShown,
+  type CornerRulerAxis,
+  type CornerRulerFrame,
+  type CornerRulerVector,
+} from "@/lib/cornerRulerFrame";
+
+const toVector = (value: CornerRulerVector) => new THREE.Vector3(value.x, value.y, value.z);
+
+export {
+  CORNER_RULER_DEFAULT_ARM_ELEVATION,
+  CORNER_RULER_MAX_ARM,
+  CORNER_RULER_MIN_ARM,
+  cornerRulerArmsShown,
+  cornerRulerFrameForWorkplane,
+  cornerRulerPlateArms,
+  keptCornerRulerArms,
+  rotateCornerRulerFrame,
+  type CornerRulerAxis,
+  type CornerRulerFrame,
+} from "@/lib/cornerRulerFrame";
 
 /** Lage und Masse des Lineal-Koerpers, so wie sie auf der Arbeitsebene stehen. */
 export type RulerPose = {
@@ -221,9 +247,12 @@ export type CornerRulerTick = {
 };
 
 const CORNER_RULER_INCH_STEPS = 16;
+const CORNER_RULER_STUD_MM = 8;
+const CORNER_RULER_STUD_STEPS = 4;
 
 export function cornerRulerTicks(length: number, unitLabel = "mm"): CornerRulerTick[] {
   const ticks: CornerRulerTick[] = [];
+  if (!Number.isFinite(length)) return ticks;
   if (unitLabel === "in" || unitLabel === "ft") {
     const step = 25.4 / CORNER_RULER_INCH_STEPS;
     const last = Math.max(0, Math.floor(length / step + 1e-6));
@@ -234,7 +263,40 @@ export function cornerRulerTicks(length: number, unitLabel = "mm"): CornerRulerT
     }
     return ticks;
   }
+  if (unitLabel === "stud") {
+    const step = CORNER_RULER_STUD_MM / CORNER_RULER_STUD_STEPS;
+    const last = Math.max(0, Math.floor(length / step + 1e-6));
+    for (let index = 0; index <= last; index += 1) {
+      const isWhole = index % CORNER_RULER_STUD_STEPS === 0;
+      const isHalf = index % (CORNER_RULER_STUD_STEPS / 2) === 0;
+      ticks.push({
+        offset: index * step,
+        height: isWhole ? 0.62 : isHalf ? 0.42 : 0.26,
+        label: index > 0 && isWhole ? String(index / CORNER_RULER_STUD_STEPS) : undefined,
+      });
+    }
+    return ticks;
+  }
   const last = Math.max(0, Math.floor(length));
+  if (unitLabel === "cm") {
+    for (let value = 0; value <= last; value += 1) {
+      const isTen = value % 10 === 0;
+      ticks.push({ offset: value, height: isTen ? 0.62 : value % 5 === 0 ? 0.42 : 0.26, label: isTen && value > 0 ? String(value / 10) : undefined });
+    }
+    return ticks;
+  }
+  if (unitLabel === "m") {
+    for (let value = 0; value <= last; value += 1) {
+      const isTen = value % 10 === 0;
+      const height = value % 100 === 0 ? 0.62 : value % 50 === 0 ? 0.48 : isTen ? 0.38 : value % 5 === 0 ? 0.3 : 0.22;
+      ticks.push({
+        offset: value,
+        height,
+        label: isTen && value > 0 ? String(Number((value / 1000).toFixed(3))) : undefined,
+      });
+    }
+    return ticks;
+  }
   for (let value = 0; value <= last; value += 1) {
     const isTen = value % 10 === 0;
     ticks.push({ offset: value, height: isTen ? 0.62 : value % 5 === 0 ? 0.42 : 0.26, label: isTen && value > 0 ? String(value) : undefined });
@@ -281,13 +343,8 @@ export function thinCornerRulerLabels<T extends { x: number; y: number; text: st
 
 export type CornerRulerMode = "endpoint" | "midpoint";
 
-/** The three numbers a framing square gives a body: along its two arms and in height. */
-export type CornerRulerAxis = "x" | "z" | "elevation";
-
 /** A mode for single axes; what is not named follows the square's overall mode. */
 export type CornerRulerAxisModes = Partial<Record<CornerRulerAxis, CornerRulerMode>>;
-
-const CORNER_RULER_AXES: readonly CornerRulerAxis[] = ["x", "z", "elevation"];
 
 /** What each of the three numbers counts to: the edge of the body or its middle. */
 export function cornerRulerAxisModes(mode: CornerRulerMode | undefined, axisModes?: CornerRulerAxisModes): Record<CornerRulerAxis, CornerRulerMode> {
@@ -313,48 +370,6 @@ export function toggledCornerRulerMode(mode: CornerRulerMode | undefined, axisMo
   const same = CORNER_RULER_AXES.every((entry) => current[entry] === current.x);
   return { mode: same && current.x === "endpoint" ? "midpoint" : "endpoint" };
 }
-
-type CornerRulerVector = { x: number; y: number; z: number };
-
-/**
- * The plane a framing square lies in: its two arms and the direction its
- * height counts in. On the plate that is the plate itself, on a face
- * workplane the face (#105).
- */
-export type CornerRulerFrame = {
-  xAxis: CornerRulerVector;
-  zAxis: CornerRulerVector;
-  normal: CornerRulerVector;
-};
-
-const toVector = (value: CornerRulerVector) => new THREE.Vector3(value.x, value.y, value.z);
-const fromVector = (value: THREE.Vector3): CornerRulerVector => ({
-  x: Math.abs(value.x) < 1e-12 ? 0 : value.x,
-  y: Math.abs(value.y) < 1e-12 ? 0 : value.y,
-  z: Math.abs(value.z) < 1e-12 ? 0 : value.z,
-});
-
-/** The frame turned by a quarter turn about its normal, as a click on the handle does. */
-export function rotateCornerRulerFrame(frame: CornerRulerFrame): CornerRulerFrame {
-  const normal = toVector(frame.normal).normalize();
-  return {
-    xAxis: fromVector(toVector(frame.xAxis).applyAxisAngle(normal, Math.PI / 2)),
-    zAxis: fromVector(toVector(frame.zAxis).applyAxisAngle(normal, Math.PI / 2)),
-    normal: fromVector(normal),
-  };
-}
-
-/**
- * The frame a framing square starts with on a workplane: the workplane's own
- * axes, turned a quarter as on the plate, where it has always started at 90 degrees.
- */
-export function cornerRulerFrameForWorkplane(workplane: { xAxis: CornerRulerVector; zAxis: CornerRulerVector; normal: CornerRulerVector }): CornerRulerFrame {
-  return rotateCornerRulerFrame({ xAxis: workplane.xAxis, zAxis: workplane.zAxis, normal: workplane.normal });
-}
-
-/** An arm dragged at its end stays this long at least and this long at most, in whole millimetres (Discussion #1469). */
-export const CORNER_RULER_MIN_ARM = 10;
-export const CORNER_RULER_MAX_ARM = 5000;
 
 /**
  * The mouse pointer over an arm's end: a double arrow along the arm as it runs on the screen, from the corner `from`
@@ -384,21 +399,6 @@ export function cornerRulerArmLength(ruler: { corner: CornerRulerVector; frame: 
   return Math.min(CORNER_RULER_MAX_ARM, Math.max(CORNER_RULER_MIN_ARM, Math.round(along)));
 }
 
-/** How long the third arm, the one standing up from the corner along the square's normal, is to begin with (Discussion #1649). */
-export const CORNER_RULER_DEFAULT_ARM_ELEVATION = 50;
-
-/** Which arms a framing square shows when it says nothing: the two in its plane, not the third (Discussion #1649). */
-const CORNER_RULER_ARMS_DEFAULT: Record<CornerRulerAxis, boolean> = { x: true, z: true, elevation: false };
-
-/** Which of its three arms a framing square shows: the two in its plane unless switched off, the third only when switched on. */
-export function cornerRulerArmsShown(arms?: Partial<Record<CornerRulerAxis, boolean>>): Record<CornerRulerAxis, boolean> {
-  return {
-    x: typeof arms?.x === "boolean" ? arms.x : CORNER_RULER_ARMS_DEFAULT.x,
-    z: typeof arms?.z === "boolean" ? arms.z : CORNER_RULER_ARMS_DEFAULT.z,
-    elevation: typeof arms?.elevation === "boolean" ? arms.elevation : CORNER_RULER_ARMS_DEFAULT.elevation,
-  };
-}
-
 /**
  * One arm switched on or off, the others as they were (Discussion #1649). The last arm shown stays on. What is kept
  * names only the arms that differ from the start, so a square as it always was keeps nothing (undefined).
@@ -407,18 +407,6 @@ export function toggledCornerRulerArms(arms: Partial<Record<CornerRulerAxis, boo
   const shown = cornerRulerArmsShown(arms);
   const next = { ...shown, [arm]: !shown[arm] };
   return keptCornerRulerArms(CORNER_RULER_AXES.some((entry) => next[entry]) ? next : shown);
-}
-
-/**
- * What is kept of the arms a square shows: only those that differ from the start, undefined when none does. Arms
- * with none shown are no square's: they keep nothing, so the square shows its two arms again.
- */
-export function keptCornerRulerArms(arms: Partial<Record<CornerRulerAxis, boolean>> | undefined): Partial<Record<CornerRulerAxis, boolean>> | undefined {
-  const shown = cornerRulerArmsShown(arms);
-  if (!CORNER_RULER_AXES.some((entry) => shown[entry])) return undefined;
-  const result: Partial<Record<CornerRulerAxis, boolean>> = {};
-  CORNER_RULER_AXES.forEach((entry) => { if (shown[entry] !== CORNER_RULER_ARMS_DEFAULT[entry]) result[entry] = shown[entry]; });
-  return Object.keys(result).length ? result : undefined;
 }
 
 /**
@@ -431,8 +419,11 @@ export function cornerRulerElevationArmLength(
   ruler: { corner: CornerRulerVector; frame: CornerRulerFrame },
   ray: { origin: CornerRulerVector; direction: CornerRulerVector },
 ): number | null {
-  const arm = toVector(ruler.frame.normal).normalize();
-  const along = toVector(ray.direction).normalize();
+  const arm = toVector(ruler.frame.normal);
+  const along = toVector(ray.direction);
+  if (arm.lengthSq() < 1e-12 || along.lengthSq() < 1e-12) return null;
+  arm.normalize();
+  along.normalize();
   const offset = toVector(ruler.corner).sub(toVector(ray.origin));
   const b = arm.dot(along);
   const denominator = 1 - b * b;
@@ -440,18 +431,6 @@ export function cornerRulerElevationArmLength(
   if (denominator < 0.0025) return null;
   const t = (b * along.dot(offset) - arm.dot(offset)) / denominator;
   return Math.min(CORNER_RULER_MAX_ARM, Math.max(CORNER_RULER_MIN_ARM, Math.round(t)));
-}
-
-/**
- * Both arms as long as the build plate: the arm that runs more along the plate's width (x) gets the width, the other
- * its depth, so a square turned a quarter still spans the plate (Discussion #1469).
- */
-export function cornerRulerPlateArms(frame: CornerRulerFrame, width: number, depth: number) {
-  const alongWidth = (axis: CornerRulerVector) => Math.abs(axis.x) >= Math.abs(axis.z);
-  return {
-    armLengthX: Math.round(alongWidth(frame.xAxis) ? width : depth),
-    armLengthZ: Math.round(alongWidth(frame.zAxis) ? width : depth),
-  };
 }
 
 /**
@@ -586,7 +565,7 @@ const MM_PER_INCH = 25.4;
  */
 export function rulerTicks(length: number, inches = false): RulerTick[] {
   const ticks: RulerTick[] = [];
-  if (!(length > 0)) return ticks;
+  if (!Number.isFinite(length) || !(length > 0)) return ticks;
   if (inches) {
     const last = Math.floor((length / MM_PER_INCH) * 16);
     for (let step = 0; step <= last; step += 1) {

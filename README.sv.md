@@ -40,10 +40,10 @@ Gratis, inget konto, inget att installera: öppna **https://layerling.com/** och
 
 ## Vad du kan göra
 
-- **Bygg som du är van vid** – dra former till byggplattan, gör dem till hål, gruppera, rikta in, fäst mot andra delar, Alt-dra för en kopia. Skriv in exakta mått och positioner när du behöver dem, lägg arbetsytan på valfri yta, sätt ner former på lutande ytor.
+- **Bygg som du är van vid** – dra former till byggplattan, gör dem till hål, gruppera, rikta in, fäst mot andra delar, Alt-dra för en kopia. Skriv in exakta mått och positioner när du behöver dem, lägg arbetsytan på valfri yta, sätt ner former på lutande ytor. Mappar håller ordning i en lång objektlista.
 - **Finputsa kanterna** – fasa eller runda av valfri kant, runda den konkavt och ändra eller ta bort den senare. Geometrin förblir exakt.
 - **Rita och forma** – skisser med exakta längder och vinklar, extruderade, roterade, svepta eller loftade till kroppar; ett foto spårat till linjer. Gröp ur en kropp till en jämn vägg, dela eller sträck den vid ett plan, förskjut, stansa, hölje, snitt.
-- **Delar som passar ihop** – gängor (metriska, UNC/UNF, G och NPT), skruvar, muttrar och gängade hål, hål för värmeinsatser och magneter, lock som snäpper eller låser fast, gångjärn som skrivs ut färdiga, kugghjul och GT2-remskivor samt en kontroll av spelrum innan du skriver ut.
+- **Delar som passar ihop** – gängor (metriska, UNC/UNF, G och NPT), skruvar, muttrar och gängade hål, hål för värmeinsatser och magneter, lock som snäpper, låser fast eller tätar med en packning, gångjärn och kabelkedjor som skrivs ut färdiga, kugghjul (inklusive snäckskruvar och globoidsnäckhjul), GT2-, V-spår- och linskivor (med valfria tryckringar eller kullagersäten) samt en kontroll av spelrum innan du skriver ut.
 - **Färdiga hjälpmedel** – över hundra former och verktyg: Gridfinity-lådor och bottenplattor, Raspberry Pi-kort och urtag för kontakter, fläktar, fjädrar, vaser, hålmönster och ytstrukturer, gjutformar, pepparkaksformar, flexifigurer, namnskyltar.
 - **Skriv ut med bra resultat** – fler än 230 skrivarplattor, flera plattor per design, markerade överhäng, en utskriftskontroll som hittar tunna väggar och svävande delar, stödribbor och färgmålning för flerfärgsutskrifter.
 - **Filer in, filer ut** – importera STL, OBJ, 3MF, STEP, SVG och DXF, och gör ett nedladdat nät till en exakt kropp. Exportera STL, 3MF och OBJ med färger, STEP, SVG, DXF och en ritning i skala 1:1 som PDF.
@@ -183,7 +183,7 @@ Avbildningen kör `node apps/web/server.js` i produktionsläge, så MCP-bryggan 
 
 För att lägga varje design i den mappen och ingen i webbläsaren finns en komplett guide på engelska och tyska med en egen compose-fil och ett uppdateringsskript som kontrollerar konfigurationen, säkerhetskopierar mappen och rullar tillbaka en misslyckad uppdatering: [docs/docker](docs/docker/README.md), skriven av Jürgen Keller. Med `LAYERLING_NEW_DESIGNS_ON_SERVER: "always"` hamnar allt som skapar en design i servermappen: rutan, att öppna eller importera en fil, att återställa en säkerhetskopia (med dess mappar), att duplicera och ett tillstånd hämtat från historiken, och Ny mapp på startsidan skapar en servermapp.
 
-För att välja vilket färgtema besökarna får vid sitt första besök ställer du in `LAYERLING_DEFAULT_THEME` till `system`, `light`, `dark` eller `graphite` (på samma sätt, i `compose.yml` eller i miljön för `npm run start`). Alla som redan har öppnat layerling tidigare behåller det tema webbläsaren redan har, och vem som helst kan fortfarande ändra det med temaomkopplaren. Utan inställningen följer temat systemet. En kopia som levereras som vanliga filer har ingen server som läser variabeln, så där gäller den inte.
+För att välja vilket färgtema besökarna får vid sitt första besök ställer du in `LAYERLING_DEFAULT_THEME` till `system`, `light`, `dark`, `graphite` eller `silver` (på samma sätt, i `compose.yml` eller i miljön för `npm run start`). Alla som redan har öppnat layerling tidigare behåller det tema webbläsaren redan har, och vem som helst kan fortfarande ändra det med temaomkopplaren. Utan inställningen följer temat systemet. En kopia som levereras som vanliga filer har ingen server som läser variabeln, så där gäller den inte.
 
 För en skolklass eller en workshop med barn startar `LAYERLING_SIMPLE_MODE` layerling i dess enkla läge: verktygsfältet behåller de verktyg en workshop använder, formbiblioteket en kort lista, knapparna är större och startsidan visar designerna utan nyheter, välkomsttext och länkar ut ur layerling. `true` är startläget för personer som ännu inte valt (inställningarna har en omkopplare, och att lämna läget där kräver att man håller knappen intryckt i två sekunder), `always` gäller för alla och tar bort omkopplaren. En länk som slutar på `?mode=simple` slår på det för enheten som öppnar den, och `?mode=full` slår av det igen. Det ställs in på samma sätt som de övriga, och en kopia levererad som vanliga filer har ingen server som läser det (länken och inställningen fungerar ändå där).
 
@@ -245,6 +245,8 @@ Sökrutan längst upp söker i hela servermappen, inte bara i den du står i. Va
 
 **Duplicera** i en designs meny skapar en kopia av den. På servern kopieras själva filen, bredvid originalet och under ett ledigt namn, med bild och allt – ingenting packas om, så kopian bär med sig exakt originalets geometri. I din webbläsare blir kopian en egen design, med samma former, samma historik och en egen förhandsgranskningsbild, och den tillhör ingen på servern.
 
+**Öppna en kopia** i samma meny gör detsamma och öppnar kopian direkt, för att prova något: originalet förblir som det var, vad du än gör i kopian.
+
 En design som ligger på servern sparar sig själv tillbaka dit, fem sekunder efter den senaste ändringen och när du lämnar redigeraren. Miniatyrbilder hamnar bredvid filerna i `.thumbnails`, och designernas beskrivningar också. Designer som bara finns i din webbläsare stannar där, orörda.
 
 Egna former som sparas på servern hamnar i en mapp vid namn `Custom shapes` överst i lagringen, en `.lyl` med sin bild var. layerling skapar den med den första sådana formen; den är en vanlig mapp, så den syns på startsidan och en form i den öppnas och sparas som vilken design som helst. Varken Node-rutten eller `store.php` behöver något extra för den.
@@ -268,6 +270,17 @@ Ingenting i mappen är avsett att öppnas via sin adress: layerling läser och s
 Mappen kan även ligga utanför webbroten, där ingen adress når den över huvud taget, med `.htaccess` eller utan: peka `LAYERLING_SHARED_PROJECTS_DIR`, samma inställning som Node-servern läser, till dess sökväg – i Apache med `SetEnv LAYERLING_SHARED_PROJECTS_DIR /var/layerling-projects`, i nginx med `fastcgi_param LAYERLING_SHARED_PROJECTS_DIR /var/layerling-projects;`, i Docker som en miljövariabel i containern. Den mappen tar då platsen för `store`; även den måste finnas och vara skrivbar för webbservern.
 
 En sak att komma ihåg vid driftsättning: om du speglar exporten med en flagga som tar bort allt övertaligt – `rsync --delete`, `robocopy /MIR`, WinSCP `-delete` – undanta `store` uttryckligen, annars raderar varje uppdatering alla projekt.
+
+### Skolor och klassrum
+
+För klasser, workshops och makerspaces kombineras alternativen ovan till en komplett självhostad klassrumsmiljö (se även [Använda layerling i skolor och klassrum](https://layerling.com/handbok/offline-and-install.html#using-layerling-in-schools-and-classes) i handboken):
+
+- **Fokuserat gränssnitt och vy i Tinkercad-stil:** Sätt `LAYERLING_SIMPLE_MODE=always` (eller öppna `?mode=simple`) för ett avskalat verktygsfält med större knappar och inga externa länkar, eller använd `LAYERLING_EDITOR_PROFILE` ([Redigerarprofiler](#redigerarprofiler)) för att välja exakt vilka verktyg i verktygsfältet och vilka standardvärden som ska gälla per klass. I inställningarna matchar **Klassiskt utseende** Tinkercads rutnät, kantlinjer och ljus ovanifrån, och **Markera före flytt** förhindrar att delar dras iväg av misstag.
+- **Central lagring i stället för lokala webbläsardata:** Montera `LAYERLING_SHARED_PROJECTS_DIR` och sätt `LAYERLING_NEW_DESIGNS_ON_SERVER=always` ([`docs/docker`](docs/docker/README.md)) så att varje design sparas som en `.lyl`-fil på skolans eller molnets server i stället för i enskilda webbläsare i datasalen.
+- **Startuppgifter och halvfärdiga designer:** Lägg en påbörjad `.lyl`-fil – med fästa **Anteckningar** på arbetsplanet eller kropparna och arbetsblad som **Bilagor** (`.md`, `.txt`, bilder eller PDF) – i en delad mapp så att eleverna väljer **Öppna en kopia**, eller dela ut `.lyl`-filen direkt.
+- **Mappar per elev och åtkomst för läraren:** I ett betrott klassrumsnätverk låter undermappar per klass eller elev läraren öppna vilken design som helst från startsidan. För individuell elevinloggning placerar du en autentiserande omvänd proxy (HTTP Basic Auth eller skolans SSO, exempelvis Authelia, oauth2-proxy eller Cloudflare Access) framför layerling och sätter `LAYERLING_USER_HEADER`: varje elev ser bara sin egen mapp `.users/<user>/`, medan läraren kan granska, förbereda med startfiler eller öppna valfri `.users/<user>/*.lyl`-fil på servern. Inbyggda klasskoder, egna elevkonton inne i själva layerling och LMS-checklistor för övningar ingår inte.
+- **Åtkomst för lärare:** Ange lärarnas inloggningsnamn i `LAYERLING_TEACHERS`, åtskilda med kommatecken (till exempel `LAYERLING_TEACHERS=larare@skola.se`). Deras serverflik visar då en mapp **Elever** med alla elevers mappar, endast för läsning: när en elevs design öppnas skapas en kopia i lärarens egen mapp, och elevens fil förblir som den är.
+- **Ett klassverktyg runt layerling:** En sida som bäddar in din kopia i en `<iframe>` kan öppna en design för den inloggade användaren och få reda på när en har sparats, om du anger dess ursprung i `LAYERLING_EMBED_HOST_ORIGINS` (till exempel `LAYERLING_EMBED_HOST_ORIGINS=https://klass.example.org`, flera åtskilda med kommatecken). Avstängt när det är tomt; se [`docs/EMBEDDING.md`](docs/EMBEDDING.md).
 
 ## Arbeta vidare med layerling
 
@@ -335,7 +348,7 @@ Den fungerar mot en lokal utvecklingsserver. I produktionsbyggen och vid statisk
 2. Öppna en redigerarflik, t.ex. `http://127.0.0.1:3000/?editor=1` – eller låt bli: när ingen redigerare är öppen startar det första verktyget som behöver en webbläsaren med en redigerare (gäller inte en kopia på en NAS eller server; `LAYERLING_MCP_OPEN_EDITOR=0` stänger av det).
 3. Anslut din AI-klient enligt beskrivningen nedan. Den startar själv MCP-servern med `node scripts/layerling-mcp-server.mjs`.
 
-De huvudsakliga verktygsnamnen är `layerling_list_editors`, `layerling_read_scene`, `layerling_list_objects`, `layerling_create_shape`, `layerling_update_object`, `layerling_list_edges`, `layerling_apply_edge_treatment`, `layerling_hollow_object`, `layerling_make_lid`, `layerling_make_mold`, `layerling_offset_object`, `layerling_cut_out`, `layerling_punch`, `layerling_array_objects`, `layerling_set_section_view` och `layerling_capture_image`.
+De huvudsakliga verktygsnamnen är `layerling_list_editors`, `layerling_read_scene`, `layerling_list_objects`, `layerling_shape_settings`, `layerling_create_shape`, `layerling_update_object`, `layerling_list_edges`, `layerling_apply_edge_treatment`, `layerling_hollow_object`, `layerling_make_lid`, `layerling_make_mold`, `layerling_offset_object`, `layerling_cut_out`, `layerling_punch`, `layerling_array_objects`, `layerling_set_section_view` och `layerling_capture_image`.
 
 ### Claude Code
 
@@ -458,6 +471,17 @@ layerling är en fork av [SketchForge-3D](https://github.com/Formsmith746/Sketch
 
 Tinkercad är ett varumärke som tillhör Autodesk, Inc. layerling är ett fristående projekt och har ingen koppling till, rekommenderas inte av och sponsras inte av Autodesk.
 
+### Namnet layerling och den officiella webbplatsen
+
+Koden är fri programvara under AGPL: du får kopiera, ändra och köra den så länge du följer licensen. Licensen ger dig
+inte rätt att använda namnet "layerling", dess logotyp eller dess utseende för en annan produkt (se avsnitt 7e i
+licensen, som tillåter detta förbehåll). Om du publicerar en fork eller en kopia, ge den gärna ett eget namn och en egen
+logotyp och säg tydligt att det är en fristående version, inte den officiella.
+
+Den enda officiella webbplatsen är **https://layerling.com**. Andra webbplatser som använder namnet eller bäddar in
+redigeraren drivs inte av det här projektet, och vi kan inte gå i god för vad de gör. layerling kräver inget konto och har
+inga konton i sociala medier: en profil som kallar sig "layerling official" är inte vi.
+
 ## Licens
 
 Copyright (C) 2026 layerling contributors.
@@ -466,3 +490,5 @@ Copyright (C) 2026 SketchForge contributors.
 layerling är en modifierad version av SketchForge-3D och är licensierat under **GNU Affero General Public License v3.0 only** (`AGPL-3.0-only`) – samma licens som originalet. Se [LICENSE](LICENSE).
 
 Om du modifierar layerling och låter människor använda den modifierade versionen över ett nätverk kräver avsnitt 13 i licensen att du erbjuder dem motsvarande källkod. Startsidan har en **Source**-länk för just detta: sätt `NEXT_PUBLIC_SOURCE_CODE_URL` vid byggtillfället till den publika URL:en för källkoden som ditt bygge kom ifrån.
+
+Översättningen till engelsk punktskrift grad 2 (UEB) använder [liblouis](https://github.com/liblouis/liblouis) 3.40.0 (byggt oförändrat till WebAssembly i `apps/web/public/liblouis/`), licensierat under **GNU Lesser General Public License v2.1 or later** (`LGPL-2.1-or-later`; se `apps/web/public/liblouis/COPYING.LESSER`).

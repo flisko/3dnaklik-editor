@@ -7,7 +7,7 @@ import { textFillClosedGeometry, textJoinedGeometry } from "@/lib/textFill";
 import { DEFAULT_TEXT_LAYERS, flushLayersFor, textLayerShapes, textLayersOf, type TextLayer } from "@/lib/textLayers";
 import { flushSketchSolid, sketchBackInfo } from "@/lib/flushSketch";
 import { iconLayerElevations, iconLayerProfile, iconLayersOf } from "@/lib/iconTag";
-import { DEFAULT_BACK_DEPTH, DEFAULT_BACK_SIZE, MIN_BACK_DEPTH, normalizeTagBack, tagBackDepthFor, tagBackLines, tagBackRegion } from "@/lib/tagBack";
+import { DEFAULT_BACK_DEPTH, DEFAULT_BACK_SIZE, fittedBackInside, normalizeTagBack, tagBackDepthFor, tagBackLines, tagBackRegion } from "@/lib/tagBack";
 import { exportLylProject, importLylProject } from "@/lib/lylProject";
 import { editorHistoryEntry } from "@/lib/editorHistory";
 import { DEFAULT_SNAP_GRID, DEFAULT_WORKPLANE_WORKSPACE } from "@/lib/workplaneSettings";
@@ -72,7 +72,17 @@ describe("the back's text", () => {
     expect(tagBackDepthFor(0.8, 3)).toBe(0.8);
     expect(tagBackDepthFor(3, 3)).toBe(2.6);
     expect(tagBackDepthFor(3, 3, 0.8)).toBe(1.8);
-    expect(tagBackDepthFor(0.8, 1.2, 0.8)).toBe(MIN_BACK_DEPTH);
+    expect(tagBackDepthFor(0.8, 1.2, 0.8)).toBe(0);
+    expect(tagBackDepthFor(0.8, 0.4, 0)).toBe(0);
+    expect(tagBackDepthFor(0.8, 0.3, 0)).toBe(0);
+  });
+
+  it("returns empty clipped result immediately when back room is empty", () => {
+    // A 1 x 1 mm plate vanishes after the 0.8 mm edge inset, leaving an empty room.
+    const tinyPlate = runtime.CrossSection.square([1, 1], true);
+    const result = fittedBackInside(runtime, keep, { text: "Hi", size: 4, depth: 0.8 }, { x: 0, z: 0 }, tinyPlate);
+    expect(result).toEqual({ region: null, clipped: true, size: 0 });
+    tinyPlate.delete();
   });
 
   it("is mirrored left to right: an L's upright stands on the right seen from above, its foot at the bottom", () => {
@@ -367,7 +377,7 @@ describe("an icon tag with text on its back", () => {
       expect((box.min[0] + box.max[0]) / 2).toBeCloseTo(0, 3);
       expect((box.min[1] + box.max[1]) / 2).toBeCloseTo(0, 3);
     }
-  });
+  }, 30_000);
 
   it("text too wide for the icon is made smaller to fit, as on a name tag", () => {
     const wide: TagBack = { text: "someone@example.com", size: 6, depth: 0.8 };

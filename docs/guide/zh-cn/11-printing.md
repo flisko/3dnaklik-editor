@@ -13,7 +13,7 @@ summary: 选择自己的打印机，在部件放不下时收到警告，并正�
 
 - 工作平面采用打印床的尺寸。
 - 工作平面的角落会显示打印机名称及其构建体积。如果这些文字碍事，可以用 {{ui:workspace.showPlateLabels}} 将其关闭，该开关在 {{ui:workspace.workplane}} 下；位于左前方的设计名称也一样。
-- 部件放不下时，layerling 会**警告**。
+- 部件放不下时，layerling 会**警告**。想把零件放在平台旁而不出现提示，请在{{ui:workspace.workplane}}中关闭{{ui:workspace.warnBedOverhang}}；导出时仍会警告。
 
 大多数打印机配置来自 OrcaSlicer。如果不想使用打印机，选择 {{ui:workspace.printerNone}}。也可以手动设置工作平面的尺寸。
 
@@ -26,6 +26,8 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）打印机以及 Anycubic Predat
 ![长方体比 Bambu Lab A1 mini 的打印床更宽。底部的消息给出了超出多少。](shot:printer-overhang)
 
 警告不会阻止你继续工作。它只是一个提示，免得你到了切片软件里才发现部件太大。太大的部件通常可以分割：用 {{ui:editor.tool.split}} 切成两半，分别打印。
+
+点击提示中的{{ui:status.bedOverhangMove}}按钮，超出侧边的实体会放回打印板上，避开板上的其他东西；按 [[Ctrl+Z]] 撤销。
 
 如果有意把部件停在平台旁边，点击消息中的小叉。警告随即对这些实体消失。一旦其中一个重新放得下、之后又被你移出去，或者有别的实体伸出，消息就会再次出现。隐藏的实体从不计入，所以把停放的部件隐藏起来同样有效。
 
@@ -44,7 +46,7 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）打印机以及 Anycubic Predat
 
 ## 查找悬垂
 
-在眼睛图标旁的下拉菜单（{{ui:editor.group.visibility}}）中，**显示悬垂**会开启悬垂标记。所有向下倾斜超过 45° 的面都会显示红白斜线——这些地方打印机需要支撑。贴在平台上的面不会被标记。这样在设计时就能看出球体、拱形或水平孔能否不加支撑打印；[泪滴孔](chapter:threads-and-mechanics)正是为此而生。转动部件，或用 {{ui:editor.tool.layFlat}} 让它以另一个面朝下，斜线会立即随之更新。
+在眼睛图标旁的下拉菜单（{{ui:editor.visibilityOptions}}）中，**显示悬垂**会开启悬垂标记。所有向下倾斜超过 45° 的面都会显示红白斜线——这些地方打印机需要支撑。贴在平台上的面不会被标记。这样在设计时就能看出球体、拱形或水平孔能否不加支撑打印；[泪滴孔](chapter:threads-and-mechanics)正是为此而生。转动部件，或用 {{ui:editor.tool.layFlat}} 让它以另一个面朝下，斜线会立即随之更新。
 
 打印机能够应付多陡的倾斜，在设置的 {{ui:workspace.appearance}} 下设置：从 30°（谨慎）到 70°（适合散热良好的打印机）。位于另一个实体内部或搭在其上的面可能仍显示斜线，但不计入视图下方的数字，也不计入打印检查：它会作为那个实体的内部被打印出来。
 
@@ -52,13 +54,15 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）打印机以及 Anycubic Predat
 
 以一条棱边倾斜打印的零件（例如 45°）往往完全不需要支撑：它的面足够陡。但它立在一条细棱上，可能会倒。{{ui:supportRib.title}} 可以托住它：在它的下表面下方留一点间隙立起一条薄肋，站在椭圆底座上，再用细小的连接桥把零件固定住。请先把零件转到棱边上，让它立在打印板上。
 
+![以 45° 倾斜立着打印的平板，由下表面下方的支撑肋托住。](shot:support-rib)
+
 1. 选中零件，在功能区的 {{ui:editor.section.splitShape}} 组中单击 {{ui:supportRib.title}}，或右键单击零件，或用 [[Ctrl]]+[[K]] 查找。
 2. 单击下表面上要放支撑肋的位置。该面必须朝下、倾斜 15° 到 75°，并一直延伸到打印板；支撑肋从你单击处沿该面笔直向下。如果零件的底部棱边已倒圆或倒角，该面可以在打印板上方最多 3 mm 处结束：请单击圆角上方的平面。
 3. 按照切片软件设置 {{ui:supportRib.nozzle}}、{{ui:supportRib.layerHeight}} 和 {{ui:supportRib.firstLayer}}。支撑肋厚度为两条喷嘴线宽，与零件的间隙为半条线宽；每个连接桥宽一条线、高正好一层，并落在打印的某一层上，因此切片软件会把它打印成一条细线，能干净地掰掉。{{ui:supportRib.height}} 表示支撑肋沿该面向上到达多高（开始时为一半），{{ui:supportRib.bridgeSpacing}} 表示连接桥之间的距离，以整层计。
 4. 在 {{ui:supportRib.more}} 中可以手动设置厚度、间隙、连接桥宽度和底座厚度（在此之前它们跟随喷嘴和层高），以及底座宽度、底部和顶部的圆角。当{{ui:supportRib.bridgeGap}}大于 0 时，连接桥不再伸入零件，而是在零件前这么远处停止（在层内测量）：切片软件会把每座桥打印成独立路径，它靠线条的挤压托住零件，取下时不留痕迹（半条线宽，即 0.4 mm 喷嘴的 0.2 mm，是不错的起点）。同时加大{{ui:supportRib.gap}}，让连接桥仍然跨过其中一段。
 5. {{ui:supportRib.apply}} 添加支撑肋。勾选 {{ui:supportRib.bundle}}（初始为开）时，支撑肋与零件捆绑在一起：它们一起移动，作为并排的两个实体进入切片软件，打印时由连接桥连接。
 
-支撑肋是网格实体：要修改它，请删除后重新创建。每次单击生成一条支撑肋；要更多，请单击 {{ui:supportRib.repick}}，或用 {{ui:editor.tool.array}} 重复。支撑肋不能伸入零件的任何地方，零件也必须立在打印板上，否则窗口会说明原因。你的设置会保存在这个浏览器中，供下一条支撑肋使用。
+支撑肋是网格实体：要修改它，请删除后重新创建。每次使用生成一条支撑肋；创建前要改选另一面请单击 {{ui:supportRib.repick}}，要更多支撑肋请再次打开该工具，或用 {{ui:editor.tool.array}} 重复该支撑肋。支撑肋不能伸入零件的任何地方，零件也必须立在打印板上，否则窗口会说明原因。你的设置会保存在这个浏览器中，供下一条支撑肋使用。
 
 {{ui:clearance.title}}和{{ui:printCheck.title}}认得支撑肋：连接桥伸入零件，支撑肋和连接桥很薄、以一层的高度跨过间隙，这些都是有意为之，不会报告。用 layerling 1.148.0 制作的支撑肋还没有这个标记；重新创建一次，检查就会略过它。
 
@@ -92,7 +96,7 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）打印机以及 Anycubic Predat
 
 ## 检查打印
 
-{{ui:editor.tool.printCheck}} 位于 {{ui:editor.group.combine}} 中 {{ui:editor.tool.clearance}} 的旁边。它检查选中的对象；没有选中任何对象时，检查所有可见对象，并在一个窗口中说明打印时会出什么问题。五行检查中，没发现问题的显示为绿色，发现问题的显示为橙色，并说明是什么、在哪里：
+{{ui:editor.tool.printCheck}} 位于 {{ui:editor.group.print}} 中 {{ui:editor.tool.clearance}} 的旁边。它检查选中的对象；没有选中任何对象时，检查所有可见对象，并在一个窗口中说明打印时会出什么问题。五行检查中，没发现问题的显示为绿色，发现问题的显示为橙色，并说明是什么、在哪里：
 
 - **{{ui:printCheck.thin.title}}**：比喷嘴两条线更薄的地方——0.4 mm 喷嘴时为 0.8 mm。切片软件会省略这样的壁，或只打印成一条脆弱的线。在窗口顶部的{{ui:printCheck.nozzle}}中选择你的喷嘴（0.2 到 0.8 点一下即可，其他尺寸填在输入框中）。过薄的地方会在实体上涂成带浅色网格的红色，这一行会给出最薄处以及过薄表面的面积。小于 1 mm² 的地方和尖锐边缘（例如楔形的棱边）不计入。
 - **{{ui:printCheck.floating.title}}**：既不接触平台也不接触其他零件（容差 0.05 mm）的实体或实体中分开的部分。它会被打印在半空中。放在一个立着的零件上的零件没有问题。
@@ -108,10 +112,12 @@ FLSun、SeeMeCNC 等品牌的三角洲（Delta）打印机以及 Anycubic Predat
 
 {{ui:editor.tool.layerCheck}} 位于 {{ui:editor.tool.printCheck}} 旁边，更进一步：它把选中的对象（或所有可见对象）切成打印机逐层打印的层，并把每一层与下面一层比较，一次完成。你不必逐层翻看来寻找问题：窗口会列出它的**发现项**，先是问题（红色），再是提示（黄色），从下往上排列。每一行说明位置和严重程度，例如“第 83–97 层（16.6–19.4 mm）：悬垂 62°，1.4 cm²”，以及怎样补救。连续多层在同一位置有相同问题时，合并为一个发现项。
 
+![球体的打印分析。](shot:layer-view)
+
 在查看各层之前，它先检查整体：伸进打印平台的零件（{{ui:finding.kind.inBed}}；工作平面以下的层不计入）、悬浮在平台上方的零件、不封闭的网格、比设置中所选打印机更大的零件。然后逐层检查：{{ui:finding.kind.unsupported}}（下面什么都没有就开始的地方，例如 T 形的两臂）、{{ui:finding.kind.overhang}}（与竖直方向夹角 45° 起为提示，60° 起为问题）、{{ui:finding.kind.bridge}}（跨度 10 mm 起为提示）、{{ui:finding.kind.thinWall}}（小于喷嘴的两条线宽）、{{ui:finding.kind.smallIsland}}（小于 2 mm² 且延续 2 mm 或以上的独立区域）以及 {{ui:finding.kind.adhesion}}。在顶部选择 {{ui:layerCheck.layerHeight}} 和 {{ui:layerCheck.nozzle}}；各项界限在 {{ui:layerCheck.advanced}} 下。小于 0.05 mm² 的地方（例如尖端或最后一层）不作评估。检查在后台运行并显示进度条；{{ui:layerCheck.stop}} 会立即停止它。
 
-单击一个发现项：**分层视图**会在它涉及的第一层打开，相机移到该位置，该位置在这一层上涂成红色或黄色，下面的层仍然可见。滑块竖立在沿高度的截面轮廓旁边；它旁边的标记显示发现项所在的位置，单击某个标记即可跳过去。在滑块上，[[↑]] 和 [[↓]] 移动一层，[[Page Up]] 和 [[Page Down]] 移动十层，[[Home]] 和 [[End]] 跳到两端，[[Space]] 播放，[[N]] 跳到下一个发现项，[[Shift+N]] 跳到上一个。{{ui:layerCheck.view.mode}} 可选 {{ui:layerCheck.view.mode.upTo}}、{{ui:layerCheck.view.mode.only}} 或 {{ui:layerCheck.view.mode.range}}；后面还没打印的层可以显示为淡淡的影子。对于 Layerling 有对应工具的发现项，会有一个按钮打开该工具：{{ui:finding.action.dropToPlate}}、{{ui:finding.action.layFlat}} 或 {{ui:finding.action.supportRib}}。修改设计后，列表会标为已过时，直到你单击 {{ui:layerCheck.checkAgain}}。关闭窗口后，相机回到原来的位置。这不是切片预览：支撑、填充和打印时间请以切片软件为准。
+单击一个发现项：**分层视图**会在它涉及的第一层打开，相机移到该位置，该位置在这一层上涂成红色或黄色，下面的层仍然可见。滑块竖立在沿高度的截面轮廓旁边；它旁边的标记显示发现项所在的位置，单击某个标记即可跳过去。在滑块上，[[↑]]、[[↓]]、[[←]] 和 [[→]] 移动一层，[[Page Up]] 和 [[Page Down]] 移动十层，[[Home]] 和 [[End]] 跳到两端，[[空格键]] 播放，[[N]] 跳到下一个发现项，[[Shift+N]] 跳到上一个。{{ui:layerCheck.view.mode}} 可选 {{ui:layerCheck.view.mode.upTo}}、{{ui:layerCheck.view.mode.only}} 或 {{ui:layerCheck.view.mode.range}}；后面还没打印的层可以显示为淡淡的影子。对于 Layerling 有对应工具的发现项，会有一个按钮打开该工具：{{ui:finding.action.dropToPlate}}、{{ui:finding.action.layFlat}} 或 {{ui:finding.action.supportRib}}。修改设计后，列表会标为已过时，直到你单击 {{ui:layerCheck.checkAgain}}。关闭窗口后，相机回到原来的位置。这不是切片预览：支撑、填充和打印时间请以切片软件为准。
 
 ## 准备就绪时
 
-点击 {{ui:editor.export}}，然后选择 **STL** 或 **3MF**。STL 是最简单的格式。3MF 会保留各个实体的名称和颜色，因此在多色打印时很方便。导出窗口还会显示该部件按实体打印需要多少克、多少米耗材。更多内容见[文件与保存](chapter:files-and-saving)。
+点击 {{ui:editor.export}}，然后选择 **STL** 或 **3MF**。STL 是最简单的格式。3MF 会保留各个实体的名称和颜色，因此在多色打印时很方便。导出窗口还会估算该部件带壁和填充打印需要多少克、多少米耗材（并在下方显示实心重量）。更多内容见[文件与保存](chapter:files-and-saving)。

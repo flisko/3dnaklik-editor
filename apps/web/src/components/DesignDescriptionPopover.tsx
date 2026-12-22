@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MarkdownView } from "@/components/workplane/MarkdownView";
 import { designDescriptionBlocks } from "@/lib/designDescriptionMarkdown";
+import { escapeWasHandled, markEscapeHandled } from "@/lib/escapeHandled";
+import { modalHoldsKeys } from "@/lib/editorKeyTargets";
 import { parseMarkdown } from "@/lib/markdownView";
 
 /** The pointer rests this long on a card before its description opens, and may be away this long before it closes. */
@@ -31,13 +33,13 @@ function placeBeside(card: DOMRect): Place {
 }
 
 /**
- * A design's description beside its card on the start page, as formatted text, while the mouse or the
+ * A design's full name and its description beside its card on the start page, as formatted text, while the mouse or the
  * keyboard is on the card (Discussion #2278). It goes inside the card, and watches the card from there.
  * The box itself hangs on the page's body: a card can be dragged, and a link inside its button could not
  * be clicked. The pointer may move onto it, to scroll a long text or to open a link. A finger opens
  * nothing; on a tablet the description is read in the card's menu.
  */
-export function DesignDescriptionPopover({ text, disabled = false }: { text: string; disabled?: boolean }) {
+export function DesignDescriptionPopover({ name, text, disabled = false }: { name?: string; text: string; disabled?: boolean }) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | null>(null);
@@ -92,17 +94,20 @@ export function DesignDescriptionPopover({ text, disabled = false }: { text: str
   useEffect(() => {
     if (!shown) return;
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || escapeWasHandled(event) || modalHoldsKeys()) return;
+      event.preventDefault();
+      markEscapeHandled(event);
+      close();
     };
     // The box stays where it was put, so it closes when the page under it moves; its own text may scroll.
     const scroll = (event: Event) => {
       if (!(event.target instanceof Node && boxRef.current?.contains(event.target))) close();
     };
-    window.addEventListener("keydown", key);
+    document.addEventListener("keydown", key);
     window.addEventListener("scroll", scroll, true);
     window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("keydown", key);
+      document.removeEventListener("keydown", key);
       window.removeEventListener("scroll", scroll, true);
       window.removeEventListener("resize", close);
     };
@@ -120,10 +125,17 @@ export function DesignDescriptionPopover({ text, disabled = false }: { text: str
           dir="auto"
           onPointerEnter={() => wait(null)}
           onPointerLeave={() => wait(close, CLOSE_DELAY_MS)}
+          onBlur={(event) => {
+            const next = event.relatedTarget;
+            if (next instanceof Node && (boxRef.current?.contains(next) || anchorRef.current?.parentElement?.contains(next))) return;
+            wait(close, CLOSE_DELAY_MS);
+          }}
           // Events of a portal travel on to the card in React: a right click here must not open its menu.
           onContextMenu={(event) => event.stopPropagation()}
           onDragStart={(event) => event.stopPropagation()}
         >
+          {/* Its own direction: the box takes the one of the description, past an element with a dir. */}
+          {name ? <p className="design-description-name" dir="auto">{name}</p> : null}
           {blocks.map((block, index) => <MarkdownView key={index} blocks={block} />)}
         </div>,
         document.body,

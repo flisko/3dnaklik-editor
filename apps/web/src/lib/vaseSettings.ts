@@ -21,10 +21,18 @@ export function normalizeVaseSettings(input: unknown): VaseSettings {
  * what the vase's settings say, so nothing coarse is saved, undone to or exported.
  */
 const draftBuilds = new Set<string>();
+let draftBuildChanges = 0;
 
 export function setVaseDraftBuild(id: string, on: boolean) {
+  if (on ? draftBuilds.has(id) : !draftBuilds.has(id)) return;
   if (on) draftBuilds.add(id);
   else draftBuilds.delete(id);
+  draftBuildChanges += 1;
+}
+
+/** Goes up whenever a vase starts or stops being built coarse: the 3D view then looks at its vases again. */
+export function vaseDraftBuildChangeCount() {
+  return draftBuildChanges;
 }
 
 export function vaseDraftBuild(id: string | undefined) {
@@ -47,7 +55,7 @@ export function vaseSettingsChanges(settings: unknown): Partial<VaseSettings> {
   const full = normalizeVaseSettings(settings);
   const changes: Record<string, unknown> = {};
   (Object.keys(full) as (keyof VaseSettings)[]).forEach((key) => {
-    if (key === "height" || key === "diameter") return;
+    if (key === "height" || key === "diameter" || key === "vaseV2") return;
     // One's own picture is there or not; its grey values are not gone through for that.
     if (key === "patternImage" ? full[key] !== null : JSON.stringify(full[key]) !== JSON.stringify(DEFAULTS[key])) changes[key] = full[key];
   });

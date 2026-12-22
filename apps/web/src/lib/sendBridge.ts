@@ -215,6 +215,8 @@ export function createSendBridgeLink(
       // The design is saved after every change, and Back returns to it.
       if (!browser.openPage(page)) browser.goTo(page);
     },
+    // Told where a design was saved in a server's store: nothing to tell the print service.
+    saved: () => undefined,
     dispose: () => {
       disposed = true;
     },

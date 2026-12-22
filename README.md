@@ -23,11 +23,12 @@ be framed by `3dnaklik.si` origins (`vercel.json`).
 ```sh
 git remote add upstream https://github.com/henmedia/layerling.git   # once
 git fetch upstream --tags
-git merge v1.195.0        # the upstream release tag to take
+git merge v1.212.0        # the upstream release tag to take; last taken: v1.211.0
 npm ci && npm run ci && npm run export
 ```
 
-On a conflict in a brand asset keep ours (`git checkout --ours <file>`). If `tests/unit/forkBrandName.test.ts`
+On a conflict in a brand asset keep ours (`git checkout --ours <file>`). Look for new brand assets too: upstream's
+Christmas logo, `layerling-logo-xmas.svg`, which it shows all December, is replaced in place by ours like the others. If `tests/unit/forkBrandName.test.ts`
 fails after a merge, upstream added or reworded a sentence that names the program: add or adjust its wording in
 `apps/web/src/lib/brandName.ts` (English and Slovenian; other languages are renamed by rule).
 
@@ -48,8 +49,8 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `apps/web/public/assets/layerling/` and `apps/web/public/favicon.ico` (replaced in place under upstream's names),
   `apps/web/public/manifest.webmanifest`, `robots.txt`, `view.html`, `scripts/social-card.html`, this section, and
   two upstream tests that check sentences naming the program (`tests/unit/webglErrorScreen.test.ts`,
-  `tests/unit/lylNewerVersion.test.ts`), and one line in `scripts/generate-service-worker.mjs`: `/support.html`,
-  which `vercel.json` redirects to upstream's own page, stays out of the offline copy (a redirect to another site
+  `tests/unit/lylNewerVersion.test.ts`), and one line in `scripts/generate-service-worker.mjs`: `/support.html` and `/logos.html`,
+  which `vercel.json` redirects to upstream's own pages, stay out of the offline copy (a redirect to another site
   cannot be stored, and the service worker would never install).
 - Brand theme (colours and fonts; layout is upstream's): `scripts/generate-3dnaklik-theme.mjs` writes
   `apps/web/public/assets/theme/3dnaklik-theme.css` on every dev start, build and export (never committed) by
@@ -58,7 +59,7 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `apps/web/src/lib/appTheme.ts` (one dark theme, no switch), the 3D view's colours in
   `apps/web/src/lib/workplaneGrid.ts`, the removed theme switch in `page.tsx`, `SecondaryToolbar.tsx` and
   `WorkspaceSettingsModal.tsx`, `tests/unit/brandTheme.test.ts`. Never edit `globals.css` for the brand.
-- Send to 3DnaKlik: `apps/web/src/lib/sendBridge.ts`, one line in `LayerlingEditor.tsx`
+- Send to 3DnaKlik: `apps/web/src/lib/sendBridge.ts`, one line in `app/page.tsx`
   (`createEmbedHostLink(...) ?? createSendBridgeLink(...)`), `tests/unit/forkSendBridge.test.ts`. Upstream's
   `docs/EMBEDDING.md` protocol hands an export to the app that frames the editor; unframed there is nobody to hand
   it to. Here the export window's button loads the main site's bridge page in a hidden frame on the click, posts it
@@ -180,14 +181,14 @@ Free, no account, nothing to install: open **https://layerling.com/** and build.
 
 ## What You Can Do
 
-- **Build the way you know it** – drag shapes onto the plate, turn them into holes, group, align, snap to other parts, Alt-drag for a copy. Type exact sizes and positions when you need them, put the workplane on any face, set shapes down on sloped faces.
+- **Build the way you know it** – drag shapes onto the plate, turn them into holes, group, align, snap to other parts, Alt-drag for a copy. Type exact sizes and positions when you need them, put the workplane on any face, set shapes down on sloped faces. Keep a long object list tidy with folders.
 - **Finish the edges** – chamfer or fillet any edge, round it out concave, and change or remove it later. The geometry stays exact.
 - **Draw and shape** – sketches with exact lengths and angles, extruded, revolved, swept or lofted into bodies; a photo traced into lines. Hollow a body to an even wall, split or stretch it at a plane, offset, punch, hull, intersect.
-- **Parts that fit together** – threads (metric, UNC/UNF, G and NPT), screws, nuts and tapped holes, holes for heat-set inserts and magnets, lids that snap or latch, print-in-place hinges, gears and GT2 pulleys, and a clearance check before you print.
-- **Ready-made helpers** – over a hundred shapes and tools: Gridfinity bins and baseplates, Raspberry Pi boards and connector cut-outs, fans, springs, vases, hole patterns and surface textures, molds, cookie cutters, flexi figures, name tags.
+- **Parts that fit together** – threads (metric, UNC/UNF, G and NPT), screws, nuts and tapped holes, holes for heat-set inserts and magnets, lids that snap, latch or seal with a gasket, print-in-place hinges and cable chains, gears (including worm and throated worm wheel drives), GT2, V-groove and rope pulleys (with optional thrust rings or ball bearing seats), and a clearance check before you print.
+- **Ready-made helpers** – over a hundred shapes and tools: Gridfinity bins and baseplates, Raspberry Pi boards and connector cut-outs, fans, springs, vases, hole patterns and surface textures, molds, cookie cutters, flexi figures, name tags, text along a curve.
 - **Print it well** – more than 230 printer plates, several plates per design, overhangs marked, a print check that finds thin walls and floating parts, support ribs, and colour painting for multicolour prints.
 - **Files in, files out** – import STL, OBJ, 3MF, STEP, SVG and DXF, and turn a downloaded mesh into an exact body. Export STL, 3MF and OBJ with colours, STEP, SVG, DXF, and a 1:1 drawing as PDF.
-- **Your way of working** – 27 languages, millimetres or inches, mouse buttons like your slicer, 3D mouse, tablet and pen, command search (Ctrl+K), keys and ribbon of your own, and a simple mode for classes.
+- **Your way of working** – 27 languages, millimetres or inches, mouse buttons like your slicer or CAD program, 3D mouse, tablet and pen, command search (Ctrl+K), keys and ribbon of your own, and a simple mode for classes.
 
 **[Everything layerling can do](https://layerling.com/guide/features.html)** – the complete list, with every option, in the user guide.
 
@@ -334,7 +335,7 @@ The image runs `node apps/web/server.js` in production mode, so the MCP bridge i
 
 To keep every design in that folder and none in the browser, there is a complete guide in English and German with its own compose file and an update script that checks the configuration, backs up the folder and rolls back a failed update: [docs/docker](docs/docker/README.md), written by Jürgen Keller. With `LAYERLING_NEW_DESIGNS_ON_SERVER: "always"`, everything that makes a design goes to the server folder: the tile, opening or importing a file, restoring a backup (with its folders), duplicating and a state taken from the history, and New folder on the start page makes a server folder.
 
-To choose the colour theme people get on their first visit, set `LAYERLING_DEFAULT_THEME` to `system`, `light`, `dark` or `graphite` (the same way, in `compose.yml` or in the environment of `npm run start`). Anyone who has opened layerling before keeps the theme their browser already has, and anyone can still change it with the theme switch. Without the setting the theme follows the system. A copy served as plain files has no server to read it, so it does not apply there.
+To choose the colour theme people get on their first visit, set `LAYERLING_DEFAULT_THEME` to `system`, `light`, `dark`, `graphite` or `silver` (the same way, in `compose.yml` or in the environment of `npm run start`). Anyone who has opened layerling before keeps the theme their browser already has, and anyone can still change it with the theme switch. Without the setting the theme follows the system. A copy served as plain files has no server to read it, so it does not apply there.
 
 For a class or a workshop with children, `LAYERLING_SIMPLE_MODE` starts layerling in its simple mode: the ribbon keeps the tools a workshop uses, the shape library a short list, the buttons are larger, and the start page shows the designs and no news, no welcome text and no links out of layerling. `true` is the start for people who have not chosen (the settings have a switch, and leaving the mode there takes a press held for two seconds), `always` holds for everyone and takes the switch away. A link ending in `?mode=simple` switches it on for the device that opens it, and `?mode=full` off again. It is set the same way as the others, and a copy served as plain files has no server to read it (the link and the setting still work there).
 
@@ -461,6 +462,17 @@ container. That folder then takes the place of `store`; it too has to exist and 
 One thing to remember when deploying: if you mirror the export with an option that removes anything extra – `rsync
 --delete`, `robocopy /MIR`, WinSCP `-delete` – exclude `store` explicitly, or every update will wipe the projects.
 
+### Schools and Classrooms
+
+For classes, workshops and makerspaces, the options above combine into a complete self-hosted classroom setup (see also [Using layerling in schools and classes](https://layerling.com/guide/offline-and-install.html#using-layerling-in-schools-and-classes) in the user guide):
+
+- **Focused interface and Tinkercad-style view:** Set `LAYERLING_SIMPLE_MODE=always` (or open `?mode=simple`) for a reduced toolbar with larger buttons and no external links, or use `LAYERLING_EDITOR_PROFILE` ([Editor profiles](#editor-profiles)) to pick exact ribbon tools and defaults per class. In the settings, **Classic look** matches Tinkercad's grid, edge lines and top lighting, and **Select before moving** prevents accidental drags.
+- **Central storage instead of local browser data:** Mount `LAYERLING_SHARED_PROJECTS_DIR` and set `LAYERLING_NEW_DESIGNS_ON_SERVER=always` ([`docs/docker`](docs/docker/README.md)) so every design is saved as a `.lyl` file on the school or cloud server rather than in individual lab browsers.
+- **Starter lessons and partial designs:** Put a partial `.lyl` file — with pinned **Notes** on the workplane or bodies and worksheet **Attachments** (`.md`, `.txt`, images or PDF) — into a shared folder so students choose **Open a copy**, or hand out the `.lyl` file directly.
+- **Per-student folders and teacher access:** On a trusted classroom LAN, subfolders per class or student let the teacher open any design from the start page. For individual student sign-in, place an authenticating reverse proxy (HTTP Basic Auth or school SSO such as Authelia, oauth2-proxy or Cloudflare Access) in front of layerling and set `LAYERLING_USER_HEADER`: each student sees only their own `.users/<user>/` folder, while the teacher can inspect, seed with starter files or open any `.users/<user>/*.lyl` file on the server. Built-in class codes, student accounts inside layerling itself and LMS tutorial checklists are not included.
+- **Teacher access:** Set `LAYERLING_TEACHERS` to the signed-in names of the teachers, separated by commas (for example `LAYERLING_TEACHERS=teacher@school.org`). Their server tab then shows a **Students** folder with every student's folder, read only: opening a student's design makes a copy in the teacher's own folder, and the student's file stays as it is.
+- **A class tool around layerling:** A page that frames your copy in an `<iframe>` can open a design of the signed-in user and hear when one was saved, if you name its origin in `LAYERLING_EMBED_HOST_ORIGINS` (for example `LAYERLING_EMBED_HOST_ORIGINS=https://class.example.org`, several separated by commas). Off when empty; see [`docs/EMBEDDING.md`](docs/EMBEDDING.md).
+
 ## Working on layerling
 
 Take this path if you want to change the code.
@@ -544,9 +556,12 @@ The main tool names are `layerling_list_editors`, `layerling_read_scene`, `layer
 
 ### Claude Code
 
-Nothing to install: the repo already ships `.mcp.json`, which registers the MCP server for this project, and a copy of the
-skill at `.claude/skills/layerling-mcp-skill`, which is where Claude Code looks for one. Open the layerling folder in
-Claude Code and ask:
+Nothing to install: the repo already ships `.mcp.json`, which registers the stdio MCP server project-scoped so Claude Code
+starts it automatically, and a copy of the skill at `.claude/skills/layerling-mcp-skill/SKILL.md` (Claude Code looks for
+skills under `.claude/skills/<name>/SKILL.md`). Both `.claude/skills/layerling-mcp-skill/SKILL.md` and
+`.agents/skills/layerling-mcp-skill/SKILL.md` are real copies of `docs/skills/layerling-mcp-skill/SKILL.md` kept identical
+by a unit test, not symlinks — on Windows without Developer Mode a symlink checks out as a text file holding the path. Open
+the layerling folder in Claude Code and ask:
 
 ```text
 Use the layerling MCP tools to list my open layerling editors and inspect the current scene.
@@ -554,8 +569,8 @@ Use the layerling MCP tools to list my open layerling editors and inspect the cu
 
 ### Claude Desktop
 
-Claude Desktop does not read a project's `.mcp.json` or skill files, but it can use the same MCP server through its own
-config. Add the server there, using [`docs/mcp/claude-desktop-config.example.json`](docs/mcp/claude-desktop-config.example.json)
+Claude Desktop does not read a project's `.mcp.json` or skill files, but it can use the same `scripts/layerling-mcp-server.mjs`
+MCP server through its own `mcpServers` JSON config. Add the server there, using [`docs/mcp/claude-desktop-config.example.json`](docs/mcp/claude-desktop-config.example.json)
 as the template and replacing the script path with the absolute path on your machine. After restarting Claude Desktop, ask:
 
 ```text
@@ -564,7 +579,7 @@ Use the layerling MCP tools to list open editors, inspect the scene, and modify 
 
 ### Codex
 
-Copy the skill from `docs/skills/layerling-mcp-skill` into your Codex skills folder.
+Copy the skill from `docs/skills/layerling-mcp-skill` into your Codex skills folder (`~/.codex/skills/layerling-mcp-skill`).
 
 Windows PowerShell:
 
@@ -589,7 +604,7 @@ Use $layerling-mcp-skill to list my open layerling editors and inspect the curre
 
 ### Antigravity
 
-Google Antigravity (the app, and `agy` on the command line) finds the copy of the skill in the repo at `.agents/skills/layerling-mcp-skill` by itself when you work in the layerling folder. To have it in every folder, copy the skill into Antigravity's global skills folder. Gemini CLI no longer works for personal Google accounts (free, AI Pro and Ultra) since 18 June 2026; Antigravity replaces it.
+Google Antigravity (the app, and `agy` on the command line) finds the copy of the skill in the repo at `.agents/skills/layerling-mcp-skill` by itself when you work in the layerling folder. To have it in every folder, copy the skill into Antigravity's global skills folder (`~/.gemini/config/skills/layerling-mcp-skill`). Gemini CLI no longer works for personal Google accounts (free, AI Pro and Ultra) since 18 June 2026; Antigravity replaces it.
 
 Windows PowerShell:
 
@@ -681,6 +696,17 @@ the reason this one exists.
 
 Tinkercad is a trademark of Autodesk, Inc. layerling is an independent project and is not affiliated with, endorsed or sponsored by Autodesk.
 
+### The name layerling and the official site
+
+The code is free software under the AGPL: you may copy, change and run it, as long as you follow the license. The license
+does not give you the right to use the name "layerling", its logo or its look for another product (see section 7e of the
+license, which allows this reservation). If you publish a fork or a copy, please give it its own name and logo and say
+clearly that it is an independent version, not the official one.
+
+The only official site is **https://layerling.com**. Other sites that use the name or embed the editor are not run by this
+project, and we cannot vouch for what they do. layerling needs no account and has no social media accounts: a profile
+that calls itself "layerling official" is not us.
+
 ## License
 
 Copyright (C) 2026 layerling contributors.
@@ -692,3 +718,5 @@ layerling is a modified version of SketchForge-3D and is licensed under the **GN
 If you modify layerling and let people use the modified version over a network, section 13 of the licence requires you to
 offer them the corresponding source code. The dashboard carries a **Source** link for exactly that: set
 `NEXT_PUBLIC_SOURCE_CODE_URL` at build time to the public URL of the source your build came from.
+
+Grade 2 English Braille (UEB) translation uses [liblouis](https://github.com/liblouis/liblouis) 3.40.0 (built unchanged to WebAssembly in `apps/web/public/liblouis/`), licensed under the **GNU Lesser General Public License v2.1 or later** (`LGPL-2.1-or-later`; see `apps/web/public/liblouis/COPYING.LESSER`).

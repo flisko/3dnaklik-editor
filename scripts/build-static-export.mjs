@@ -23,6 +23,7 @@ function run(args, extraEnvironment = {}) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+run(["scripts/check-node-version.mjs"]);
 run(["scripts/copy-occt-wasm.mjs"]);
 run(["scripts/copy-manifold.mjs"]);
 // Both load .ts files, which newer Node versions mention on every run (#819).
@@ -32,6 +33,7 @@ run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/build-guide.mjs"
 run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/build-tutorials.mjs"]);
 // 3DnaKlik fork: the AI toolset the 3dnaklik.si backend sends to Claude (scripts/fork-ai-toolset.mjs).
 run(["scripts/fork-ai-toolset.mjs"]);
+run(["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "scripts/split-whats-new.mjs"]);
 run(["scripts/generate-graphite-theme.mjs"]);
 run(["scripts/generate-3dnaklik-theme.mjs"]);
 // Next.js 16 builds with Turbopack unless told otherwise. The CAD worker is

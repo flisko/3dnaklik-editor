@@ -4,10 +4,13 @@ import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState 
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import { FONT_MANAGER_OPTION } from "@/lib/fontManagerEvents";
+import { escapeWasHandled, markEscapeHandled } from "@/lib/escapeHandled";
 import { fontPreview } from "@/lib/fontPreview";
 import { textFontsLoaded } from "@/lib/textFonts";
 
 export type FontPickerOption = { value: string; label: string; group?: string };
+
+const isFontValue = (value: string) => value !== FONT_MANAGER_OPTION && value !== "";
 
 const PREVIEW_SIZE = 24;
 const LIST_MAX_HEIGHT = 340;
@@ -49,6 +52,7 @@ export function FontPicker({
   options,
   sample,
   disabled,
+  onPreview,
   onChange,
 }: {
   label: string;
@@ -57,6 +61,8 @@ export function FontPicker({
   /** The words every entry is drawn with; a font's name when empty. */
   sample: string;
   disabled?: boolean;
+  /** Told the font the list points at while it is open (null: none, or the chosen one); the text can show it meanwhile. */
+  onPreview?: (font: string | null) => void;
   onChange: (value: string) => void;
 }) {
   const listId = useId();
@@ -71,6 +77,7 @@ export function FontPicker({
     if (disabled) return;
     setActive(Math.max(0, options.findIndex((option) => option.value === value)));
     setOpen(true);
+    buttonRef.current?.focus();
   };
   const close = (focus = true) => {
     setOpen(false);
@@ -105,11 +112,20 @@ export function FontPicker({
       setOpen(false);
     };
     const leave = () => setOpen(false);
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || escapeWasHandled(event)) return;
+      event.preventDefault();
+      markEscapeHandled(event);
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("resize", leave);
+    document.addEventListener("keydown", onEscape);
     return () => {
       window.removeEventListener("pointerdown", away, true);
       window.removeEventListener("resize", leave);
+      document.removeEventListener("keydown", onEscape);
     };
   }, [open]);
 
@@ -117,6 +133,21 @@ export function FontPicker({
     if (!open) return;
     listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active, open, place]);
+
+  // The text in the 3D view wears the font the list points at; a short pause first, so moving over the list does not build every font.
+  const onPreviewRef = useRef(onPreview);
+  onPreviewRef.current = onPreview;
+  const pointed = open ? options[active] : undefined;
+  const previewFont = pointed && isFontValue(pointed.value) && pointed.value !== value ? pointed.value : null;
+  useEffect(() => {
+    if (!open || !onPreviewRef.current) return;
+    const timer = window.setTimeout(() => onPreviewRef.current?.(previewFont), previewFont ? 120 : 0);
+    return () => window.clearTimeout(timer);
+  }, [open, previewFont]);
+  useEffect(() => {
+    if (!open) return;
+    return () => onPreviewRef.current?.(null);
+  }, [open]);
 
   const blocks = useMemo(() => {
     const result: Array<{ group?: string; items: Array<FontPickerOption & { index: number }> }> = [];
@@ -144,6 +175,7 @@ export function FontPicker({
     const last = options.length - 1;
     if (event.key === "Escape") {
       event.preventDefault();
+      markEscapeHandled(event.nativeEvent);
       close();
     } else if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -162,7 +194,7 @@ export function FontPicker({
       choose(active);
     } else if (event.key === "Tab") {
       setOpen(false);
-    } else if ((event.key ?? "").length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    } else if ((event.key ?? "").length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && options.length > 0) {
       // Typing a letter jumps to the next font whose name starts with it.
       const letter = (event.key ?? "").toLowerCase();
       const next = [...options.keys()].map((offset) => (active + 1 + offset) % options.length).find((index) => options[index].label.toLowerCase().startsWith(letter));

@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useModalDialog } from "@/lib/useModalDialog";
+import { markEscapeHandled } from "@/lib/escapeHandled";
 import { isSaveShortcut } from "@/lib/keyPressed";
 import { Download, FolderOpen, History, Trash2, X } from "lucide-react";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { t } from "@/lib/i18n";
 import { useLanguage } from "@/lib/useLanguage";
+import { localizedError } from "@/lib/userErrors";
 import { useMovablePanel } from "@/lib/useMovablePanel";
-import { folderBackupName, type FileBackupMeta } from "@/lib/fileBackupRules";
+import { fileBackupName, folderBackupName, type FileBackupMeta } from "@/lib/fileBackupRules";
 import {
   deleteFileBackups,
   FILE_BACKUPS_CHANGED_EVENT,
@@ -17,7 +19,7 @@ import {
   listFileBackups,
   readFileBackupBytes,
 } from "@/lib/fileBackups";
-import { LYL_MEDIA_TYPE } from "@/lib/lylProject";
+import { LYL_MEDIA_TYPE } from "@/lib/lylConstants";
 import type { LylFileHandle } from "@/lib/lylFileAccess";
 
 /** The design whose backups are shown; without one, every backup of this browser. */
@@ -35,10 +37,7 @@ function saveBytes(fileName: string, bytes: Uint8Array) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** The name a backup is shown and opened under: the file's, or the design's for a snapshot. */
-export function fileBackupName(backup: FileBackupMeta) {
-  return (backup.kind === "overwrite" && backup.fileName ? backup.fileName : backup.projectName).replace(/\.(lyl|skf)$/i, "");
-}
+export { fileBackupName } from "@/lib/fileBackupRules";
 
 /**
  * "Earlier versions": the backups of a design, or of every design, kept by Save before it wrote over a file and every
@@ -47,7 +46,7 @@ export function fileBackupName(backup: FileBackupMeta) {
  */
 export function FileBackupsDialog({ scope, onOpen, onClose }: {
   scope: FileBackupsScope;
-  /** Opens the backup as a new design, under the name given. */
+  /** Opens the backup as a new design, under the name given; `{ ok: false, message }` keeps the window open with the message. */
   onOpen: (file: File, name: string) => Promise<unknown> | unknown;
   onClose: () => void;
 }) {
@@ -61,10 +60,23 @@ export function FileBackupsDialog({ scope, onOpen, onClose }: {
   const [problem, setProblem] = useState("");
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     const current = scopeRef.current;
-    setBackups(current ? await fileBackupsOfDesign(current.projectId, current.fileHandle) : await listFileBackups());
+    const list = current ? await fileBackupsOfDesign(current.projectId, current.fileHandle) : await listFileBackups();
+    if (!mountedRef.current || loadSeqRef.current !== seq) return;
+    setBackups(list);
   }, []);
 
   useEffect(() => {
@@ -72,7 +84,7 @@ export function FileBackupsDialog({ scope, onOpen, onClose }: {
     const reload = () => void load();
     window.addEventListener(FILE_BACKUPS_CHANGED_EVENT, reload);
     return () => window.removeEventListener(FILE_BACKUPS_CHANGED_EVENT, reload);
-  }, [load]);
+  }, [load, scope?.projectId, scope?.fileHandle]);
 
   useEffect(() => {
     cardRef.current?.focus();
@@ -85,27 +97,43 @@ export function FileBackupsDialog({ scope, onOpen, onClose }: {
     setProblem("");
     try {
       const bytes = await readFileBackupBytes(backup.id);
+      if (!mountedRef.current) return;
       if (!bytes) throw new Error(t("backups.missing"));
       await work(bytes);
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error));
+      if (mountedRef.current) setProblem(localizedError(error instanceof Error ? error.message : String(error)));
     } finally {
-      setBusy(null);
+      if (mountedRef.current) setBusy(null);
     }
   };
 
   const open = (backup: FileBackupMeta) => withBytes(backup, async (bytes) => {
     const name = t("backups.openedName", { name: fileBackupName(backup), when: when(backup.createdAt) });
     const file = new File([bytes as unknown as ArrayBuffer], `${name}.lyl`, { type: LYL_MEDIA_TYPE });
+    // Closed only once the backup opened: a backup that cannot be opened says why here, where the editor would
+    // otherwise show nothing at all (Antigravity round 30).
+    const result = await onOpen(file, name);
+    if (!mountedRef.current) return;
+    if (result && typeof result === "object" && (result as { ok?: unknown }).ok === false) {
+      const message = (result as { message?: unknown }).message;
+      throw new Error(typeof message === "string" && message ? message : t("error.openProject"));
+    }
     onClose();
-    await onOpen(file, name);
   });
 
   const save = (backup: FileBackupMeta) => withBytes(backup, (bytes) => saveBytes(folderBackupName(fileBackupName(backup), new Date(backup.createdAt), backup.kind), bytes));
 
   const remove = async (backup: FileBackupMeta) => {
     if (!window.confirm(t("backups.deleteConfirm", { name: fileBackupName(backup), when: when(backup.createdAt) }))) return;
-    await deleteFileBackups([backup.id]).catch((error) => setProblem(String(error)));
+    setBusy(backup.id);
+    setProblem("");
+    try {
+      await deleteFileBackups([backup.id]);
+    } catch (error) {
+      if (mountedRef.current) setProblem(localizedError(error instanceof Error ? error.message : String(error)));
+    } finally {
+      if (mountedRef.current) setBusy(null);
+    }
   };
 
   const total = (backups ?? []).reduce((sum, backup) => sum + backup.size, 0);
@@ -121,8 +149,9 @@ export function FileBackupsDialog({ scope, onOpen, onClose }: {
         // Saving stays with the editor; stopped here, the browser would offer to save the web page.
         if (isSaveShortcut(event)) return;
         event.stopPropagation();
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
           event.preventDefault();
+          markEscapeHandled(event.nativeEvent);
           onClose();
         }
       }}
@@ -135,7 +164,7 @@ export function FileBackupsDialog({ scope, onOpen, onClose }: {
         onPointerDown={(event) => event.stopPropagation()}
       >
         <header className="workspace-modal-header movable" title={t("panel.moveHint")} {...movable.handleProps}>
-          <strong>
+          <strong title={scope ? t("backups.titleOf", { name: scope.name }) : undefined}>
             <History size={18} aria-hidden="true" />
             {scope ? t("backups.titleOf", { name: scope.name }) : t("backups.title")}
           </strong>
@@ -159,7 +188,7 @@ export function FileBackupsDialog({ scope, onOpen, onClose }: {
                       : <span className="file-backup-picture" aria-hidden="true" />}
                     <span className="file-backup-text">
                       <strong>{when(backup.createdAt)}</strong>
-                      <span>
+                      <span title={fileBackupName(backup)}>
                         {backup.kind === "overwrite" ? t("backups.kindOverwrite") : t("backups.kindSnapshot")}
                         {" · "}
                         {fileBackupName(backup)}
@@ -190,7 +219,7 @@ export function FileBackupsDialog({ scope, onOpen, onClose }: {
           </div>
         </div>
       </div>
-      <button className="workspace-modal-backdrop" aria-label={t("backups.close")} onClick={onClose} />
+      <button type="button" tabIndex={-1} className="workspace-modal-backdrop" aria-label={t("backups.close")} onClick={onClose} />
     </div>
   );
 }

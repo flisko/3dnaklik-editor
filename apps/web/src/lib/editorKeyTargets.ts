@@ -14,6 +14,17 @@ export function isNonTextControl(target: EventTarget | null) {
 }
 
 /**
+ * Whether an Enter keypress belongs to the focused control instead of confirming an active tool (Fillet, Chamfer, Split).
+ * A range slider has no native Enter action, so Enter confirms the tool right after dragging its slider.
+ */
+export function blocksToolEnter(target: EventTarget | null) {
+  const element = target instanceof HTMLElement ? target : null;
+  if (!element) return false;
+  if (element instanceof HTMLInputElement && element.type === "range") return false;
+  return Boolean(element.closest("input, select, textarea, button, [contenteditable='true']"));
+}
+
+/**
  * An open dialog that holds the keys (any marked aria-modal: the settings, a question that waits for its answer):
  * the editor and the view, which listen on the window, leave every key alone then. A dialog stops the keys pressed
  * inside it itself; this is for the ones pressed with the focus elsewhere, after a click beside the dialog or on its
@@ -21,6 +32,27 @@ export function isNonTextControl(target: EventTarget | null) {
  */
 export function modalHoldsKeys() {
   return typeof document !== "undefined" && document.querySelector('[aria-modal="true"]') !== null;
+}
+
+/** All open dialogs that hold the keys (every element marked aria-modal). */
+export function openModalDialogs(): Set<Element> {
+  if (typeof document === "undefined") return new Set();
+  return new Set(document.querySelectorAll('[aria-modal="true"]'));
+}
+
+/**
+ * For a list or menu outside every dialog: whether a dialog opened after it holds Escape. `below` is the set of
+ * dialogs that were already open when the list opened (checking against all of them avoids DOM-order surprises when a
+ * non-portaled dialog mounts before a portaled one, or when the topmost of two earlier dialogs closes). In the editor
+ * the settings cover the work area only, and the theme and language lists in the title row open over them: Escape then
+ * closes the list, not the settings behind it.
+ */
+export function newerModalHoldsKeys(below: ReadonlySet<Element>) {
+  if (typeof document === "undefined") return false;
+  for (const dialog of document.querySelectorAll('[aria-modal="true"]')) {
+    if (!below.has(dialog)) return true;
+  }
+  return false;
 }
 
 /**
@@ -38,6 +70,25 @@ export function editorStageActive() {
 /** The editor's keys are not its own now: a dialog holds them, or the start page is in front of the editor. */
 export function editorKeysHeld() {
   return modalHoldsKeys() || !editorStageActive();
+}
+
+/**
+ * The keys that change the design are held as well while the presentation is on (Discussion #2858): it keeps the
+ * selection and an open tool for afterwards but does not show them, so nothing may delete, move or apply them unseen
+ * (audit gp17-08). The view's own keys (Esc, its shortcuts, T, the camera's) stay free.
+ */
+export function editorEditKeysHeld() {
+  return editorKeysHeld() || (typeof document !== "undefined" && document.documentElement.getAttribute("data-view-mode") === "presentation");
+}
+
+/**
+ * Whether the 3D mouse must leave the view alone: on the start page, or behind a blocking dialog.
+ * The editor's workspace settings (`data-allow-spacemouse="true"`) stay open over the 3D view on
+ * purpose so direction checkboxes and the 3D mouse speed slider can be tried out live (#2257).
+ */
+export function spaceMouseHeld() {
+  if (!editorStageActive()) return true;
+  return typeof document !== "undefined" && document.querySelector('[aria-modal="true"]:not([data-allow-spacemouse="true"])') !== null;
 }
 
 /**

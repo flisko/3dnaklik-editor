@@ -3,6 +3,7 @@ export const APP_THEME_STORAGE_KEY = "layerling.theme";
 export const APP_THEME_OPTIONS = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
+  { value: "silver", label: "Silver" },
   { value: "dark", label: "Dark" },
   { value: "graphite", label: "Graphite" },
 ] as const;
@@ -10,11 +11,12 @@ export const APP_THEME_OPTIONS = [
 export type AppThemePreference = (typeof APP_THEME_OPTIONS)[number]["value"];
 /**
  * Graphite is the dark theme with neutral grey surfaces instead of the warm
- * brown ones. It resolves to "dark", so everything that only asks light or
- * dark keeps working; the palette on top only swaps colours.
+ * brown ones; Silver is the matching neutral light theme. Both resolve to
+ * "dark" or "light", so everything that only asks light or dark keeps working;
+ * the palette on top only swaps colours.
  */
 export type ResolvedAppTheme = "light" | "dark";
-export type AppThemePalette = "default" | "graphite" | "3dnaklik";
+export type AppThemePalette = "default" | "graphite" | "silver" | "3dnaklik";
 
 /**
  * 3DnaKlik fork: the brand palette (deep navy, cyan accent) is the one and only
@@ -32,7 +34,7 @@ export function appThemePalette(_preference: AppThemePreference): AppThemePalett
 }
 
 export function normalizeAppThemePreference(value: unknown): AppThemePreference {
-  return value === "light" || value === "dark" || value === "graphite" || value === "system" ? value : "system";
+  return value === "light" || value === "silver" || value === "dark" || value === "graphite" || value === "system" ? value : "system";
 }
 
 export function resolveAppTheme(_preference: AppThemePreference, _prefersDark: boolean): ResolvedAppTheme {
@@ -81,6 +83,7 @@ export function applyAppTheme(preference: AppThemePreference, prefersDark?: bool
 }
 
 export const GRAPHITE_STYLESHEET_ID = "layerling-graphite-theme";
+export const SILVER_STYLESHEET_ID = "layerling-silver-theme";
 // Root-relative like every other asset: a relative path resolved against the
 // current URL and missed on any page not at the root (the 404 page, say). The
 // version query keeps a cached stylesheet from an older release out, since
@@ -89,6 +92,7 @@ const appVersion = process.env.NEXT_PUBLIC_APP_VERSION;
 export const GRAPHITE_STYLESHEET_HREF = `/assets/theme/graphite-theme.css${appVersion ? `?v=${appVersion}` : ""}`;
 export const BRAND_STYLESHEET_ID = "layerling-3dnaklik-theme";
 export const BRAND_STYLESHEET_HREF = `/assets/theme/3dnaklik-theme.css${appVersion ? `?v=${appVersion}` : ""}`;
+export const SILVER_STYLESHEET_HREF = `/assets/theme/silver-theme.css${appVersion ? `?v=${appVersion}` : ""}`;
 
 /**
  * A palette's colours live in a generated stylesheet. It goes last in <head> so
@@ -103,9 +107,17 @@ function ensureStylesheet(id: string, href: string) {
   document.head.appendChild(link);
 }
 
+function browserLocalStorage(): Storage | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 const themeListeners = new Set<() => void>();
 let currentThemePreference: AppThemePreference =
-  typeof window !== "undefined" ? readStoredAppTheme(window.localStorage) : "system";
+  readStoredAppTheme(browserLocalStorage());
 
 if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
   const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -124,8 +136,16 @@ if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
 
 export function subscribeToAppTheme(listener: () => void) {
   themeListeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== APP_THEME_STORAGE_KEY && event.key !== null) return;
+    currentThemePreference = readStoredAppTheme(browserLocalStorage());
+    applyAppTheme(currentThemePreference);
+    listener();
+  };
+  if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
   return () => {
     themeListeners.delete(listener);
+    if (typeof window !== "undefined") window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -136,7 +156,7 @@ export function getAppThemePreference(): AppThemePreference {
 export function setAppTheme(preference: AppThemePreference, persist = true) {
   currentThemePreference = preference;
   if (persist && typeof window !== "undefined") {
-    storeAppTheme(window.localStorage, preference);
+    storeAppTheme(browserLocalStorage(), preference);
   }
   applyAppTheme(preference);
   themeListeners.forEach((listener) => listener());

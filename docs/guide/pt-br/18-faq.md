@@ -16,7 +16,7 @@ Saiba mais: [Onde ficam os seus projetos](chapter:files-and-saving#where-your-de
 
 ### Meus projetos sumiram. O que aconteceu?
 
-Os projetos ficam em um único navegador de um único computador. Eles somem quando os dados que o navegador guardava da página são apagados, e não aparecem em outro navegador nem em outro computador. O Safari no Mac, no iPhone e no iPad apaga os dados de uma página depois de sete dias sem visita, a menos que o layerling esteja instalado como app. Se você tiver um backup, {{ui:dashboard.restoreBackup}} na página inicial traz os projetos de volta, com as pastas e as imagens. Se o cartão de um design continua lá, mas o conteúdo sumiu, o layerling não o abre vazio, para que nada seja salvo por cima; recupere-o com {{ui:dashboard.restoreBackup}} ou {{ui:backups.title}}. Se designs perderam o conteúdo, {{ui:dashboard.backupAll}} os lista antes do backup, e a pasta de backup fica como está, para que um backup mais antigo que ainda os tem não seja sobrescrito.
+Os projetos ficam em um único navegador de um único computador. Eles somem quando os dados que o navegador guardava da página são apagados, e não aparecem em outro navegador nem em outro computador. O Chrome faz isso sempre que todas as janelas fecham, inclusive no app instalado, se estiver configurado para apagar os dados dos sites ao fechar; desative isso em `chrome://settings/content/siteData`. Aí o tema e as demais configurações também voltam ao padrão. O Safari no Mac, no iPhone e no iPad apaga os dados de uma página depois de sete dias sem visita, a menos que o layerling esteja instalado como app. Se você tiver um backup, {{ui:dashboard.restoreBackup}} na página inicial traz os projetos de volta, com as pastas e as imagens. Se o cartão de um design continua lá, mas o conteúdo sumiu, o layerling não o abre vazio, para que nada seja salvo por cima; recupere-o com {{ui:dashboard.restoreBackup}} ou {{ui:backups.title}}. Se designs perderam o conteúdo, {{ui:dashboard.backupAll}} os lista antes do backup, e a pasta de backup fica como está, para que um backup mais antigo que ainda os tem não seja sobrescrito.
 
 Saiba mais: [Seus projetos, seu backup](chapter:files-and-saving#your-designs-your-backup)
 
@@ -62,6 +62,12 @@ As mudanças na janela de configurações valem para o projeto aberto. Para que 
 
 Saiba mais: [A janela de configurações](chapter:view-and-workplane#a-janela-de-configuracoes)
 
+### Como reaproveito peças em outros projetos?
+
+Uma peça que vai entrar em muitos projetos fica em {{ui:myShapes.title}}: selecione-a, abra a biblioteca de formas e clique em {{ui:myShapes.saveSelection}}. Depois é só inseri-la em qualquer projeto com um clique ou arrastando. Se as peças selecionadas devem virar um projeto próprio, para começar algo novo a partir delas, use {{ui:newFromSelection.command}}; o projeto aberto continua como está.
+
+Saiba mais: [Formas personalizadas](chapter:shapes#formas-personalizadas), [Novo projeto da seleção](chapter:shapes#novo-projeto-da-selecao)
+
 ### Como volto a um estado anterior?
 
 Desfazer volta passo a passo. A visualização do histórico mostra cada passo com um controle deslizante sem alterar o projeto, e pode criar um projeto novo a partir de qualquer um deles. Para um estado de mais cedo no mesmo dia ou da semana passada, a lista de versões anteriores abre uma versão antiga como projeto novo e deixa o atual como está.
@@ -90,7 +96,7 @@ Saiba mais: [Instalando como app](chapter:offline-and-install#instalando-como-ap
 
 ### O layerling funciona sem internet?
 
-Sim, depois da primeira visita ele abre sem rede, de preferência instalado como app. Só uma coisa é carregada apenas quando é necessária pela primeira vez: o núcleo CAD para a primeira exportação STEP, cerca de 22 MB.
+Sim, depois da primeira visita ele abre sem rede, de preferência instalado como app — assim que a cópia offline é guardada em segundo plano, o núcleo CAD também fica no seu computador. Só os conjuntos de caracteres japoneses e chineses e as imagens do guia são baixados quando necessários.
 
 Saiba mais: [Instalando como app](chapter:offline-and-install#instalando-como-app)
 
@@ -114,7 +120,7 @@ Saiba mais: [The view bar](chapter:view-and-workplane#the-view-bar)
 
 ### Meu mouse 3D não é reconhecido ou gira ao contrário. O que posso fazer?
 
-No Chrome ou no Edge, abra as configurações, clique em {{ui:workspace.spaceMouseConnect}} em {{ui:workspace.controls}} e escolha o dispositivo; isso só é necessário uma vez. O navegador também reconhece alguns mouses 3D como controle de jogo: nesse caso, o layerling passa a usar o mouse assim que você mexe na tampa, sem esse clique. Uma direção invertida é marcada abaixo do botão; cada uma das duas formas guarda suas marcações separadamente. Os botões extras do mouse não são usados.
+No Chrome ou no Edge, abra as configurações, clique em {{ui:workspace.spaceMouseConnect}} em {{ui:workspace.controls}} e escolha o dispositivo; isso só é necessário uma vez. O navegador também reconhece alguns mouses 3D como controle de jogo: nesse caso, o layerling passa a usar o mouse assim que você mexe na tampa, sem esse clique. Uma direção invertida é marcada abaixo do botão; cada uma das duas formas guarda suas marcações separadamente. Os botões extras do mouse não são usados. No Firefox e no Safari, ou com o 3DxWare, o driver da 3Dconnexion, marque em vez disso {{ui:workspace.spaceMouse3dx}}: o 3DxWare passa a mover a vista em qualquer navegador, e os botões do mouse podem executar comandos do layerling, configurados nas configurações do 3DxWare.
 
 Saiba mais: [Moving around](chapter:view-and-workplane#moving-around)
 
@@ -123,6 +129,30 @@ Saiba mais: [Moving around](chapter:view-and-workplane#moving-around)
 Cima sempre gira a vista para que a frente da mesa fique embaixo. Se você estava olhando de trás ou de lado, o projeto dá a volta para chegar lá. Para manter a vista girada como está, abra as configurações e em {{ui:workspace.appearance}} ative {{ui:workspace.viewCubeKeepsTurn}}: Cima e Baixo, e as teclas [[5]] e [[6]], passam a olhar direto para baixo ou para cima e mantêm o giro, arredondado para o quarto de volta mais próximo.
 
 Saiba mais: [Appearance: the view](chapter:view-and-workplane#appearance-the-view)
+
+### Clicar em um lado do cubo de visualização trava a vista. Como girar livremente?
+
+Com {{ui:workspace.viewCubeLocksSideView}} ativado (por padrão fica desativado), clicar em um lado do cubo de visualização ou pressionar [[1]] a [[6]] mantém a vista plana naquele lado até você soltar com [[Esc]], no cadeado do cubo ou no mesmo lado novamente. Se preferir girar a vista livremente na hora, abra as configurações e em {{ui:workspace.appearance}} desative {{ui:workspace.viewCubeLocksSideView}}. Vale para todos os projetos neste navegador.
+
+Saiba mais: [Aparência: a vista](chapter:view-and-workplane#appearance-the-view)
+
+### Por que duas faces niveladas cintilam, ou como vejo se duas faces estão niveladas?
+
+Abra as configurações e procure {{ui:workspace.flushFaces}} em {{ui:workspace.appearance}}. Por padrão ela fica em {{ui:workspace.flushFacesHatch}}, que evita a cintilação em faces niveladas e destaca com hachura diagonal calma as faces planas sobrepostas de corpos selecionados em relação aos outros corpos visíveis (malhas muito finas acima de 20.000 triângulos são ignoradas). Escolha {{ui:workspace.flushFacesCalm}} se preferir uma visualização estável sem nenhuma marca, ou {{ui:workspace.flushFacesFlicker}} para voltar à cintilação anterior (que varia conforme a placa de vídeo e o navegador).
+
+Saiba mais: [Appearance: axis arrows and edge lines](chapter:view-and-workplane#appearance-axis-arrows-and-edge-lines)
+
+### As medidas ou as alças cobrem minha peça pequena. Como ocultá-las?
+
+[[Q]] oculta as medidas e [[Shift+Q]] as alças em volta da seleção; a mesma tecla as traz de volta. As setas e o arrastar continuam funcionando, e segurando [[V]] tudo aparece por um momento. Para esconder mais, como a grade ou as linhas-guia, use {{ui:detail.title}} na barra de visualização.
+
+Saiba mais: [Nível de detalhe](chapter:view-and-workplane#nivel-de-detalhe)
+
+### Posso mover painéis de ferramentas ou menus para um segundo monitor?
+
+Não. Como o layerling roda no navegador em vez de ser um aplicativo nativo de desktop, os navegadores não permitem arrastar painéis para fora da janela do navegador para outra tela e restringem pop-ups e janelas separadas porque esses recursos costumam ser abusados — além de cada navegador tratá-los de forma diferente. Colocar menus interativos em janelas separadas também quebraria o arrastar formas para o plano de trabalho, tiraria o foco do teclado dos atalhos e traria erros específicos de cada navegador. Para dois monitores, use {{ui:camera.secondView}} na barra de visualização para abrir uma segunda vista 3D do seu projeto em janela própria; na janela principal, os painéis de ferramentas podem ser movidos livremente ou recolhidos para deixar espaço para o plano de trabalho.
+
+Saiba mais: [Uma segunda vista em janela própria](chapter:view-and-workplane#uma-segunda-vista-em-janela-propria)
 
 ## IA
 
@@ -158,7 +188,7 @@ Saiba mais: [Antigravity](chapter:ai-with-mcp#antigravity)
 
 ### Como minha própria cópia recebe atualizações?
 
-Se você a inicia pelo atalho "Start layerling", ela baixa a versão mais recente toda vez que inicia, incluindo o servidor MCP. Se ela foi iniciada de outro jeito, por exemplo pela IA com `npm run dev`, ela continua como está: a partir daí, inicie pelo atalho ou peça para a IA atualizar o layerling (`git pull` e `npm install`) e iniciá-lo de novo. Depois, reinicie também o cliente de IA para ele ver as ferramentas novas. Enquanto o layerling ainda estiver rodando, o atalho só o abre de novo: feche primeiro a janela "layerling server". A janela que o atalho abre diz se atualizou ou por que pulou a atualização, por exemplo porque arquivos da pasta foram alterados. Você não precisa do zip das notas de versão.
+Se você a inicia pelo atalho "Start layerling", ela baixa a versão mais recente toda vez que inicia, incluindo o servidor MCP. Se ela foi iniciada de outro jeito, por exemplo pela IA com `npm run dev`, ela continua como está: a partir daí, inicie pelo atalho ou peça para a IA atualizar o layerling (`git pull` e `npm install`) e iniciá-lo de novo. Depois, reinicie também o cliente de IA para ele ver as ferramentas novas. Enquanto o layerling ainda estiver rodando, o atalho só o abre de novo: feche primeiro a janela "layerling server". A janela que o atalho abre diz se atualizou ou por que pulou a atualização, por exemplo porque arquivos da pasta foram alterados. Para manter a versão como está e pular a atualização, crie um arquivo vazio chamado no-update.txt na pasta do layerling; apague-o para voltar a receber atualizações. Você não precisa do zip das notas de versão.
 
 Saiba mais: [Configuração](chapter:ai-with-mcp#setting-up)
 
@@ -184,25 +214,25 @@ Saiba mais: [Histórico salvo](chapter:view-and-workplane#saved-history)
 
 ### O que faço quando o armazenamento do navegador está cheio?
 
-Não feche nem recarregue a aba: as suas alterações mais recentes só estão ali. Primeiro guarde uma cópia exportando como .lyl. Depois libere espaço: exclua passos na visualização do histórico, remova projetos de que não precisa mais, ou faça backup deles e exclua.
+Não feche nem recarregue a aba: as suas alterações mais recentes só estão ali. Primeiro guarde uma cópia exportando como .lyl. O aviso vermelho no editor tem para isso o botão {{ui:notice.designNotSavedSaveCopy}}: ele baixa o projeto como está agora, sem o histórico, e funciona mesmo quando o armazenamento está cheio. Depois libere espaço: exclua passos na visualização do histórico, remova projetos de que não precisa mais, ou faça backup deles e exclua.
 
 Saiba mais: [Seus projetos, seu backup](chapter:files-and-saving#your-designs-your-backup)
 
 ### O projeto não é salvo, embora o armazenamento esteja quase vazio. E agora?
 
-Então o armazenamento do navegador para layerling.com está danificado: ele recusa qualquer gravação mesmo havendo espaço, e nem excluir projetos nem uma atualização ajudam. Primeiro guarde os seus projetos: este exportando como .lyl, os outros com {{ui:dashboard.backupAll}} na página inicial. Depois exclua os dados do site layerling.com nas configurações do navegador (no Chrome em `chrome://settings/content/all`; isso vale também para o app instalado), abra o layerling de novo e recupere tudo com {{ui:dashboard.restoreBackup}}. Se a mensagem voltar, veja quanto espaço livre resta no disco. O aviso vermelho pode ser recolhido em uma pequena faixa com a seta no canto superior direito e movido pela barra de título.
+Então o armazenamento do navegador para layerling.com provavelmente está danificado: ele recusa qualquer gravação mesmo havendo espaço, e nem excluir projetos nem uma atualização ajudam. Primeiro guarde os seus projetos: este exportando como .lyl, os outros com {{ui:dashboard.backupAll}} na página inicial. Depois exclua os dados do site layerling.com nas configurações do navegador (no Chrome em `chrome://settings/content/all`; isso vale também para o app instalado), abra o layerling de novo e recupere tudo com {{ui:dashboard.restoreBackup}}. Se a mensagem voltar, veja quanto espaço livre resta no disco. O aviso vermelho pode ser recolhido em uma pequena faixa com a seta no canto superior direito e movido pela barra de título.
 
 Saiba mais: [Seus projetos, seu backup](chapter:files-and-saving#your-designs-your-backup)
 
 ### Qual o tamanho máximo de um projeto?
 
-Não há um único número; depende de onde o projeto fica. No navegador, quem define o limite é o navegador, não o layerling: Chrome e Edge deixam um site usar até 60 % do disco, normalmente muitos gigabytes para todos os seus projetos juntos. Um projeto, como .lyl ou salvo em uma peça só, pode ter até 512 MB compactado e 1 GB descompactado, e uma malha importada até cerca de 3,3 milhões de triângulos. Com armazenamento no seu próprio servidor, também 512 MB por projeto. O que mais aumenta um projeto costuma ser o histórico, porque cada passo guarda suas malhas.
+Não há um único número; depende de onde o projeto fica. No navegador, quem define o limite é o navegador, não o layerling: Chrome e Edge deixam um site usar até 60 % do disco, normalmente muitos gigabytes para todos os seus projetos juntos. Um projeto, como .lyl ou salvo em uma peça só, pode ter até 512 MB compactado e 1 GB descompactado, e uma malha importada até cerca de 3,3 milhões de triângulos. Com armazenamento no seu próprio servidor, também 512 MB por projeto. O que mais aumenta um projeto costuma ser o histórico, porque cada passo guarda suas malhas. A pequena barra embaixo, no centro da janela, mostra o quanto o projeto está perto disso: ela enche do verde ao vermelho passando pelo amarelo e laranja; ao apontar para ela, mostra o tamanho do histórico e o quanto o armazenamento do navegador está cheio, e um clique abre as etapas do histórico com seus tamanhos.
 
 Saiba mais: [Fazer backup e compartilhar](chapter:files-and-saving#backing-up-and-passing-on)
 
 ### Meu projeto está grande demais para salvar. E agora?
 
-O histórico e as malhas dele ocupam juntos espaço demais. Antes de avisar, o layerling já tentou com menos passos no histórico. Exclua o histórico na visualização do histórico, simplifique as malhas importadas mais pesadas ou salve um .lyl só com o estado atual. O aviso vermelho no editor tem o botão {{ui:historyView.delete}}, então não é preciso abrir a visualização do histórico para isso. Se a mensagem diz que um objeto é grande demais, uma única malha ou um arquivo importado ultrapassa o que um arquivo de projeto comporta: aí não é o histórico que atrapalha, e só ajuda simplificar essa malha ou retirar o objeto.
+O histórico e as malhas dele ocupam juntos espaço demais. O limite é de 64 MB para os dados do projeto em texto puro, antes de compactar; não é o tamanho do arquivo no disco, que pode chegar a 512 MB compactado. O texto precisa ser lido inteiro na aba do navegador e convertido em objetos, o que consome várias vezes o tamanho dele em memória, e uma aba recebe apenas alguns GB, não importa quanta RAM o computador tenha. Antes de avisar, o layerling já tentou com menos passos no histórico. Exclua o histórico na visualização do histórico, simplifique as malhas importadas mais pesadas ou salve um .lyl só com o estado atual. O aviso vermelho no editor tem o botão {{ui:historyView.delete}}, então não é preciso abrir a visualização do histórico para isso. Se a mensagem diz que um objeto é grande demais, uma única malha ou um arquivo importado ultrapassa o que um arquivo de projeto comporta: aí não é o histórico que atrapalha, e só ajuda simplificar essa malha ou retirar o objeto.
 
 Saiba mais: [Fazer backup e compartilhar](chapter:files-and-saving#backing-up-and-passing-on) e [Simplificando uma malha importada](chapter:files-and-saving#simplifying-an-imported-mesh)
 
@@ -252,7 +282,7 @@ Saiba mais: [Verificar a impressão](chapter:printing#verificar-a-impressao)
 
 ### Como importo um SVG do jeito certo?
 
-Um SVG entra como um sólido de esboço, com 4 mm de altura, e os pontos dele podem ser alterados no modo de esboço. Digite a largura em milímetros na janela de importação antes de importar; sem um número, ele mantém o próprio tamanho. Contornos que cruzam a si mesmos não podem virar um sólido; eles ficam de fora e são contados: una os pedaços sobrepostos e feche os contornos no programa de desenho, depois importe de novo. Se os contornos não formam um corpo exato, o SVG entra como malha, e o editor avisa: uma malha não tem ajustes de preenchimento nem {{ui:nameTag.makeLayers}}.
+Um SVG entra como um sólido de esboço, com 4 mm de altura, e os pontos dele podem ser alterados no modo de esboço. Digite a largura em milímetros na janela de importação antes de importar; sem um número, ele mantém o próprio tamanho. Contornos que cruzam a si mesmos não podem virar um sólido; eles ficam de fora e são contados: una os pedaços sobrepostos e feche os contornos no programa de desenho, depois importe de novo. Se os contornos não formam um corpo exato, o SVG entra como malha, e o editor avisa: uma malha não tem ajustes de preenchimento nem {{ui:nameTag.makeLayers}}. Converta antes o texto em caminhos no programa de desenho: letras que continuam como texto não são lidas.
 
 Saiba mais: [Importando](chapter:files-and-saving#importing)
 
@@ -296,11 +326,11 @@ STL, OBJ e 3MF trazem apenas triângulos, e as ferramentas de aresta funcionam e
 
 Saiba mais: [Tornando exata uma malha importada](chapter:files-and-saving#making-an-imported-mesh-exact)
 
-### Por que as cópias de um padrão circular ficam tão afastadas?
+### Como chanfrar ou arredondar aberturas em um corpo com textura de superfície ou malha densa?
 
-Um padrão circular gira as cópias em torno de um centro, e a distância da peça até esse centro é o raio. Se você não definir um ponto de rotação, o centro é o meio da placa. Uma peça afastada do meio ganha por isso um círculo grande. Para um anel justo, coloque {{ui:array.centerX}} e {{ui:array.centerY}} do padrão na posição da própria peça, ou clique numa face da peça com {{ui:editor.tool.rotationPivot}} antes de abrir o padrão.
+{{ui:inspector.surfaceTexture}} transforma a forma em uma malha densa acima do limite de 4.000 triângulos de {{ui:editor.tool.chamfer}} e {{ui:editor.tool.fillet}}, e reduzir para 4.000 triângulos com {{ui:editor.tool.simplify}} estragaria os frisos ou padrões finos. Aplique a textura por último: desagrupe, clique em {{ui:inspector.surfaceRemove}} ([[Alt+X]]) para recuperar a forma exata lisa, agrupe-a com os furos, aplique {{ui:editor.tool.chamfer}} ou {{ui:editor.tool.fillet}} nas bordas e coloque {{ui:inspector.surfaceTexture}} novamente no final (deixe {{ui:inspector.surfaceInside}} desligado ou use {{ui:inspector.surfaceFacesPick}} para aplicar o padrão só nas paredes externas). Em uma malha STL importada, coloque um {{ui:shape.cylinder}} como furo alinhado ao topo da abertura com a altura do chanfro, ative {{ui:inspector.keepProportions}} em {{ui:inspector.taper}}, deixe {{ui:prop.topWidth}} maior que {{ui:prop.bottomWidth}} em duas vezes o chanfro e agrupe para cortar um chanfro de 45° direto na malha.
 
-Mais: [Padrões: fileira e círculo](chapter:select-and-arrange#padroes-fileira-e-circulo)
+Saiba mais: [Textura de superfície](chapter:shapes#textura-de-superficie) e [Chanfrando e arredondando arestas](chapter:edges-and-hollowing#chamfering-and-filleting-edges)
 
 ## Grupos, furos e medidas
 
@@ -312,7 +342,7 @@ Saiba mais: [Redimensionando um grupo de união: mantendo furos e peças pequena
 
 ### Por que meu cilindro continua redondo quando puxo um lado?
 
-Um cilindro tem um só diâmetro, então cada alça muda os dois lados juntos, com {{ui:inspector.keepProportions}} ligado ou não. Para um oval, selecione o cilindro e clique em {{ui:inspector.makeEllipse}} nas propriedades dele: ele vira uma {{ui:shape.ellipse}}, o mesmo corpo, cujo comprimento e largura você ajusta separadamente. Um cilindro com chanfro, arredondamento ou parede, ou girado ou agrupado, não pode ser mudado assim; nesses casos, use a {{ui:shape.ellipse}} desde o início.
+Um cilindro tem um só diâmetro, então cada alça muda os dois lados juntos, com {{ui:inspector.keepProportions}} ligado ou não. Para um oval, selecione o cilindro e clique em {{ui:inspector.makeEllipse}} nas propriedades dele: ele vira uma {{ui:shape.ellipse}}, o mesmo corpo, cujo comprimento e largura você ajusta separadamente. Um cilindro com chanfro, arredondamento ou parede, envolvido, fatiado ou agrupado, ou já transformado em malha, não pode ser mudado assim; nesses casos, use a {{ui:shape.ellipse}} desde o início.
 
 Saiba mais: [As configurações da forma](chapter:shapes#the-shape-s-settings)
 
@@ -328,11 +358,31 @@ Em um grupo, os furos cortam todos os sólidos do grupo que tocam. Uma peça que
 
 Saiba mais: [Agrupando](chapter:solids-and-holes#agrupando)
 
+### Por que não consigo desagrupar um grupo?
+
+O grupo ou pacote está bloqueado, ou sua forma está bloqueada (o cadeado ou o escudo no topo das configurações está aceso e há um cadeado ao lado das alças). Desbloqueie com [[Ctrl]]+[[L]] (ou [[Ctrl]]+[[Shift]]+[[L]] para o bloqueio de forma), ou clique no cadeado ou no escudo nas configurações ou na lista de objetos; depois disso {{ui:editor.tool.ungroup}} ([[Ctrl]]+[[Shift]]+[[G]]) e {{ui:inspector.separateParts}} voltam a funcionar.
+
+Se dividir, escalar ou editar um grupo for recusado com uma mensagem citando o nome de uma peça interna, essa peça está com a forma bloqueada (o escudo dela aparece ao expandir o grupo na lista de objetos). Selecione o grupo e pressione [[Ctrl]]+[[Shift]]+[[L]] ou clique no escudo dele para desbloquear o grupo e todas as peças com forma bloqueada dentro dele de uma vez.
+
+Saiba mais: [Agrupando](chapter:solids-and-holes#agrupando)
+
 ### Como altero uma peça dentro de um grupo?
 
 Selecione o grupo e pressione [[E]], ou dê um clique duplo nele. As peças então ficam separadas e podem ser alteradas; ao concluir, o grupo é construído de novo. Os arredondamentos e chanfros aplicados no grupo inteiro se perdem quando ele é reconstruído.
 
 Saiba mais: [Editando um grupo de união](chapter:solids-and-holes#editando-um-grupo-de-uniao)
+
+### Posso vincular cópias para que mudar uma mude todas?
+
+Não, e isso é proposital. O layerling funciona como o Tinkercad: o que você vê é o que você tem, e mudar uma peça nunca muda outra sem você saber. O layerling não é um programa CAD paramétrico e não quer se tornar um. Vínculos entre peças levantariam questões em quase todas as ferramentas (furos em grupos, espelhar, arredondar só uma cópia, exportar), deixariam o layerling mais difícil de usar, principalmente para iniciantes, e dariam muito trabalho para construir e manter. Para mudar várias cópias de uma vez, selecione todas: uma medida digitada nas configurações vale para cada uma delas, e cada uma fica onde está.
+
+Saiba mais: [Alterando várias peças de uma vez](chapter:select-and-arrange#alterando-varias-pecas-de-uma-vez)
+
+### Por que uma zona protegida não funciona quando redimensiono uma peça pelas alças?
+
+Uma zona protegida só funciona com os comandos que escalam ou deformam uma peça ao redor dela: {{ui:scalePercent.title}} (clique com o botão direito na peça), o alongamento e {{ui:inspector.deformKeepingZones}} para um afunilamento, uma torção ou uma inclinação. Se você arrasta uma alça ou digita um tamanho, o layerling escala a peça inteira como sempre e a zona não tem efeito. Verifique também se a zona se sobrepõe à peça e se {{ui:inspector.keepShapeZone}} está marcada nas propriedades da zona.
+
+Saiba mais: [Redimensionando por porcentagem](chapter:select-and-arrange#redimensionando-por-porcentagem)
 
 ### Como recupero uma peça de um estado anterior?
 
@@ -342,9 +392,15 @@ Saiba mais: [Olhando para trás: a visualização do histórico](chapter:select-
 
 ### Como coloco um furo no meio de um triângulo?
 
-{{ui:editor.tool.align}} centraliza pela caixa ao redor de uma forma. Num triângulo, o meio dessa caixa não é o ponto que fica à mesma distância dos três cantos, que é onde vai um eixo ou um parafuso. Para um {{ui:shape.polygon}} com três lados iguais: centralize o furo com {{ui:editor.tool.align}} da esquerda para a direita e da frente para trás, depois mova-o {{ui:prop.length}} dividido por 6 em direção ao lado reto que acompanha {{ui:prop.width}}. Faça isso antes de girar o triângulo. Os três lados são iguais quando {{ui:prop.length}} é {{ui:prop.width}} vezes 0,866: com 30 mm de largura, o comprimento é 25,98 mm e o furo se move 4,33 mm.
+{{ui:editor.tool.align}} já centraliza um {{ui:shape.polygon}} de três lados no seu centro geométrico natural — o ponto à mesma distância dos três cantos, onde vai um eixo ou um parafuso. Centralize o furo com {{ui:editor.tool.align}} da esquerda para a direita e da frente para trás, e ele fica bem no meio sem precisar de nenhum deslocamento extra. Os três lados de um {{ui:shape.polygon}} são iguais quando {{ui:prop.length}} é {{ui:prop.width}} vezes 0,866: com 30 mm de largura, o comprimento é 25,98 mm.
 
 Saiba mais: [Formas](chapter:shapes#adding-a-shape)
+
+### Por que as linhas do meu esboço ficam finas e tracejadas, e por que não sai nenhum corpo delas?
+
+{{ui:sketch.construction}} está ativado no grupo {{ui:sketch.group.draw}}: as linhas novas são então linhas de construção, desenhadas finas e tracejadas, e nunca fazem parte do corpo. Desative pelo botão ou com [[6]] (enquanto nenhuma linha estiver sendo desenhada). Uma linha já desenhada volta a ser normal quando você clica nela e escolhe {{ui:sketch.makeSolid}}; para várias linhas, primeiro puxe uma moldura em volta delas com {{ui:sketch.select}}. Depois feche o contorno e clique em {{ui:sketch.finishSketch}}.
+
+Saiba mais: [Linhas de construção](chapter:sketches#construction-lines)
 
 ### Que altura tem um corpo feito de um esboço, e como mudo isso?
 
@@ -370,6 +426,48 @@ Saiba mais: [Equal gaps](chapter:select-and-arrange#equal-gaps)
 
 Saiba mais: [Pushing a face out or in](chapter:select-and-arrange#pushing-a-face-out-or-in)
 
+### Por que as cópias de um padrão circular ficam tão afastadas?
+
+Um padrão circular gira as cópias em torno de um centro, e a distância da peça até esse centro é o raio. Se você não definir um ponto de rotação, o centro é o meio da placa. Uma peça afastada do meio ganha por isso um círculo grande. Para um anel justo, coloque {{ui:array.centerX}} e {{ui:array.centerY}} do padrão na posição da própria peça, ou clique numa face da peça com {{ui:editor.tool.rotationPivot}} antes de abrir o padrão.
+
+Mais: [Padrões: fileira e círculo](chapter:select-and-arrange#padroes-fileira-e-circulo)
+
+### Como escolho qual metade de uma divisão recebe os pinos?
+
+Com {{ui:split.connectors.plugs}}, {{ui:split.connectors.lip}} e {{ui:split.connectors.dovetail}}, os pinos, o rebordo ou a lingueta ficam sempre na metade atrás da seta do plano de corte (a metade menos), e os furos, o rebaixo ou o rasgo vão na metade para onde a seta aponta (a metade mais). Clique em {{ui:split.swapSides}} na janela {{ui:split.title}} para virar o plano 180° no lugar — as duas metades invertem os papéis sem mover o corte. Uma cauda de andorinha troca os papéis sozinha num corte em que a metade com o sinal de menos tem espaço para mais sulcos do que a metade com o sinal de mais, como numa peça engrossada só de um lado do corte; assim cada corte mantém suas línguas.
+
+Saiba mais: [Dividindo](chapter:solids-and-holes#dividindo)
+
+### Como faço um funil ou um cone oco?
+
+Pegue {{ui:shape.loft}} na biblioteca de formas (em {{ui:library.section.vessels}}). Defina os dois contornos como {{ui:loft.round}}, dê à base e ao topo largura e comprimento próprios (seus dois diâmetros), ajuste a altura e uma {{ui:prop.loftWall}}, por exemplo 3 mm: o corpo vira um tubo aberto nas duas pontas. {{ui:prop.loftTopWall}} dá ao topo uma parede própria, o deslocamento e a inclinação do topo o inclinam para o lado, como num bico de vazamento, e {{ui:prop.loftSegments}} define o quanto fica redondo.
+
+Saiba mais: [Transição](chapter:threads-and-mechanics#transicao)
+
+### Como altero um texto depois de envolvê-lo em um cilindro?
+
+Ao envolver, o texto vira uma malha: as configurações de texto somem e ele não pode mais ser editado. Desfaça o envolvimento com {{ui:editor.tool.undo}} ([[Ctrl]]+[[Z]]), altere o texto plano e envolva-o de novo com o mesmo diâmetro; a visualização do histórico permite olhar mais para trás. Por segurança, duplique o texto plano antes de envolver e oculte a cópia: assim você sempre pode voltar a ele.
+
+Saiba mais: [Envolvendo em um cilindro](chapter:shapes#envolvendo-em-um-cilindro)
+
+### Não encontro mais uma peça. Onde ela está?
+
+Provavelmente ela está muito longe da placa. Abra a lista de objetos ({{ui:editor.tool.showOutliner}} ou [[Ctrl]]+[[Shift]]+[[O]]), clique na peça e pressione [[F]]: a vista vai até ela, por mais longe que esteja. Para trazê-la de volta à placa, digite 0 em {{ui:prop.positionX}} e {{ui:prop.positionY}}, em {{ui:inspector.position}} nas configurações dela. Se o olho ao lado do nome estiver riscado, a peça está apenas oculta; um clique no olho a mostra de novo.
+
+Saiba mais: [A lista de objetos](chapter:select-and-arrange#the-object-list)
+
+### Como digitar uma unidade ou porcentagem em um campo de medida?
+
+Qualquer campo de comprimento aceita uma unidade após o número (`mm`, `cm`, `m`, `in` ou `"`, `ft` ou `'`, `stud`) e a converte para a unidade do campo — incluindo frações de polegada (`1 5/8 in`), várias unidades (`1 ft 2 in`) e somas (`1 in + 3 mm`). Uma porcentagem se aplica ao valor atual: `50%` reduz à metade, `110%` adiciona um décimo e `(40+10)%` também funciona. Uma soma com sinal de porcentagem como `10+10%` não é aplicada porque poderia significar 10,1 ou 11 — digite `110%` ou `10*1.1`.
+
+Saiba mais: [Formas](chapter:shapes#configuracoes-da-forma)
+
+### Como embuto um texto rente em outra peça?
+
+Posicione o texto de modo que ele entre na peça tão fundo quanto você quer embuti-lo, com a face superior rente à superfície. Selecione o texto e a peça, clique em {{ui:editor.tool.cutOut}}, deixe {{ui:cutOut.clearance}} em 0 e clique em {{ui:cutOut.apply}}: a peça ganha um bolso no formato das letras, e o texto fica nele rente à superfície, como um corpo próprio que você pode colorir de outra cor ou imprimir em outro filamento. Um logotipo ou qualquer outro sólido funciona do mesmo jeito.
+
+Saiba mais: [Recortando um sólido de outro](chapter:solids-and-holes#cutting-one-body-out-of-another)
+
 ## Impressão e exportação
 
 ### STL, 3MF, OBJ ou STEP: qual usar?
@@ -378,12 +476,25 @@ Para a impressora, 3MF ou STL. O 3MF mantém cada sólido como uma peça com nom
 
 Saiba mais: [Exportando](chapter:files-and-saving#exporting)
 
+### Por que meu STL fica dez vezes maior ou menor?
+
+Um arquivo STL não tem unidade, só números. O layerling os grava em milímetros. Um programa que os leia como centímetros mostra o modelo dez vezes maior. Escolha milímetros ao importar nele, ou exporte 3MF, que informa a unidade. Se o 3MF também ficar grande, verifique a unidade no layerling: com {{ui:scale.centimeters}} em {{ui:workspace.title}}, 10 significa 100 mm. Se um programa lê os números como polegadas, o modelo aparece 25,4 vezes maior: uma peça com 3,5 polegadas (88,9 mm) de altura chega com cerca de 90 polegadas. Escolha milímetros lá também.
+
+Saiba mais: [Exportando](chapter:files-and-saving#exporting)
+
+### Meu 3MF abre numa só placa no slicer. Como consigo uma placa por peça?
+
+O 3MF do layerling não traz placas próprias: o Bambu Studio e o OrcaSlicer só leem as placas de um 3MF junto com as configurações do projeto, e elas substituiriam seus próprios perfis de impressora, filamento e processo, por isso a exportação as deixa de fora. Depois de abrir o arquivo, aperte **Arrange** (A) no slicer: as peças que ocupam quase toda a mesa vão uma por placa. Ou escolha {{ui:export.platesEach}} em {{ui:export.plates}} na exportação: você recebe um ZIP com um 3MF por placa.
+
+Saiba mais: [Exportando](chapter:files-and-saving#exporting)
+
 ### Como as minhas cores chegam ao fatiador?
 
 Exporte em 3MF. Cada sólido mantém a sua cor, e um sólido pintado com várias cores leva a pintura nas faces. Ao abrir, o Bambu Studio e o OrcaSlicer perguntam como as cores correspondem aos seus filamentos. Cada sólido chega com o filamento da sua cor, que você pode trocar no fatiador; um sólido de várias cores também tem as faces pintadas com os seus filamentos, de modo que o OrcaSlicer e os fatiadores baseados nele também assumem essas cores. A janela de exportação mostra as cores em {{ui:export.colors.title}}, numeradas na ordem em que o fatiador as transforma nos filamentos 1, 2, 3 …: se as cores saírem trocadas na impressão, veja qual filamento cada número recebeu. Duas cores quase iguais continuam sendo dois filamentos; {{ui:export.colors.merge}} junta as duas em uma.
 Outras duas cores quaisquer se juntam em {{ui:export.colors.combine}}: escolha a cor que sai e a cor em que ela se torna. Assim some também uma cor que você pintou por cima quase em toda parte e cujos últimos restos ainda viravam um filamento próprio.
+Vai importar o 3MF para um projeto do Bambu Studio que já está aberto? Então o Bambu Studio mantém os filamentos do projeto e pinta as faces pintadas com os números do arquivo: um rosa que é o filamento 2 no arquivo chega no filamento 2 do projeto. Por isso, na janela de exportação, escolha para cada cor o número do filamento em que ela está na sua impressora. O projeto guarda esses números; um número que nenhuma cor usa vira um filamento não usado no arquivo, e {{ui:export.colors.renumber}} coloca as cores de volta na ordem.
 
-Se o seu fatiador, por exemplo o Creality Print, não aproveitar as cores de corpos separados, selecione todas as peças, clique em {{ui:editor.tool.group}}, ative {{ui:inspector.multicolor}} ([[Shift+M]]) e exporte em 3MF novamente.
+Se o seu fatiador, por exemplo o Creality Print, não aproveitar as cores de corpos separados, selecione todas as peças, clique em {{ui:editor.tool.group}}, ative {{ui:inspector.multicolor}} ([[Shift+M]]) e exporte em 3MF novamente. Se houver camadas planas de cor uma sobre a outra, prefira mantê-las como corpos separados ou um conjunto: em um grupo, a cor pode vazar no fatiador para as camadas de baixo.
 
 Saiba mais: [Pintando com várias cores](chapter:shapes#painting-in-several-colours)
 
@@ -423,8 +534,21 @@ Se você quiser apoiar o projeto, uma [pequena doação](support:) ajuda com os 
 
 Saiba mais: [Rodando por conta própria](chapter:offline-and-install#rodando-por-conta-propria)
 
+### Posso usar o layerling com uma turma escolar?
+
+Sim. Em layerling.com ou instalado como app offline, a turma começa sem contas nem login; {{ui:workspace.simpleMode}} (`?mode=simple`) enxuga a barra de ferramentas para alunos mais novos, {{ui:workspace.classicLook}} reproduz a grade e a iluminação do Tinkercad, e arquivos `.lyl` iniciais podem trazer [anotações](chapter:measuring-and-notes#notes) passo a passo e [{{ui:editor.attachments}}](chapter:files-and-saving#attachments). Se você hospedar o layerling por conta própria na rede da escola ou em um servidor na nuvem, `LAYERLING_SHARED_PROJECTS_DIR` com `LAYERLING_NEW_DESIGNS_ON_SERVER=always` mantém todos os projetos no servidor, os alunos podem abrir modelos com {{ui:dashboard.openCopy}}, e `LAYERLING_USER_HEADER` atrás de Basic Auth ou do SSO da escola isola cada aluno em `.users/<user>/` no servidor.
+Com `LAYERLING_TEACHERS`, os professores indicados ali também veem uma pasta {{ui:shared.studentsFolder}} e abrem o projeto de cada aluno como cópia, sem alterar o arquivo do aluno.
+
+Saiba mais: [Usando o layerling em escolas e turmas](chapter:offline-and-install#using-layerling-in-schools-and-classes)
+
 ### Como relato um erro ou peço alguma coisa?
 
 {{ui:editor.bugReport}}, no rodapé, salva um ZIP com o projeto e um texto curto sobre a versão e o navegador; não há nada pessoal nele. Anexe-o no fórum ou nas discussões do GitHub. Perguntas e pedidos são bem-vindos nos dois lugares.
 
 Saiba mais: [Relatando um erro](chapter:files-and-saving#reporting-a-bug) e [Ajuda e feedback](chapter:offline-and-install#ajuda-e-feedback)
+
+### Onde posso baixar o logotipo do layerling?
+
+O símbolo, o logotipo com o nome para fundos claros e escuros e o ícone do aplicativo estão disponíveis em SVG, PNG transparente e em um único arquivo ZIP na [página de logotipos](/logos.html?lang=pt-br). Fique à vontade para usá-los em vídeos, tutoriais, artigos ou posts em fóruns sobre o layerling.
+
+Saiba mais: [Ajuda e feedback](chapter:offline-and-install#ajuda-e-feedback)

@@ -12,6 +12,8 @@ export type WorkspaceProfile = { name: string; workspace: WorkplaneWorkspaceSett
 export const WORKSPACE_PROFILES_STORAGE_KEY = "layerling.workspaceProfiles";
 export const MAX_WORKSPACE_PROFILES = 12;
 export const MAX_WORKSPACE_PROFILE_NAME = 40;
+/** Sent on window after the profiles were written, so an open list (settings window) reads them again. */
+export const WORKSPACE_PROFILES_CHANGED_EVENT = "layerling:workspace-profiles-changed";
 
 export function normalizeWorkspaceProfileName(value: unknown): string {
   return typeof value === "string" ? Array.from(value.replace(/\s+/g, " ").trim()).slice(0, MAX_WORKSPACE_PROFILE_NAME).join("") : "";
@@ -19,7 +21,7 @@ export function normalizeWorkspaceProfileName(value: unknown): string {
 
 function ownSettings(workspace: unknown): WorkplaneWorkspaceSettings {
   // A design's plates are its own, as with "Make default" (#456).
-  return { ...normalizeWorkspaceSettings(workspace), plates: undefined, platesPerRow: undefined };
+  return { ...normalizeWorkspaceSettings(workspace), plates: undefined, platesPerRow: undefined, filaments: undefined };
 }
 
 export function normalizeWorkspaceProfiles(value: unknown): WorkspaceProfile[] {
@@ -30,7 +32,7 @@ export function normalizeWorkspaceProfiles(value: unknown): WorkspaceProfile[] {
     if (!entry || typeof entry !== "object") continue;
     const raw = entry as { name?: unknown; workspace?: unknown; snap?: unknown };
     const name = normalizeWorkspaceProfileName(raw.name);
-    if (!name || !raw.workspace || typeof raw.workspace !== "object" || profiles.some((profile) => profile.name === name)) continue;
+    if (!name || !raw.workspace || typeof raw.workspace !== "object" || Array.isArray(raw.workspace) || profiles.some((profile) => profile.name === name)) continue;
     profiles.push({ name, workspace: ownSettings(raw.workspace), snap: normalizeSnapGrid(raw.snap, DEFAULT_SNAP_GRID) });
   }
   return profiles;
@@ -48,8 +50,10 @@ export function readWorkspaceProfiles(storage: Pick<Storage, "getItem"> | null):
 export function writeWorkspaceProfiles(profiles: WorkspaceProfile[], storage: Pick<Storage, "setItem" | "removeItem"> | null): boolean {
   if (!storage) return false;
   try {
-    if (profiles.length) storage.setItem(WORKSPACE_PROFILES_STORAGE_KEY, JSON.stringify(normalizeWorkspaceProfiles(profiles)));
+    const normalized = normalizeWorkspaceProfiles(profiles);
+    if (normalized.length) storage.setItem(WORKSPACE_PROFILES_STORAGE_KEY, JSON.stringify(normalized));
     else storage.removeItem(WORKSPACE_PROFILES_STORAGE_KEY);
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(WORKSPACE_PROFILES_CHANGED_EVENT));
     return true;
   } catch {
     return false;

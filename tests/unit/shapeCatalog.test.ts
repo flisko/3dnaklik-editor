@@ -41,7 +41,7 @@ describe("shape catalog", () => {
     expect(kinds).toContain("heart");
     expect(kinds).toContain("crescent");
 
-    // Star, heart and crescent close the list with the pattern plate and the picture frame, just before the ruler.
+    // Star, heart and crescent close the list with the pattern plate, the picture frame, the window frame, the pipe clamp, the caged ladder, the VESA plate and the building brick, just before the ruler.
     const starIndex = kinds.indexOf("star");
     const heartIndex = kinds.indexOf("heart");
     const crescentIndex = kinds.indexOf("crescent");
@@ -51,18 +51,27 @@ describe("shape catalog", () => {
     expect(crescentIndex).toBe(heartIndex + 1);
     expect(pattiesIndex).toBe(crescentIndex + 1);
     expect(kinds.indexOf("pictureFrame")).toBe(pattiesIndex + 1);
-    expect(rulerIndex).toBe(pattiesIndex + 2);
+    expect(kinds.indexOf("windowFrame")).toBe(pattiesIndex + 2);
+    expect(kinds.indexOf("pipeClamp")).toBe(pattiesIndex + 3);
+    expect(kinds.indexOf("cagedLadder")).toBe(pattiesIndex + 4);
+    expect(kinds.indexOf("entryStairs")).toBe(pattiesIndex + 5);
+    expect(kinds.indexOf("gratingPlatform")).toBe(pattiesIndex + 6);
+    expect(kinds.indexOf("vesaPlate")).toBe(pattiesIndex + 7);
+    expect(kinds.indexOf("brick")).toBe(pattiesIndex + 8);
+    expect(rulerIndex).toBe(pattiesIndex + 9);
     expect(rulerIndex).toBe(kinds.length - 1);
   });
 
-  it("puts the screw holes, the teardrop and the port opening after the bent tube, and text right behind them", () => {
+  it("puts the screw holes, the teardrop, the port opening and the keyhole hanger after the bent tube, and text right behind them", () => {
     const kinds = toolbarShapeAssets.map((asset) => asset.kind);
     expect(kinds.indexOf("counterbore")).toBe(kinds.indexOf("bentTube") + 1);
     expect(kinds.indexOf("countersink")).toBe(kinds.indexOf("counterbore") + 1);
     expect(kinds.indexOf("doubleCountersink")).toBe(kinds.indexOf("countersink") + 1);
     expect(kinds.indexOf("teardrop")).toBe(kinds.indexOf("doubleCountersink") + 1);
     expect(kinds.indexOf("port")).toBe(kinds.indexOf("teardrop") + 1);
-    expect(kinds.indexOf("text")).toBe(kinds.indexOf("port") + 1);
+    // The keyhole hanger (Discussion #2788) is a hole too and follows the port opening.
+    expect(kinds.indexOf("keyhole")).toBe(kinds.indexOf("port") + 1);
+    expect(kinds.indexOf("text")).toBe(kinds.indexOf("keyhole") + 1);
   });
 
   it("puts Gridfinity right after the spring", () => {
@@ -79,9 +88,10 @@ describe("shape catalog", () => {
     const dovetailIndex = kinds.indexOf("dovetail");
     expect(kinds.indexOf("hirth")).toBe(gearIndex + 1);
     expect(kinds.indexOf("pulley")).toBe(gearIndex + 2);
-    expect(kinds.indexOf("knurl")).toBe(gearIndex + 3);
-    expect(kinds.indexOf("hinge")).toBe(gearIndex + 4);
-    expect(dovetailIndex).toBe(gearIndex + 5);
+    expect(kinds.indexOf("bearing")).toBe(gearIndex + 3);
+    expect(kinds.indexOf("knurl")).toBe(gearIndex + 4);
+    expect(kinds.indexOf("hinge")).toBe(gearIndex + 5);
+    expect(dovetailIndex).toBe(gearIndex + 6);
     // The enclosure parts come next (the latch with them, Discussion #2063), then the decorative shapes.
     expect(kinds.slice(dovetailIndex + 1, dovetailIndex + 5)).toEqual(["screwBoss", "snapFit", "latch", "rib"]);
     expect(kinds.indexOf("star")).toBe(dovetailIndex + 5);

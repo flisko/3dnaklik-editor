@@ -3,12 +3,18 @@
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { MovableToolPanel } from "@/components/workplane/MovableToolPanel";
 import { Check, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { markEscapeHandled } from "@/lib/escapeHandled";
 import { numberLocale, t } from "@/lib/i18n";
 import { CUSTOM_THREAD_INSERT, THREAD_INSERT_SIZES, type ThreadInsertResult, type ThreadInsertSpec } from "@/lib/threadInsert";
+import { displayToMillimeters, formatLengthWithUnit, lengthDisplayUnit, millimetersToDisplay, parseLengthInput } from "@/lib/measurementUnits";
 import { useLanguage } from "@/lib/useLanguage";
+import { SpotCornerFields } from "@/components/workplane/SpotCornerFields";
+import type { SpotCorner } from "@/lib/threadInsertGeometry";
+import type { MeasurementAccuracy, WorkplaneWorkspaceSettings } from "@/types/layerling";
 
 type Coordinates = { x: number; y: number };
+const DEFAULT_COORDINATE_UNITS: Pick<WorkplaneWorkspaceSettings, "units" | "scale"> = { units: "Metric (Default)", scale: "1:1 (millimeters)" };
 
 /**
  * "Thread insert" (PR #1828 by @markopo1982): the size of a heat-set insert, the spot picked on the part, and whether
@@ -23,12 +29,19 @@ export function ThreadInsertPanel({
   result,
   ready,
   busy,
+  made,
   coordinates,
+  workspace = DEFAULT_COORDINATE_UNITS,
+  corner,
+  allCorners,
+  cornersProblem,
   centerAvailable,
   onPreset,
   onCustomDiameter,
   onCustomLength,
   onCoordinates,
+  onCorner,
+  onAllCorners,
   onCenter,
   onRepick,
   onApply,
@@ -44,13 +57,23 @@ export function ThreadInsertPanel({
   result: ThreadInsertResult | null;
   ready: boolean;
   busy: boolean;
+  /** How many holes were made since the tool opened: it stays open for the next spot. */
+  made: number;
   /** Where the spot is, in mm from the lower left corner of a flat face's extent; null on a round wall. */
   coordinates: Coordinates | null;
+  /** Workspace unit and scale used to format and parse the X/Y position fields. */
+  workspace?: Pick<WorkplaneWorkspaceSettings, "units" | "scale"> & Partial<Pick<WorkplaneWorkspaceSettings, "accuracy" | "inchFormat">>;
+  /** The corner of the face the spot is measured from, and one spot in each of the four corners. */
+  corner: SpotCorner;
+  allCorners: boolean;
+  cornersProblem: "blocked" | "close" | null;
   centerAvailable: boolean;
   onPreset: (preset: string) => void;
   onCustomDiameter: (value: string) => void;
   onCustomLength: (value: string) => void;
   onCoordinates: (x: number, y: number) => void;
+  onCorner: (corner: SpotCorner) => void;
+  onAllCorners: (on: boolean) => void;
   onCenter: () => void;
   onRepick: () => void;
   onApply: () => void;
@@ -58,23 +81,102 @@ export function ThreadInsertPanel({
 }) {
   useLanguage();
   const title = t("threadInsert.title");
-  const millimetres = (value: number) => (Math.round(value * 100) / 100).toLocaleString(numberLocale());
+  const lengthWs = {
+    units: workspace.units,
+    scale: workspace.scale,
+    accuracy: Math.max(workspace.accuracy ?? 1, 2) as MeasurementAccuracy,
+    inchFormat: workspace.inchFormat,
+  };
+  const millimetres = (value: number) => formatLengthWithUnit(value, lengthWs);
+  const unit = lengthDisplayUnit(workspace);
+  const formatCoordinate = (mm: number) => {
+    const display = millimetersToDisplay(mm, workspace);
+    const decimals = unit.millimetersPerUnit >= 100 ? 5 : unit.millimetersPerUnit > 1 ? 3 : 2;
+    const factor = 10 ** decimals;
+    return (Math.round(display * factor) / factor).toLocaleString(numberLocale(), { useGrouping: false, maximumFractionDigits: decimals });
+  };
+  const focusedRef = useRef<"x" | "y" | null>(null);
+  const entryCoordinateRef = useRef<number | null>(null);
+  const entryCustomRef = useRef<string | null>(null);
   const [xText, setXText] = useState("");
   const [yText, setYText] = useState("");
-  useEffect(() => setXText(coordinates ? millimetres(coordinates.x) : ""), [coordinates?.x]);
-  useEffect(() => setYText(coordinates ? millimetres(coordinates.y) : ""), [coordinates?.y]);
+  useEffect(() => {
+    if (busy) {
+      focusedRef.current = null;
+      entryCoordinateRef.current = null;
+      entryCustomRef.current = null;
+    } else if ((!ready || !coordinates) && (focusedRef.current === "x" || focusedRef.current === "y")) {
+      focusedRef.current = null;
+      entryCoordinateRef.current = null;
+    }
+  }, [busy, ready, coordinates]);
+  useEffect(() => { if (focusedRef.current !== "x") setXText(coordinates ? formatCoordinate(coordinates.x) : ""); }, [coordinates?.x, ready, unit.label, unit.millimetersPerUnit]);
+  useEffect(() => { if (focusedRef.current !== "y") setYText(coordinates ? formatCoordinate(coordinates.y) : ""); }, [coordinates?.y, ready, unit.label, unit.millimetersPerUnit]);
+  const focusCoordinate = (axis: "x" | "y") => {
+    focusedRef.current = axis;
+    entryCoordinateRef.current = coordinates ? coordinates[axis] : null;
+  };
+  const blurCoordinate = (axis: "x" | "y") => {
+    if (focusedRef.current !== axis) return;
+    focusedRef.current = null;
+    entryCoordinateRef.current = null;
+    if (axis === "x") setXText(coordinates ? formatCoordinate(coordinates.x) : "");
+    else setYText(coordinates ? formatCoordinate(coordinates.y) : "");
+  };
+  const onCoordinateKeyDown = (axis: "x" | "y", event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      markEscapeHandled(event.nativeEvent);
+      const saved = entryCoordinateRef.current;
+      focusedRef.current = null;
+      entryCoordinateRef.current = null;
+      const value = saved ?? (coordinates ? coordinates[axis] : null);
+      if (axis === "x") setXText(value !== null ? formatCoordinate(value) : "");
+      else setYText(value !== null ? formatCoordinate(value) : "");
+      if (coordinates && saved !== null && coordinates[axis] !== saved) {
+        onCoordinates(axis === "x" ? saved : coordinates.x, axis === "y" ? saved : coordinates.y);
+      }
+      event.currentTarget.blur();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      event.currentTarget.blur();
+    }
+  };
+  const onCustomKeyDown = (field: "diameter" | "length", event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      markEscapeHandled(event.nativeEvent);
+      const saved = entryCustomRef.current;
+      entryCustomRef.current = null;
+      if (saved !== null) {
+        if (field === "diameter" && customDiameter !== saved) onCustomDiameter(saved);
+        else if (field === "length" && customLength !== saved) onCustomLength(saved);
+      }
+      event.currentTarget.blur();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      event.currentTarget.blur();
+    }
+  };
   const changeCoordinate = (axis: "x" | "y", text: string) => {
     if (axis === "x") setXText(text);
     else setYText(text);
     if (!coordinates || busy || text.trim() === "") return;
-    const value = Number(text.replace(",", "."));
-    if (Number.isFinite(value)) onCoordinates(axis === "x" ? value : coordinates.x, axis === "y" ? value : coordinates.y);
+    const parsed = parseLengthInput(text, workspace);
+    if (Number.isFinite(parsed)) {
+      const mm = displayToMillimeters(parsed, workspace);
+      onCoordinates(axis === "x" ? mm : coordinates.x, axis === "y" ? mm : coordinates.y);
+    }
   };
 
   const status = !spec
     ? t("threadInsert.invalidSize")
     : !ready
-      ? t("threadInsert.step.pick")
+      ? made > 0 ? t("threadInsert.step.next", { count: made }) : t("threadInsert.step.pick")
       : !result || result.invalid
         ? t("threadInsert.invalidMeasure")
         : result.allowed
@@ -92,7 +194,7 @@ export function ThreadInsertPanel({
       ) : null}
     </>
   ) : null;
-  const allowed = Boolean(ready && result?.allowed && spec);
+  const allowed = Boolean(ready && result?.allowed && spec && !(allCorners && cornersProblem));
 
   return (
     <MovableToolPanel className="edge-modifier-panel thread-insert-panel" ariaLabel={title}>
@@ -125,11 +227,11 @@ export function ThreadInsertPanel({
         <>
           <label className="edge-modifier-field">
             <span>{t("threadInsert.customDiameter")}</span>
-            <input type="text" inputMode="decimal" value={customDiameter} disabled={busy} onChange={(event) => onCustomDiameter(event.target.value)} />
+            <input type="text" inputMode="decimal" value={customDiameter} disabled={busy} onFocus={() => { entryCustomRef.current = customDiameter; }} onBlur={() => { entryCustomRef.current = null; }} onKeyDown={(event) => onCustomKeyDown("diameter", event)} onChange={(event) => onCustomDiameter(event.target.value)} />
           </label>
           <label className="edge-modifier-field">
             <span>{t("threadInsert.customLength")}</span>
-            <input type="text" inputMode="decimal" value={customLength} disabled={busy} onChange={(event) => onCustomLength(event.target.value)} />
+            <input type="text" inputMode="decimal" value={customLength} disabled={busy} onFocus={() => { entryCustomRef.current = customLength; }} onBlur={() => { entryCustomRef.current = null; }} onKeyDown={(event) => onCustomKeyDown("length", event)} onChange={(event) => onCustomLength(event.target.value)} />
           </label>
         </>
       ) : null}
@@ -146,17 +248,18 @@ export function ThreadInsertPanel({
               <span>{t("threadInsert.position")}</span>
               <div className="shell-opening-options">
                 <label>
-                  <span>X (mm)</span>
-                  <input type="text" inputMode="decimal" aria-label={t("threadInsert.positionX")} value={xText} disabled={busy} onChange={(event) => changeCoordinate("x", event.target.value)} />
+                  <span>X ({unit.label})</span>
+                  <input type="text" inputMode="decimal" aria-label={t("threadInsert.positionX")} value={xText} disabled={busy} onFocus={() => focusCoordinate("x")} onBlur={() => blurCoordinate("x")} onKeyDown={(event) => onCoordinateKeyDown("x", event)} onChange={(event) => changeCoordinate("x", event.target.value)} />
                 </label>
                 <label>
-                  <span>Y (mm)</span>
-                  <input type="text" inputMode="decimal" aria-label={t("threadInsert.positionY")} value={yText} disabled={busy} onChange={(event) => changeCoordinate("y", event.target.value)} />
+                  <span>Y ({unit.label})</span>
+                  <input type="text" inputMode="decimal" aria-label={t("threadInsert.positionY")} value={yText} disabled={busy} onFocus={() => focusCoordinate("y")} onBlur={() => blurCoordinate("y")} onKeyDown={(event) => onCoordinateKeyDown("y", event)} onChange={(event) => changeCoordinate("y", event.target.value)} />
                 </label>
               </div>
               <span>{t("threadInsert.positionHint")}</span>
             </div>
           ) : null}
+          {coordinates ? <SpotCornerFields corner={corner} allCorners={allCorners} problem={cornersProblem} busy={busy} onCorner={onCorner} onAllCorners={onAllCorners} /> : null}
           <div className="edge-modifier-field shell-openings">
             <div className="shell-opening-options">
               <button type="button" disabled={!centerAvailable || busy} onClick={onCenter}>{t("threadInsert.center")}</button>
@@ -169,7 +272,7 @@ export function ThreadInsertPanel({
 
       <div className="edge-modifier-footer">
         <button type="button" className="secondary" onClick={ready ? onRepick : onCancel}>
-          {ready ? t("threadInsert.repick") : t("common.cancel")}
+          {ready ? t("threadInsert.repick") : made > 0 ? t("threadInsert.done") : t("common.cancel")}
         </button>
         <button type="button" className="primary" disabled={!allowed || busy} onClick={onApply}>
           <Check size={17} />

@@ -110,7 +110,8 @@ export async function sha256Hex(bytes: Uint8Array) {
 }
 
 export function sourceFormatForFileName(fileName: string): ProjectAssetSourceFormat | null {
-  const extension = fileName.split(".").pop()?.toLowerCase();
+  const dot = fileName.lastIndexOf(".");
+  const extension = dot > 0 ? fileName.slice(dot + 1).toLowerCase() : "";
   if (extension === "stl" || extension === "obj" || extension === "svg") return extension;
   if (extension === "step" || extension === "stp") return "step";
   if (extension === "3mf") return "3mf";
@@ -158,6 +159,21 @@ export function dedupeProjectAssets(assets: ProjectAsset[]) {
   const byHash = new Map<string, ProjectAsset>();
   assets.forEach((asset) => {
     const normalized = normalizeProjectAsset(asset);
+    if (!byHash.has(normalized.sha256)) byHash.set(normalized.sha256, normalized);
+  });
+  return [...byHash.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * Deduplicates immutable editor assets by SHA-256 without cloning existing Uint8Array buffers,
+ * so `encodedAssetPayloads` (WeakMap keyed by `asset.bytes`) hits on every autosave.
+ */
+export function dedupeProjectAssetsKeepingBytes(assets: ProjectAsset[]) {
+  const byHash = new Map<string, ProjectAsset>();
+  assets.forEach((asset) => {
+    const normalized = asset.bytes instanceof Uint8Array && asset.byteLength === asset.bytes.byteLength
+      ? asset
+      : normalizeProjectAsset(asset);
     if (!byHash.has(normalized.sha256)) byHash.set(normalized.sha256, normalized);
   });
   return [...byHash.values()].sort((a, b) => a.id.localeCompare(b.id));

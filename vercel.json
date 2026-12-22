@@ -9,6 +9,11 @@
       "source": "/support.html",
       "destination": "https://layerling.com/support.html",
       "permanent": false
+    },
+    {
+      "source": "/logos.html",
+      "destination": "https://layerling.com/logos.html",
+      "permanent": false
     }
   ],
   "rewrites": [

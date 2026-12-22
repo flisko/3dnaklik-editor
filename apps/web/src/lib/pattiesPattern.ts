@@ -8,82 +8,16 @@
  * than the gap, so a plate with the figures cut out stays in one piece and its bars can be printed.
  */
 
-import { DEFAULT_PATTIES_MOTIF, PATTIES_MOTIFS, normalizePattiesMotifLoops, pattiesMotifOutlines } from "@/lib/pattiesMotifShapes";
+import { pattiesMotifOutlines } from "@/lib/pattiesMotifShapes";
+import { PATTIES_MIN_GAP, normalizePatties } from "@/lib/pattiesSettings";
 import type { PattiesAlternate, PattiesCell, PattiesLayout, PattiesMode, PattiesMotif, PattiesOutline, PattiesPattern, PattiesSettings } from "@/types/layerling";
 
 export type { PattiesAlternate, PattiesCell, PattiesLayout, PattiesMode, PattiesMotif, PattiesOutline, PattiesPattern, PattiesSettings };
-export { PATTIES_MOTIFS };
+export * from "@/lib/pattiesSettings";
 
 export type PattiesPoint = { x: number; y: number };
 export type PattiesLoop = PattiesPoint[];
 
-export const PATTIES_PATTERNS = ["warp", "dots", "petals", "scales", "waves", "cells", "bricks", "triangles", "diamonds", "weave", "herringbone", "rays", "pegboard", "motif"] as const satisfies readonly PattiesPattern[];
-export const PATTIES_OUTLINES = ["rectangle", "round", "polygon", "star", "fan"] as const satisfies readonly PattiesOutline[];
-export const PATTIES_LAYOUTS = ["straight", "polar"] as const satisfies readonly PattiesLayout[];
-export const PATTIES_MODES = ["stencil", "raised", "sunk", "pieces"] as const satisfies readonly PattiesMode[];
-export const PATTIES_CELLS = ["pill", "ellipse"] as const satisfies readonly PattiesCell[];
-export const PATTIES_ALTERNATES = ["none", "mirror", "turn"] as const satisfies readonly PattiesAlternate[];
-
-export const DEFAULT_PATTIES_WIDTH = 80;
-export const DEFAULT_PATTIES_DEPTH = 80;
-export const DEFAULT_PATTIES_HEIGHT = 1.6;
-
-export const DEFAULT_PATTIES: PattiesSettings = {
-  pattern: "warp",
-  outline: "rectangle",
-  corners: 6,
-  layout: "straight",
-  mode: "stencil",
-  cell: "pill",
-  count: 9,
-  rows: 0,
-  gap: 1.2,
-  bulge: 40,
-  focusX: 0,
-  focusY: 0,
-  turn: 0,
-  roundness: 100,
-  sides: 6,
-  amount: 50,
-  seed: 1,
-  frame: 3,
-  base: 0.8,
-  seamless: false,
-  cutEdge: false,
-  hub: 20,
-  fanTop: 80,
-  fanBottom: 60,
-  fanSide: 90,
-  motif: DEFAULT_PATTIES_MOTIF,
-  alternate: "none",
-  tilt: 0,
-  chamfer: 0,
-  shakeMove: 0,
-  shakeTurn: 0,
-  shakeSize: 0,
-};
-
-export const PATTIES_MIN_COUNT = 1;
-export const PATTIES_MAX_COUNT = 60;
-export const PATTIES_MAX_ROWS = 60;
-/** The thinnest bar a 0.4 mm nozzle lays down in one line. */
-export const PATTIES_MIN_GAP = 0.4;
-export const PATTIES_MAX_GAP = 20;
-export const PATTIES_MAX_FRAME = 50;
-export const PATTIES_MIN_BASE = 0.2;
-export const PATTIES_MAX_BASE = 50;
-export const PATTIES_MAX_SIDES = 12;
-export const PATTIES_MIN_CORNERS = 3;
-export const PATTIES_MAX_CORNERS = 12;
-export const PATTIES_MAX_SEED = 9999;
-export const PATTIES_MAX_HUB = 90;
-export const PATTIES_MIN_FAN = 1;
-export const PATTIES_MAX_FAN = 1000;
-/** The steepest the openings slope through the plate, in degrees either way: the same as the hole pattern's. */
-export const PATTIES_MAX_TILT = 60;
-export const PATTIES_MAX_CHAMFER = 50;
-/** The farthest a figure turns at random, in degrees either way. */
-export const PATTIES_MAX_SHAKE_TURN = 180;
 /**
  * The pegboard: upright slots on the grid the common pegboards share, so their hooks and holders fit. The slots are
  * `step` apart both ways and every second place is left out, so two slots in a row are 40 mm apart and the next row
@@ -110,181 +44,6 @@ function finite(value: unknown): value is number {
 
 function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
-}
-
-function numberIn(value: unknown, fallback: number, min: number, max: number, step: number) {
-  if (!finite(value)) return fallback;
-  return clamp(Math.round(value / step) * step, min, max);
-}
-
-function oneOf<T extends string>(value: unknown, list: readonly T[], fallback: T): T {
-  return typeof value === "string" && (list as readonly string[]).includes(value) ? (value as T) : fallback;
-}
-
-export function normalizePattiesPattern(value: unknown): PattiesPattern {
-  return oneOf(value, PATTIES_PATTERNS, DEFAULT_PATTIES.pattern);
-}
-export function normalizePattiesOutline(value: unknown): PattiesOutline {
-  return oneOf(value, PATTIES_OUTLINES, DEFAULT_PATTIES.outline);
-}
-export function normalizePattiesCorners(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.corners, PATTIES_MIN_CORNERS, PATTIES_MAX_CORNERS, 1);
-}
-export function normalizePattiesLayout(value: unknown): PattiesLayout {
-  return oneOf(value, PATTIES_LAYOUTS, DEFAULT_PATTIES.layout);
-}
-export function normalizePattiesMode(value: unknown): PattiesMode {
-  return oneOf(value, PATTIES_MODES, DEFAULT_PATTIES.mode);
-}
-export function normalizePattiesCell(value: unknown): PattiesCell {
-  return oneOf(value, PATTIES_CELLS, DEFAULT_PATTIES.cell);
-}
-export function normalizePattiesCount(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.count, PATTIES_MIN_COUNT, PATTIES_MAX_COUNT, 1);
-}
-export function normalizePattiesRows(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.rows, 0, PATTIES_MAX_ROWS, 1);
-}
-export function normalizePattiesGap(value: unknown): number {
-  return Math.round(numberIn(value, DEFAULT_PATTIES.gap, PATTIES_MIN_GAP, PATTIES_MAX_GAP, 0.1) * 10) / 10;
-}
-export function normalizePattiesBulge(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.bulge, -100, 100, 1);
-}
-export function normalizePattiesFocus(value: unknown): number {
-  return numberIn(value, 0, -100, 100, 1);
-}
-export function normalizePattiesTurn(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.turn, -180, 180, 1);
-}
-export function normalizePattiesPercent(value: unknown, fallback: number): number {
-  return numberIn(value, fallback, 0, 100, 1);
-}
-export function normalizePattiesSides(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.sides, 1, PATTIES_MAX_SIDES, 1);
-}
-export function normalizePattiesSeed(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.seed, 0, PATTIES_MAX_SEED, 1);
-}
-export function normalizePattiesFrame(value: unknown): number {
-  return Math.round(numberIn(value, DEFAULT_PATTIES.frame, 0, PATTIES_MAX_FRAME, 0.1) * 10) / 10;
-}
-export function normalizePattiesBase(value: unknown): number {
-  return Math.round(numberIn(value, DEFAULT_PATTIES.base, PATTIES_MIN_BASE, PATTIES_MAX_BASE, 0.1) * 10) / 10;
-}
-export function normalizePattiesHub(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.hub, 0, PATTIES_MAX_HUB, 1);
-}
-export function normalizePattiesFan(value: unknown, fallback: number): number {
-  return Math.round(numberIn(value, fallback, PATTIES_MIN_FAN, PATTIES_MAX_FAN, 0.1) * 10) / 10;
-}
-
-export function normalizePattiesTilt(value: unknown): number {
-  return numberIn(value, DEFAULT_PATTIES.tilt, -PATTIES_MAX_TILT, PATTIES_MAX_TILT, 1);
-}
-export function normalizePattiesChamfer(value: unknown): number {
-  return Math.round(numberIn(value, DEFAULT_PATTIES.chamfer, 0, PATTIES_MAX_CHAMFER, 0.1) * 10) / 10;
-}
-
-export function normalizePattiesShakeTurn(value: unknown): number {
-  return numberIn(value, 0, 0, PATTIES_MAX_SHAKE_TURN, 1);
-}
-
-export function normalizePatties(input: Partial<Record<keyof PattiesSettings, unknown>> | null | undefined): PattiesSettings {
-  const raw = input ?? {};
-  const settings: PattiesSettings = {
-    pattern: normalizePattiesPattern(raw.pattern),
-    outline: normalizePattiesOutline(raw.outline),
-    corners: normalizePattiesCorners(raw.corners),
-    layout: normalizePattiesLayout(raw.layout),
-    mode: normalizePattiesMode(raw.mode),
-    cell: normalizePattiesCell(raw.cell),
-    count: normalizePattiesCount(raw.count),
-    rows: normalizePattiesRows(raw.rows),
-    gap: normalizePattiesGap(raw.gap),
-    bulge: normalizePattiesBulge(raw.bulge),
-    focusX: normalizePattiesFocus(raw.focusX),
-    focusY: normalizePattiesFocus(raw.focusY),
-    turn: normalizePattiesTurn(raw.turn),
-    roundness: normalizePattiesPercent(raw.roundness, DEFAULT_PATTIES.roundness),
-    sides: normalizePattiesSides(raw.sides),
-    amount: normalizePattiesPercent(raw.amount, DEFAULT_PATTIES.amount),
-    seed: normalizePattiesSeed(raw.seed),
-    frame: normalizePattiesFrame(raw.frame),
-    base: normalizePattiesBase(raw.base),
-    seamless: raw.seamless === true,
-    cutEdge: raw.cutEdge === true,
-    hub: normalizePattiesHub(raw.hub),
-    fanTop: normalizePattiesFan(raw.fanTop, DEFAULT_PATTIES.fanTop),
-    fanBottom: normalizePattiesFan(raw.fanBottom, DEFAULT_PATTIES.fanBottom),
-    fanSide: normalizePattiesFan(raw.fanSide, DEFAULT_PATTIES.fanSide),
-    motif: oneOf(raw.motif, PATTIES_MOTIFS, DEFAULT_PATTIES.motif),
-    alternate: oneOf(raw.alternate, PATTIES_ALTERNATES, DEFAULT_PATTIES.alternate),
-    tilt: normalizePattiesTilt(raw.tilt),
-    chamfer: normalizePattiesChamfer(raw.chamfer),
-    shakeMove: normalizePattiesPercent(raw.shakeMove, 0),
-    shakeTurn: normalizePattiesShakeTurn(raw.shakeTurn),
-    shakeSize: normalizePattiesPercent(raw.shakeSize, 0),
-  };
-  // A figure of one's own travels with the plate whatever is shown, so choosing a ready one does not lose it.
-  const own = normalizePattiesMotifLoops((raw as { motifLoops?: unknown }).motifLoops);
-  if (own) settings.motifLoops = own;
-  return settings;
-}
-
-/** Whether two shapes carry the same pattern; settings that are missing count as their defaults. */
-export function pattiesSettingsEqual(a: Partial<PattiesSettings> | null | undefined, b: Partial<PattiesSettings> | null | undefined) {
-  if (a === b || (!a && !b)) return true;
-  const first = normalizePatties(a);
-  const second = normalizePatties(b);
-  return (Object.keys(first) as (keyof PattiesSettings)[]).every((key) => key === "motifLoops" || first[key] === second[key])
-    && JSON.stringify(first.motifLoops ?? null) === JSON.stringify(second.motifLoops ?? null);
-}
-
-/**
- * What is wrong with settings read from a file, as the end of a sentence, or null. A file may hold fewer settings
- * than there are and numbers outside their range - both are put right where they are read - but not a text where a
- * number belongs, nor a choice nobody knows: that file was not written by this program.
- */
-export function pattiesSettingsProblem(value: unknown): string | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return " must be an object of settings";
-  const source = value as Record<string, unknown>;
-  const choices: Record<string, readonly string[]> = {
-    pattern: PATTIES_PATTERNS, outline: PATTIES_OUTLINES, layout: PATTIES_LAYOUTS, mode: PATTIES_MODES, cell: PATTIES_CELLS, motif: PATTIES_MOTIFS, alternate: PATTIES_ALTERNATES,
-  };
-  for (const [key, entry] of Object.entries(source)) {
-    if (entry === undefined) continue;
-    if (key in choices) {
-      if (typeof entry !== "string" || !choices[key].includes(entry)) return `.${key} must be one of ${choices[key].join(", ")}`;
-    } else if (key === "seamless" || key === "cutEdge") {
-      if (typeof entry !== "boolean") return `.${key} must be true or false`;
-    } else if (key === "motifLoops") {
-      if (!Array.isArray(entry) || !entry.every((loop) => Array.isArray(loop) && loop.every((number) => typeof number === "number" && Number.isFinite(number)))) {
-        return ".motifLoops must be lists of numbers";
-      }
-    } else if (key in DEFAULT_PATTIES) {
-      if (typeof entry !== "number" || !Number.isFinite(entry)) return `.${key} must be a number`;
-    }
-  }
-  return null;
-}
-
-/**
- * Settings as they come from outside - a saved default, the AI bridge - as a plain object: the object itself, or
- * its JSON text, which is how a bridge client may send it. Anything else is no settings.
- */
-export function pattiesSettingsInput(value: unknown): Partial<Record<keyof PattiesSettings, unknown>> | null {
-  let candidate = value;
-  if (typeof candidate === "string") {
-    try {
-      candidate = JSON.parse(candidate);
-    } catch {
-      return null;
-    }
-  }
-  return candidate && typeof candidate === "object" && !Array.isArray(candidate)
-    ? (candidate as Partial<Record<keyof PattiesSettings, unknown>>)
-    : null;
 }
 
 /**
@@ -1630,7 +1389,8 @@ function pegboardFigures(context: Context): PattiesLoop[] {
 /**
  * A motif: a ready figure or one's own, once in every place of a honeycomb lattice. Every second row may show it
  * the other way: mirrored left to right, as it stands after its turn, or on its head. Both keep the figure inside
- * the circle it is drawn in, so the bars stay as wide as they are.
+ * the circle it is drawn in, so the bars stay as wide as they are. One's own figure on a flat plate also sets how
+ * far apart the rows stand (#2506), so the bar is kept between the rows as it is beside the figures.
  */
 function motifFigures(context: Context): PattiesLoop[] {
   const { settings, region } = context;
@@ -1647,6 +1407,10 @@ function motifFigures(context: Context): PattiesLoop[] {
   const room = region.maxV - region.minV;
   const reachX = Math.max(1e-9, ...outlines.flat().map((p) => Math.abs(p.x)), ...others.flat().map((p) => Math.abs(p.x)));
   const reachY = Math.max(1e-9, ...outlines.flat().map((p) => Math.abs(p.y)), ...others.flat().map((p) => Math.abs(p.y)));
+  // One's own figure may be of any proportion, so its rows follow it. The ready figures keep the honeycomb's rows.
+  const own = flat && settings.motif === "custom" && settings.motifLoops?.length
+    ? motifOwnFit(outlines, others, context.pitch, settings.gap, Math.max((context.pitch - settings.gap) / 2, Math.min((context.pitch - settings.gap) / 2 / reachX, room / 2 / reachY)))
+    : null;
   const fitted = (bar: number) => {
     const circle = (context.pitch - bar) / 2;
     if (!flat) return circle;
@@ -1655,11 +1419,14 @@ function motifFigures(context: Context): PattiesLoop[] {
     const cap = settings.cutEdge ? circle * 2 : Math.max(circle, Math.min(circle * 2, circle / reachX, room / 2 / reachY));
     return motifFitRadius(outlines, others, context.pitch, bar, cap);
   };
-  const full = fitted(settings.gap);
+  const full = own ? own.radius : fitted(settings.gap);
   // With the plate's edge cutting the figures, the rows keep the room of a circle; otherwise the tallest figure's.
-  const tall = settings.cutEdge ? context.pitch - settings.gap : Math.max(context.pitch - settings.gap, 2 * full * reachY);
+  const tall = own
+    ? settings.cutEdge ? Math.min(context.pitch - settings.gap, 2 * full * reachY) : 2 * full * reachY
+    : settings.cutEdge ? context.pitch - settings.gap : Math.max(context.pitch - settings.gap, 2 * full * reachY);
+  const rowStep = own ? own.rowStep : (context.pitch * Math.sqrt(3)) / 2;
   const figures: PattiesLoop[] = [];
-  for (const centre of staggeredCentres(context, Math.max(tall, 0), (context.pitch * Math.sqrt(3)) / 2)) {
+  for (const centre of staggeredCentres(context, Math.max(tall, 0), rowStep)) {
     const k = context.shrink(centre.v - context.pitch / 2, centre.v + context.pitch / 2);
     const r = (k === 1 ? full : (context.pitch - settings.gap * k) / 2) * bulgeScale(settings, region, centre.u, centre.v);
     if (r < MIN_FIGURE * k) continue;
@@ -1670,11 +1437,231 @@ function motifFigures(context: Context): PattiesLoop[] {
     if (!settings.cutEdge && !whole) continue;
     figures.push(...parts);
     for (const part of parts) MOTIF_PARTS.set(part, parts);
+    // Such a plate is not built, so nothing more is drawn: a flat figure has tens of thousands of places.
+    if (figures.length > PATTIES_MAX_FIGURES) break;
   }
   return figures;
 }
 
 const MOTIF_FITS = new Map<string, number>();
+const MOTIF_OWN_FITS = new Map<string, { radius: number; rowStep: number }>();
+
+function motifKey(own: readonly PattiesLoop[], other: readonly PattiesLoop[], pitch: number, bar: number, cap: number) {
+  const text = (loops: readonly PattiesLoop[]) => loops.map((l) => l.map((p) => `${p.x.toFixed(4)},${p.y.toFixed(4)}`).join(" ")).join("|");
+  return `${pitch}:${bar}:${cap}:${text(own)}#${other === own ? "" : text(other)}`;
+}
+
+/**
+ * The highest `y` at which `second`, moved by `x` across and `y` up, comes closer than `near` to `first`; 0 where it
+ * never does above 0. Two edges are that near where the move lies within `near` of the parallelogram of their
+ * differences, so the highest such place on the line across at `x` is on one of its four sides.
+ */
+type OwnFitEdges = {
+  count: number;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  ax: Float64Array;
+  ay: Float64Array;
+  bx: Float64Array;
+  by: Float64Array;
+  eMinX: Float64Array;
+  eMaxX: Float64Array;
+  eMinY: Float64Array;
+  eMaxY: Float64Array;
+  len: Float64Array;
+  nx: Float64Array;
+  ny: Float64Array;
+};
+
+function ownFitEdges(loops: readonly PattiesLoop[]): OwnFitEdges {
+  let count = 0;
+  for (const loop of loops) count += loop.length;
+  const ax = new Float64Array(count), ay = new Float64Array(count);
+  const bx = new Float64Array(count), by = new Float64Array(count);
+  const eMinX = new Float64Array(count), eMaxX = new Float64Array(count);
+  const eMinY = new Float64Array(count), eMaxY = new Float64Array(count);
+  const len = new Float64Array(count), nx = new Float64Array(count), ny = new Float64Array(count);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  let k = 0;
+  for (const loop of loops) {
+    for (let i = 0; i < loop.length; i += 1) {
+      const a = loop[i], b = loop[(i + 1) % loop.length];
+      ax[k] = a.x; ay[k] = a.y;
+      bx[k] = b.x; by[k] = b.y;
+      const lx = a.x < b.x ? a.x : b.x, hx = a.x > b.x ? a.x : b.x;
+      const ly = a.y < b.y ? a.y : b.y, hy = a.y > b.y ? a.y : b.y;
+      eMinX[k] = lx; eMaxX[k] = hx;
+      eMinY[k] = ly; eMaxY[k] = hy;
+      if (lx < minX) minX = lx;
+      if (hx > maxX) maxX = hx;
+      if (ly < minY) minY = ly;
+      if (hy > maxY) maxY = hy;
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      len[k] = length;
+      if (length > 0) {
+        let ux = -(b.y - a.y) / length, uy = (b.x - a.x) / length;
+        if (uy < 0) { ux = -ux; uy = -uy; }
+        nx[k] = ux; ny[k] = uy;
+      }
+      k += 1;
+    }
+  }
+  return { count, minX, maxX, minY, maxY, ax, ay, bx, by, eMinX, eMaxX, eMinY, eMaxY, len, nx, ny };
+}
+
+function highestNear(first: OwnFitEdges, second: OwnFitEdges, scale: number, x: number, near: number) {
+  if (first.count === 0 || second.count === 0) return 0;
+  const sAllMinX = second.minX * scale, sAllMaxX = second.maxX * scale, sAllMinY = second.minY * scale;
+  if (x < first.minX * scale - sAllMaxX - near || x > first.maxX * scale - sAllMinX + near) return 0;
+  if (first.maxY * scale - sAllMinY + near <= 0) return 0;
+  const nearSq = near * near;
+  let highest = 0;
+  const fAx = first.ax, fAy = first.ay, fBx = first.bx, fBy = first.by;
+  const fMinX = first.eMinX, fMaxX = first.eMaxX, fMaxY = first.eMaxY;
+  const fLen = first.len, fNx = first.nx, fNy = first.ny;
+  const sAx = second.ax, sAy = second.ay, sBx = second.bx, sBy = second.by;
+  const sMinX = second.eMinX, sMaxX = second.eMaxX, sMinY = second.eMinY;
+  const sLen = second.len, sNx = second.nx, sNy = second.ny;
+  for (let i = 0; i < first.count; i += 1) {
+    const aMinX = fMinX[i] * scale, aMaxX = fMaxX[i] * scale, aMaxY = fMaxY[i] * scale;
+    if (x < aMinX - sAllMaxX - near || x > aMaxX - sAllMinX + near) continue;
+    if (aMaxY - sAllMinY + near <= highest) continue;
+    const ax = fAx[i] * scale, ay = fAy[i] * scale, bx = fBx[i] * scale, by = fBy[i] * scale;
+    const aLong = fLen[i] * scale >= 1e-9;
+    const aNx = fNx[i] * near, aNy = fNy[i] * near;
+    for (let j = 0; j < second.count; j += 1) {
+      // Out of reach across, or no higher than what is already found.
+      if (x < aMinX - sMaxX[j] * scale - near || x > aMaxX - sMinX[j] * scale + near) continue;
+      if (aMaxY - sMinY[j] * scale + near <= highest) continue;
+      const cx = sAx[j] * scale, cy = sAy[j] * scale, dx = sBx[j] * scale, dy = sBy[j] * scale;
+      const p0x = ax - cx, p0y = ay - cy;
+      const p1x = bx - cx, p1y = by - cy;
+      const p2x = bx - dx, p2y = by - dy;
+      const p3x = ax - dx, p3y = ay - dy;
+      let d = x - p0x;
+      if (Math.abs(d) < near) { const h = p0y + Math.sqrt(nearSq - d * d); if (h > highest) highest = h; }
+      d = x - p1x;
+      if (Math.abs(d) < near) { const h = p1y + Math.sqrt(nearSq - d * d); if (h > highest) highest = h; }
+      d = x - p2x;
+      if (Math.abs(d) < near) { const h = p2y + Math.sqrt(nearSq - d * d); if (h > highest) highest = h; }
+      d = x - p3x;
+      if (Math.abs(d) < near) { const h = p3y + Math.sqrt(nearSq - d * d); if (h > highest) highest = h; }
+      if (aLong) {
+        let from = p0x + aNx, span = (p1x + aNx) - from;
+        if (Math.abs(span) >= 1e-9) {
+          const t = (x - from) / span;
+          if (t >= 0 && t <= 1) { const h = p0y + (p1y - p0y) * t + aNy; if (h > highest) highest = h; }
+        }
+        from = p2x + aNx; span = (p3x + aNx) - from;
+        if (Math.abs(span) >= 1e-9) {
+          const t = (x - from) / span;
+          if (t >= 0 && t <= 1) { const h = p2y + (p3y - p2y) * t + aNy; if (h > highest) highest = h; }
+        }
+      }
+      if (sLen[j] * scale >= 1e-9) {
+        const cNx = sNx[j] * near, cNy = sNy[j] * near;
+        let from = p1x + cNx, span = (p2x + cNx) - from;
+        if (Math.abs(span) >= 1e-9) {
+          const t = (x - from) / span;
+          if (t >= 0 && t <= 1) { const h = p1y + (p2y - p1y) * t + cNy; if (h > highest) highest = h; }
+        }
+        from = p3x + cNx; span = (p0x + cNx) - from;
+        if (Math.abs(span) >= 1e-9) {
+          const t = (x - from) / span;
+          if (t >= 0 && t <= 1) { const h = p3y + (p0y - p3y) * t + cNy; if (h > highest) highest = h; }
+        }
+      }
+    }
+  }
+  return highest;
+}
+
+/**
+ * One's own figure on a flat plate (#2506): first as large as lets it stand `bar` from its neighbours in the row,
+ * then the rows as close as lets every figure keep the bar to the rows above and below. Where a smaller figure lets the
+ * rows reach into each other and so covers clearly more of the plate, that size is taken instead (#2715). `other` is the figure of every
+ * second row.
+ */
+function motifOwnFit(own: readonly PattiesLoop[], other: readonly PattiesLoop[], pitch: number, bar: number, cap: number) {
+  const key = motifKey(own, other, pitch, bar, cap);
+  const known = MOTIF_OWN_FITS.get(key);
+  if (known) return known;
+  const scaled = (loops: readonly PattiesLoop[], radius: number, dx: number, dy: number) =>
+    loops.map((loop) => loop.map((p) => ({ x: dx + p.x * radius, y: dy + p.y * radius })));
+  // A figure inside the circle keeps the bar; walk outwards to the first radius that does not, then close in.
+  let radius = (pitch - bar) / 2;
+  const beside = (r: number) => {
+    const here = scaled(own, r, 0, 0);
+    return groupsApart(here, scaled(own, r, pitch, 0), bar - 1e-9) && groupsApart(here, scaled(own, r, -pitch, 0), bar - 1e-9);
+  };
+  if (cap > radius && beside(radius)) {
+    const stepSize = radius / 8;
+    let high = cap;
+    while (radius + stepSize < cap && beside(radius + stepSize)) radius += stepSize;
+    if (radius + stepSize < cap) high = radius + stepSize;
+    else if (beside(cap)) radius = cap;
+    for (let i = 0; i < 14 && high > radius; i += 1) {
+      const middle = (radius + high) / 2;
+      if (beside(middle)) radius = middle;
+      else high = middle;
+    }
+  }
+  // The rows as close as the highest place where a figure of a row above would come too near, worked out from the
+  // edges. Odd rows stand half a step along, and a row of `other` has `own` above and below it, which is not the same
+  // once it is turned on its head. Rows further up are further off than the first two, so this holds for them too.
+  // A hair under the bar: figures side by side stand exactly that far apart and must not count.
+  const near = bar - 5e-7;
+  const ownEdges = ownFitEdges(own);
+  const otherEdges = other === own ? ownEdges : ownFitEdges(other);
+  const rowStepAt = (r: number) => {
+    let step = MIN_FIGURE;
+    for (const x of [-1.5, -0.5, 0.5, 1.5]) {
+      step = Math.max(step, highestNear(ownEdges, otherEdges, r, x * pitch, near));
+      if (otherEdges !== ownEdges) step = Math.max(step, highestNear(otherEdges, ownEdges, r, x * pitch, near));
+    }
+    for (const x of [-1, 0, 1]) step = Math.max(step, highestNear(ownEdges, ownEdges, r, x * pitch, near) / 2);
+    return step;
+  };
+  // The figure as large as the row allows is not always the best: a figure that is pointed at its sides, such as a
+  // hexagon turned on its flat side (#2715), leaves the next row no room between its neighbours, so the rows stand a
+  // whole figure apart. A somewhat smaller figure lets the rows reach into each other as a honeycomb's do. Of the
+  // sizes up to the largest, the one that covers the most of the plate is taken, as long as it covers clearly more.
+  const cover = (r: number, step: number) => (r * r) / step;
+  let rowStep = rowStepAt(radius);
+  const largest = cover(radius, rowStep);
+  const samples = 24;
+  // No smaller than the smallest figure the plate keeps, or a fine plate would lose every figure.
+  const least = Math.min(radius, Math.max(radius * 0.4, MIN_FIGURE));
+  const at = (i: number) => least + ((radius - least) * Math.max(0, Math.min(samples, i))) / samples;
+  let best = { radius, rowStep, cover: largest, index: samples };
+  for (let i = 0; i < samples; i += 1) {
+    const r = at(i);
+    const step = rowStepAt(r);
+    if (cover(r, step) > best.cover) best = { radius: r, rowStep: step, cover: cover(r, step), index: i };
+  }
+  if (best.index < samples) {
+    // Close in on the best size between the samples on either side of it.
+    let low = at(best.index - 1), high = at(best.index + 1);
+    for (let i = 0; i < 20; i += 1) {
+      const a = low + (high - low) / 3, b = high - (high - low) / 3;
+      if (cover(a, rowStepAt(a)) < cover(b, rowStepAt(b))) low = a;
+      else high = b;
+    }
+    const r = (low + high) / 2, step = rowStepAt(r);
+    if (cover(r, step) > best.cover) best = { radius: r, rowStep: step, cover: cover(r, step), index: best.index };
+  }
+  // A figure that fits its row already nearly as well keeps its full size; only a clear gain shrinks it.
+  if (best.cover > largest * 1.02) {
+    radius = best.radius;
+    rowStep = best.rowStep;
+  }
+  const result = { radius, rowStep };
+  if (MOTIF_OWN_FITS.size > 200) MOTIF_OWN_FITS.clear();
+  MOTIF_OWN_FITS.set(key, result);
+  return result;
+}
 
 /**
  * The scale at which a figure of a honeycomb lattice stands `bar` from the figures round it at its closest point:
@@ -1684,7 +1671,7 @@ const MOTIF_FITS = new Map<string, number>();
  * circle's radius is returned.
  */
 function motifFitRadius(own: readonly PattiesLoop[], other: readonly PattiesLoop[], pitch: number, bar: number, cap: number) {
-  const key = `${pitch}:${bar}:${cap}:${own.map((l) => l.map((p) => `${p.x.toFixed(4)},${p.y.toFixed(4)}`).join(" ")).join("|")}#${other === own ? "" : other.map((l) => l.map((p) => `${p.x.toFixed(4)},${p.y.toFixed(4)}`).join(" ")).join("|")}`;
+  const key = motifKey(own, other, pitch, bar, cap);
   const known = MOTIF_FITS.get(key);
   if (known !== undefined) return known;
   const step = (pitch * Math.sqrt(3)) / 2;
@@ -1828,6 +1815,9 @@ function loopsApart(first: readonly PattiesPoint[], second: readonly PattiesPoin
     const a = first[i], b = first[(i + 1) % first.length];
     for (let j = 0; j < second.length; j += 1) {
       const c = second[j], d = second[(j + 1) % second.length];
+      // Two edges whose boxes are that far apart neither cross nor come closer: most pairs of a drawn figure.
+      if (Math.min(a.x, b.x) - limit > Math.max(c.x, d.x) || Math.min(c.x, d.x) - limit > Math.max(a.x, b.x)
+        || Math.min(a.y, b.y) - limit > Math.max(c.y, d.y) || Math.min(c.y, d.y) - limit > Math.max(a.y, b.y)) continue;
       if (segmentsCross(a, b, c, d) || Math.min(pointToEdge(a, c, d), pointToEdge(c, a, b)) < limit) return false;
     }
   }
@@ -1937,10 +1927,14 @@ function edgeMargin(settings: PattiesSettings, lean = 0) {
   return (settings.mode === "pieces" ? 0 : Math.max(settings.frame, PATTIES_MIN_GAP)) + lean;
 }
 
-/** Left and right: where the two ends meet round a body, each keeps half a bar, so the bar across the seam is whole. */
+/**
+ * Left and right: where the two ends meet round a body, each keeps half a bar, so the bar across the seam is whole. On a fan
+ * the sides slant, so openings that slope through the plate lean towards them: they keep that much further from them too
+ * (Antigravity round 39); straight rows pass no lean, their sides being upright.
+ */
 function sideMargin(settings: PattiesSettings, lean = 0) {
   if (!settings.seamless) return edgeMargin(settings, lean);
-  return settings.mode === "pieces" ? settings.gap / 2 : Math.max(settings.gap / 2, PATTIES_MIN_GAP);
+  return (settings.mode === "pieces" ? settings.gap / 2 : Math.max(settings.gap / 2, PATTIES_MIN_GAP)) + lean;
 }
 
 function cornered(outline: PattiesOutline) {
@@ -2222,10 +2216,11 @@ function ringLayout(settings: PattiesSettings, width: number, depth: number, rou
   };
 }
 
-function fanLayout(settings: PattiesSettings, lean: number): Layout {
+function fanLayout(settings: PattiesSettings, width: number, depth: number, lean: number): Layout {
   const fan = pattiesFan(settings);
-  if (fan.straight) return straightLayout(settings, fan.width, fan.depth, false, lean);
-  const margin = edgeMargin(settings, lean);
+  const fanLean = lean > 0 ? lean * Math.max(1, fan.depth / Math.max(1, depth), fan.width / Math.max(1, width)) : 0;
+  if (fan.straight) return straightLayout(settings, fan.width, fan.depth, false, fanLean);
+  const margin = edgeMargin(settings, fanLean);
   const half = fan.angle / 2;
   // The ring's middle sits below a standing fan and above a hanging one; the box round it is centred afterwards.
   const up = fan.wideTop ? 1 : -1;
@@ -2246,7 +2241,7 @@ function fanLayout(settings: PattiesSettings, lean: number): Layout {
   const start = Math.max(fan.inner, leastRing(settings, fan.angle));
   const from = Math.max(fan.inner + margin + CHORD, start);
   const to = fan.outer - margin - CHORD;
-  const marginU = sideMargin(settings, lean);
+  const marginU = sideMargin(settings, fanLean);
   const top = start * Math.log(fan.outer / start);
   const region: Region | null = to > from * 1.02 && fan.angle * start - 2 * marginU > MIN_FIGURE
     ? {
@@ -2269,7 +2264,7 @@ function fanLayout(settings: PattiesSettings, lean: number): Layout {
 }
 
 function layoutOf(settings: PattiesSettings, width: number, depth: number, lean: number): Layout {
-  if (settings.outline === "fan") return fanLayout(settings, lean);
+  if (settings.outline === "fan") return fanLayout(settings, width, depth, lean);
   const round = settings.outline === "round";
   return settings.layout === "polar" ? ringLayout(settings, width, depth, round, lean) : straightLayout(settings, width, depth, round, lean);
 }
@@ -2364,7 +2359,7 @@ export function pattiesPlan(input: Partial<PattiesSettings> | null | undefined, 
     for (let attempt = 0; attempt < 3; attempt += 1) {
       figures = patternFigures(settings, region, chord);
       const points = figures.reduce((sum, loop) => sum + loop.length, 0);
-      if (points <= POINT_BUDGET) break;
+      if (points <= POINT_BUDGET || figures.length > PATTIES_MAX_FIGURES) break;
       // Half as many points take an arc four times as coarse.
       chord = Math.min(0.4, chord * Math.max(2, (points / POINT_BUDGET) ** 2));
     }

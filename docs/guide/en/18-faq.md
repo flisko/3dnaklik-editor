@@ -16,7 +16,7 @@ More: [Where your designs live](chapter:files-and-saving#where-your-designs-live
 
 ### My designs are gone. What happened?
 
-Designs live in one browser on one computer. They are gone when the browser's data for the page was cleared, and they do not show in another browser or on another computer. Safari on Mac, iPhone and iPad deletes a page's data after seven days without a visit, unless layerling is installed as an app. If you have a backup, {{ui:dashboard.restoreBackup}} on the start page brings the designs back, with their folders and pictures. If a design's card is still there but its content is gone, layerling does not open it empty, so nothing is saved over it; bring it back with {{ui:dashboard.restoreBackup}} or {{ui:backups.title}}. If designs have lost their content, {{ui:dashboard.backupAll}} names them before it backs up, and the backup folder is left as it is, so an older backup that still holds them is not written over.
+Designs live in one browser on one computer. They are gone when the browser's data for the page was cleared, and they do not show in another browser or on another computer. Chrome does that each time all its windows close, the installed app included, if it is set to delete site data on closing; switch that off under `chrome://settings/content/siteData`. The theme and other settings then go back to their defaults as well. Safari on Mac, iPhone and iPad deletes a page's data after seven days without a visit, unless layerling is installed as an app. If you have a backup, {{ui:dashboard.restoreBackup}} on the start page brings the designs back, with their folders and pictures. If a design's card is still there but its content is gone, layerling does not open it empty, so nothing is saved over it; bring it back with {{ui:dashboard.restoreBackup}} or {{ui:backups.title}}. If designs have lost their content, {{ui:dashboard.backupAll}} names them before it backs up, and the backup folder is left as it is, so an older backup that still holds them is not written over.
 
 More: [Your designs, your backup](chapter:files-and-saving#your-designs-your-backup)
 
@@ -62,6 +62,12 @@ Changes in the settings window apply to the design that is open. To start every 
 
 More: [The settings window](chapter:view-and-workplane#the-settings-window)
 
+### How do I reuse parts in other designs?
+
+For a part you want to put into many designs, keep it in the {{ui:myShapes.title}}: select it, open the shape library and click {{ui:myShapes.saveSelection}}. In any design one click or a drag puts it in. If the selected parts should rather become a design of their own, to start something new from them, use {{ui:newFromSelection.command}}; the design you are in stays as it is.
+
+More: [Custom shapes](chapter:shapes#custom-shapes), [New design from selection](chapter:shapes#new-design-from-selection)
+
 ### How do I get back to an earlier state?
 
 Undo goes back step by step. The history view shows every step with a slider without changing the design, and can make a new design from any of them. For a state from earlier today or last week, the list of earlier versions opens an old version as a new design and leaves the current one as it is.
@@ -90,7 +96,7 @@ More: [Installing as an app](chapter:offline-and-install#installing-as-an-app) a
 
 ### Does layerling work without internet?
 
-Yes, after the first visit it starts without a network, best installed as an app. One thing is loaded only when it is first needed: the CAD kernel for the first STEP export, about 22 MB.
+Yes, after the first visit it starts without a network, best installed as an app — once the offline copy is stored in the background, the CAD kernel is kept on your computer too. Only the Japanese and Chinese character sets and the guide's pictures are fetched on demand.
 
 More: [Installing as an app](chapter:offline-and-install#installing-as-an-app)
 
@@ -114,7 +120,7 @@ More: [The view bar](chapter:view-and-workplane#the-view-bar)
 
 ### My 3D mouse is not picked up or turns the wrong way. What can I do?
 
-In Chrome or Edge, open the settings and under {{ui:workspace.controls}} click {{ui:workspace.spaceMouseConnect}}, then choose the device; this is needed only once. The browser also finds some 3D mice as a game controller: layerling then takes such a mouse up as soon as you move the cap, without that click. A direction that feels the wrong way round you tick under the button; both ways keep their ticked directions apart. The extra buttons of the mouse are not used.
+In Chrome or Edge, open the settings and under {{ui:workspace.controls}} click {{ui:workspace.spaceMouseConnect}}, then choose the device; this is needed only once. The browser also finds some 3D mice as a game controller: layerling then takes such a mouse up as soon as you move the cap, without that click. A direction that feels the wrong way round you tick under the button; both ways keep their ticked directions apart. The extra buttons of the mouse are not used. In Firefox and Safari, or with 3Dconnexion's driver 3DxWare, tick {{ui:workspace.spaceMouse3dx}} instead: 3DxWare then moves the view in every browser, and the mouse's buttons can run layerling's commands, set in 3DxWare's own settings.
 
 More: [Moving around](chapter:view-and-workplane#moving-around)
 
@@ -123,6 +129,30 @@ More: [Moving around](chapter:view-and-workplane#moving-around)
 Top always turns the view so the front of the plate is at the bottom. If you were looking from the back or a side, the design swings round to get there. To keep the view turned as it stands, open the settings and under {{ui:workspace.appearance}} switch on {{ui:workspace.viewCubeKeepsTurn}}: Top and Bottom, and the keys [[5]] and [[6]], then look straight down or up and keep the turn, rounded to the nearest quarter turn.
 
 More: [Appearance: the view](chapter:view-and-workplane#appearance-the-view)
+
+### Clicking a side of the view cube locks the view. How do I turn it freely?
+
+With {{ui:workspace.viewCubeLocksSideView}} switched on (it is off by default), clicking a side of the view cube, or pressing [[1]] to [[6]], holds the view flat to that side until you release it with [[Esc]], the padlock on the cube or the same side again. To turn the view freely right away instead, open the settings and under {{ui:workspace.appearance}} switch off {{ui:workspace.viewCubeLocksSideView}}. This holds for every design in this browser.
+
+More: [Appearance: the view](chapter:view-and-workplane#appearance-the-view)
+
+### Why do two flush faces flicker, or how do I see that two faces are flush?
+
+Open the settings and look under {{ui:workspace.appearance}} for {{ui:workspace.flushFaces}}. By default it is set to {{ui:workspace.flushFacesHatch}}, which keeps flush faces from flickering and marks overlapping flat faces of selected bodies against all other visible bodies with calm diagonal hatching (very fine meshes over 20,000 triangles are skipped). Choose {{ui:workspace.flushFacesCalm}} if you prefer a calm view without any marks, or {{ui:workspace.flushFacesFlicker}} to bring back the classic depth flicker (which varies by graphics card and browser).
+
+More: [Appearance: axis arrows and edge lines](chapter:view-and-workplane#appearance-axis-arrows-and-edge-lines)
+
+### Measurements or handles cover my small part. How do I hide them?
+
+[[Q]] hides the measurements and [[Shift+Q]] the handles around the selection; the same key brings them back. The arrow keys and dragging still work meanwhile, and holding [[V]] shows everything for a moment. To put away more, such as the grid or the guide lines, use {{ui:detail.title}} in the view bar.
+
+More: [Detail level](chapter:view-and-workplane#detail-level)
+
+### Can I move tool panels or menus onto a second monitor?
+
+No. Because layerling runs in the browser rather than as a native desktop app, browsers do not allow dragging panels outside the browser window onto another screen, and they restrict pop-ups and separate windows because those mechanisms are often abused — with each browser handling them differently. Putting interactive menus into separate browser windows would also break dragging shapes onto the workplane, take keyboard focus away from shortcuts and introduce browser-specific bugs. For two monitors, use {{ui:camera.secondView}} in the view bar to open a second 3D view of your design in its own window; inside the main window, the tool panels can be moved freely or collapsed to leave room for the workplane.
+
+More: [A second view in its own window](chapter:view-and-workplane#a-second-view-in-its-own-window)
 
 ## AI
 
@@ -184,19 +214,19 @@ More: [Saved history](chapter:view-and-workplane#saved-history)
 
 ### What do I do when the browser's storage is full?
 
-Do not close or reload the tab: your newest changes are only there. Keep a copy first with the export as .lyl. Then make room: delete steps in the history view, remove designs you no longer need, or back them up and delete them.
+Do not close or reload the tab: your newest changes are only there. Keep a copy first with the export as .lyl. The red note in the editor has the button {{ui:notice.designNotSavedSaveCopy}} for this: it downloads the design as it is now, without its history, so it works even when the storage is full. Then make room: delete steps in the history view, remove designs you no longer need, or back them up and delete them.
 
 More: [Your designs, your backup](chapter:files-and-saving#your-designs-your-backup)
 
 ### The design is not saved, although the storage is nearly empty. What now?
 
-Then the browser's storage for layerling.com is damaged: it refuses every write although there is room, and neither deleting designs nor an update helps. Keep your designs first: this one with the export as .lyl, the others with {{ui:dashboard.backupAll}} on the start page. Then delete the site data of layerling.com in the browser's settings (in Chrome under `chrome://settings/content/all`; that also covers the installed app), open layerling again and bring everything back with {{ui:dashboard.restoreBackup}}. If the message comes back, check how much free space is left on the disk. The red note can be folded to a small strip with the arrow at its top right, and moved by its title bar.
+Then the browser's storage for layerling.com is probably damaged: it refuses every write although there is room, and neither deleting designs nor an update helps. Keep your designs first: this one with the export as .lyl, the others with {{ui:dashboard.backupAll}} on the start page. Then delete the site data of layerling.com in the browser's settings (in Chrome under `chrome://settings/content/all`; that also covers the installed app), open layerling again and bring everything back with {{ui:dashboard.restoreBackup}}. If the message comes back, check how much free space is left on the disk. The red note can be folded to a small strip with the arrow at its top right, and moved by its title bar.
 
 More: [Your designs, your backup](chapter:files-and-saving#your-designs-your-backup)
 
 ### How large can a design be?
 
-There is no single number; it depends on where the design is kept. In the browser, the browser sets the limit, not layerling: Chrome and Edge let a site use up to 60 % of the disk, usually many gigabytes for all your designs together. One design, as a .lyl or saved in one piece, can be up to 512 MB packed and 1 GB unpacked, and a single imported mesh up to about 3.3 million triangles. With server storage on your own server, 512 MB per design. What makes a design big is mostly its history, as every step keeps its meshes.
+There is no single number; it depends on where the design is kept. In the browser, the browser sets the limit, not layerling: Chrome and Edge let a site use up to 60 % of the disk, usually many gigabytes for all your designs together. One design, as a .lyl or saved in one piece, can be up to 512 MB packed and 1 GB unpacked, and a single imported mesh up to about 3.3 million triangles. With server storage on your own server, 512 MB per design. What makes a design big is mostly its history, as every step keeps its meshes. The small bar at the bottom in the middle of the window shows how far your design is from that: it fills from green through yellow and orange to red, pointing at it tells the size of the history and how full the browser's storage is, and a click opens the history's steps with their sizes.
 
 More: [Backing up and passing on](chapter:files-and-saving#backing-up-and-passing-on)
 
@@ -252,7 +282,7 @@ More: [Checking the print](chapter:printing#checking-the-print)
 
 ### How do I import an SVG the right way?
 
-An SVG comes in as a sketch body, 4 mm high, and its points can be changed in sketch mode. Type the width in millimetres into the import window before importing; without a number it keeps its own size. Outlines that cross themselves cannot become a solid and are left out and counted: join overlapping pieces and close the outlines in the drawing program, then import again. Outlines that do not build into an exact body bring the SVG in as a mesh, and the editor says so: a mesh has no fill settings and no {{ui:nameTag.makeLayers}}.
+An SVG comes in as a sketch body, 4 mm high, and its points can be changed in sketch mode. Type the width in millimetres into the import window before importing; without a number it keeps its own size. Outlines that cross themselves cannot become a solid and are left out and counted: join overlapping pieces and close the outlines in the drawing program, then import again. Outlines that do not build into an exact body bring the SVG in as a mesh, and the editor says so: a mesh has no fill settings and no {{ui:nameTag.makeLayers}}. Convert text to paths in the drawing program first: letters kept as text are not read.
 
 More: [Importing](chapter:files-and-saving#importing)
 
@@ -296,6 +326,12 @@ STL, OBJ and 3MF bring only triangles, and the edge tools work on meshes of up t
 
 More: [Making an imported mesh exact](chapter:files-and-saving#making-an-imported-mesh-exact)
 
+### How do I chamfer or round openings on a body with a surface texture or a dense mesh?
+
+{{ui:inspector.surfaceTexture}} turns a shape into a dense triangle mesh above the 4,000-triangle limit of {{ui:editor.tool.chamfer}} and {{ui:editor.tool.fillet}}, and {{ui:editor.tool.simplify}} down to 4,000 triangles would ruin fine grooves or patterns. Apply the texture last instead: ungroup, click {{ui:inspector.surfaceRemove}} ([[Alt+X]]) to get the plain exact shape back, group it with the holes, run {{ui:editor.tool.chamfer}} or {{ui:editor.tool.fillet}} on the rims, and put {{ui:inspector.surfaceTexture}} back on at the end (leave {{ui:inspector.surfaceInside}} off or use {{ui:inspector.surfaceFacesPick}} so only the outer walls get the pattern). On an imported STL mesh, place a {{ui:shape.cylinder}} as a hole flush with the opening, set its height to the chamfer size, switch {{ui:inspector.keepProportions}} on under {{ui:inspector.taper}}, make {{ui:prop.topWidth}} wider than {{ui:prop.bottomWidth}} by twice the chamfer, and group to cut a 45° bevel straight into the mesh.
+
+More: [A surface texture](chapter:shapes#a-surface-texture) and [Chamfering and filleting edges](chapter:edges-and-hollowing#chamfering-and-filleting-edges)
+
 ## Groups, holes and sizes
 
 ### Why do holes become oval when I stretch a group?
@@ -306,7 +342,7 @@ More: [Resizing a group: keeping holes and small parts](chapter:solids-and-holes
 
 ### Why does my cylinder stay round when I pull one side?
 
-A cylinder has one diameter, so every handle changes both sides together, whether {{ui:inspector.keepProportions}} is on or off. For an oval, select the cylinder and click {{ui:inspector.makeEllipse}} in its properties: it becomes an {{ui:shape.ellipse}}, the same body, whose length and width you then set one by one. A cylinder with a chamfer, a fillet or a wall, or a turned or grouped one, cannot be changed this way; take the {{ui:shape.ellipse}} from the start for those.
+A cylinder has one diameter, so every handle changes both sides together, whether {{ui:inspector.keepProportions}} is on or off. For an oval, select the cylinder and click {{ui:inspector.makeEllipse}} in its properties: it becomes an {{ui:shape.ellipse}}, the same body, whose length and width you then set one by one. A cylinder with a chamfer, a fillet or a wall, a wrapped, sliced or grouped one, or one already turned into a mesh cannot be changed this way; take the {{ui:shape.ellipse}} from the start for those.
 
 More: [The shape's settings](chapter:shapes#the-shape-s-settings)
 
@@ -322,11 +358,31 @@ In a group, the holes cut every solid in it that they touch. A part that belongs
 
 More: [Grouping](chapter:solids-and-holes#grouping)
 
+### Why can I not ungroup a group?
+
+The group or bundle is locked, or its shape is locked (the padlock or shield at the top of its settings is lit, and a padlock sits beside the handles). Unlock it with [[Ctrl]]+[[L]] (or [[Ctrl]]+[[Shift]]+[[L]] for the shape lock), or click the padlock or shield in its settings or in the object list; then {{ui:editor.tool.ungroup}} ([[Ctrl]]+[[Shift]]+[[G]]) and {{ui:inspector.separateParts}} work again.
+
+If splitting, scaling or editing a group is refused with a message naming a part inside it, that part has its shape locked (its shield shows when you expand the group in the object list). Select the group and press [[Ctrl]]+[[Shift]]+[[L]] or click its shield to unlock the group and every shape-locked part inside it at once.
+
+More: [Grouping](chapter:solids-and-holes#grouping)
+
 ### How do I change one part inside a group?
 
 Select the group and press [[E]], or double-click it. The parts then lie separately and can be changed; finishing builds the group again. Fillets and chamfers that were put on the whole group are lost when it is rebuilt.
 
 More: [Editing a group](chapter:solids-and-holes#editing-a-group)
+
+### Can I link copies so that changing one changes them all?
+
+No, and that is on purpose. layerling works like Tinkercad: what you see is what you have, and changing one part never changes another one behind your back. layerling is not a parametric CAD program and does not want to become one. Links between parts would raise questions in almost every tool (holes in groups, mirroring, rounding just one copy, export), make layerling harder to use, especially for beginners, and would take a great deal of work to build and keep working. To change many copies at once, select them all: a size you type in their settings goes to every one of them, and each stays where it is.
+
+More: [Changing several parts at once](chapter:select-and-arrange#changing-several-parts-at-once)
+
+### Why does a keep-shape zone not work when I resize a part with its handles?
+
+A keep-shape zone only works with the commands that scale or deform a part around it: {{ui:scalePercent.title}} (right-click the part), stretching, and {{ui:inspector.deformKeepingZones}} for a taper, twist or lean. If you drag a handle or type a size, layerling scales the whole part as always and the zone has no effect. Also check that the zone overlaps the part and that {{ui:inspector.keepShapeZone}} is ticked in the zone's properties.
+
+More: [Scaling by percent](chapter:select-and-arrange#scaling-by-percent)
 
 ### How do I get one part back from an earlier state?
 
@@ -336,9 +392,15 @@ More: [Looking back: the history view](chapter:select-and-arrange#looking-back-t
 
 ### How do I put a hole in the middle of a triangle?
 
-{{ui:editor.tool.align}} centres on the box around a shape. On a triangle, the middle of that box is not the point that is the same distance from all three corners, which is where a shaft or a screw belongs. For a {{ui:shape.polygon}} with three equal sides, centre the hole with {{ui:editor.tool.align}} left to right and front to back, then move it by {{ui:prop.length}} divided by 6 towards the flat side that runs along {{ui:prop.width}}. Do this before you turn the triangle. All three sides are equal when {{ui:prop.length}} is {{ui:prop.width}} times 0.866: with a width of 30 mm that is a length of 25.98 mm, and the hole moves 4.33 mm.
+{{ui:editor.tool.align}} already centres a three-sided {{ui:shape.polygon}} on its natural geometric centre - the point at equal distance from all three corners, where a shaft or a screw belongs. Centre the hole with {{ui:editor.tool.align}} left to right and front to back, and it sits right in the middle with no extra shift needed. All three sides of a {{ui:shape.polygon}} are equal when {{ui:prop.length}} is {{ui:prop.width}} times 0.866: with a width of 30 mm that is a length of 25.98 mm.
 
 More: [Placing and adjusting shapes](chapter:shapes#adding-a-shape)
+
+### Why are my sketch lines thin and dashed, and why does no body come out of them?
+
+{{ui:sketch.construction}} is switched on in the {{ui:sketch.group.draw}} group: new lines are then construction lines, which are drawn thin and dashed and are never part of the body. Switch it off with its button or with [[6]] (while no line is being drawn). A line you have drawn already becomes a normal one when you click it and choose {{ui:sketch.makeSolid}}; for several lines, first pull a frame round them with {{ui:sketch.select}}. Then close the outline and click {{ui:sketch.finishSketch}}.
+
+More: [Construction lines](chapter:sketches#construction-lines)
 
 ### How tall is a body from a sketch, and how do I change that?
 
@@ -370,6 +432,42 @@ A circle pattern turns the copies around a centre, and the distance from the par
 
 More: [Patterns: row and circle](chapter:select-and-arrange#patterns-row-and-circle)
 
+### How do I choose which half of a split gets the pegs?
+
+With {{ui:split.connectors.plugs}}, {{ui:split.connectors.lip}} and {{ui:split.connectors.dovetail}}, the pegs, lip or tongue always stand on the half behind the cut plane's arrow (the minus half) and the holes, recess or groove go into the half the arrow points to (the plus half). Click {{ui:split.swapSides}} in the {{ui:split.title}} window to turn the plane round by 180° in place — the two halves swap roles without moving the cut. A dovetail swaps them by itself for a cut where the minus half has room for more of its grooves than the plus half, as on a part made thicker on one side of the cut, so every cut keeps its tongues.
+
+More: [Splitting](chapter:solids-and-holes#splitting)
+
+### How do I make a funnel or a hollow cone?
+
+Take the {{ui:shape.loft}} from the shape library (in {{ui:library.section.vessels}}). Set both outlines to {{ui:loft.round}}, give the bottom and the top their own width and length (your two diameters), set the height and a {{ui:prop.loftWall}}, 3 mm say: the body becomes a tube open at both ends. {{ui:prop.loftTopWall}} gives the top a wall of its own, the offset and the tilt of the top lean it sideways, as for a pour snout, and {{ui:prop.loftSegments}} sets how round it is.
+
+More: [Loft](chapter:threads-and-mechanics#loft)
+
+### How do I change a text after I wrapped it around a cylinder?
+
+Wrapping bakes the text into a mesh, so its text settings are gone and it can no longer be edited. Undo the wrapping with {{ui:editor.tool.undo}} ([[Ctrl]]+[[Z]]), change the flat text, and wrap it again with the same diameter; the history view lets you look back further. To be safe, duplicate the flat text before you wrap and hide the copy: then you can always come back to it.
+
+More: [Wrapping around a cylinder](chapter:shapes#wrapping-around-a-cylinder)
+
+### I cannot find a part any more. Where is it?
+
+It is probably lying far beside the plate. Open the object list ({{ui:editor.tool.showOutliner}} or [[Ctrl]]+[[Shift]]+[[O]]), click the part and press [[F]]: the view goes to it, however far away it is. To bring it back to the plate, type 0 for {{ui:prop.positionX}} and {{ui:prop.positionY}} under {{ui:inspector.position}} in its settings. If the eye beside its name is crossed out, the part is only hidden; a click on the eye shows it again.
+
+More: [The object list](chapter:select-and-arrange#the-object-list)
+
+### How do I type a unit or a percentage in a size field?
+
+Any length field accepts a unit after the number (`mm`, `cm`, `m`, `in` or `"`, `ft` or `'`, `stud`) and converts it to the field's unit — including inch fractions (`1 5/8 in`), several units (`1 ft 2 in`) and sums (`1 in + 3 mm`). A percentage applies to the current value: `50%` halves it, `110%` adds a tenth, `(40+10)%` works too. A sum with a percent sign like `10+10%` is left unread because it could mean 10.1 or 11 — type `110%` or `10*1.1` instead.
+
+More: [Shapes](chapter:shapes#the-shape-s-settings)
+
+### How do I sink a text flush into another part?
+
+Put the text so that it reaches into the part as deep as you want it inlaid, its top level with the surface. Select the text and the part, click {{ui:editor.tool.cutOut}}, leave {{ui:cutOut.clearance}} at 0 and click {{ui:cutOut.apply}}: the part gets a pocket in the shape of the letters, and the text stays in it, flush, as a body of its own that you can give another colour or print in another filament. A logo or any other solid works the same way.
+
+More: [Cutting one body out of another](chapter:solids-and-holes#cutting-one-body-out-of-another)
+
 ## Printing and export
 
 ### STL, 3MF, OBJ or STEP: which one?
@@ -378,12 +476,25 @@ For the printer, 3MF or STL. 3MF keeps every body as a part with its name and co
 
 More: [Exporting](chapter:files-and-saving#exporting)
 
+### Why is my STL ten times too big or too small?
+
+An STL file carries no unit, only plain numbers. layerling writes them in millimetres. A program that reads them as centimetres shows the model ten times too big. Choose millimetres when you import the file there, or export 3MF, which says its unit. If the 3MF is too big as well, check the unit in layerling: with {{ui:scale.centimeters}} under {{ui:workspace.title}}, 10 means 100 mm. A program that reads the numbers as inches shows the model 25.4 times too big: a part 3.5 inches (88.9 mm) high comes in at about 90 inches. Choose millimetres there too.
+
+More: [Exporting](chapter:files-and-saving#exporting)
+
+### My 3MF opens on one plate in the slicer. How do I get one plate for each piece?
+
+layerling's 3MF carries no plates of its own: Bambu Studio and OrcaSlicer read the plates from a 3MF only together with its project settings, and those would replace your own printer, filament and process profiles, so the export leaves them out. After opening the file press **Arrange** (A) in the slicer: pieces that take up most of the bed go one to a plate. Or choose {{ui:export.platesEach}} under {{ui:export.plates}} in the export: you get a ZIP with one 3MF per plate.
+
+More: [Exporting](chapter:files-and-saving#exporting)
+
 ### How do my colours get into the slicer?
 
 Export 3MF. Every body keeps its colour, and a body painted in several colours carries the paint on its faces. Bambu Studio and OrcaSlicer ask on opening how the colours map to your filaments. Each body comes in on the filament of its colour, which you can change in the slicer; a body of several colours also has its faces painted with their filaments, so OrcaSlicer and the slicers built on it take those colours as well. The export window lists the colours under {{ui:export.colors.title}}, numbered in the order the slicer makes them filaments 1, 2, 3 …: if colours come out swapped in the print, check which filament each number got. Two colours that look nearly alike still become two filaments; {{ui:export.colors.merge}} makes them one.
 Any other two go together under {{ui:export.colors.combine}}: pick the colour that goes and the one it becomes. That also clears a colour you painted over almost everywhere, whose last few specks still made a filament of their own.
+Importing the 3MF into a Bambu Studio project that is already open? Then Bambu Studio keeps the project's filaments and paints the painted faces with the file's numbers: a pink that is filament 2 in the file comes in on the project's filament 2. So in the export window, pick for each colour the number of the filament it is on in your printer. The design keeps these numbers; a number no colour takes becomes an unused filament in the file, and {{ui:export.colors.renumber}} puts the colours back in their order.
 
-If your slicer, such as Creality Print, does not take over the colours of separate bodies, select all parts, click {{ui:editor.tool.group}}, switch {{ui:inspector.multicolor}} on ([[Shift+M]]) and export 3MF again.
+If your slicer, such as Creality Print, does not take over the colours of separate bodies, select all parts, click {{ui:editor.tool.group}}, switch {{ui:inspector.multicolor}} on ([[Shift+M]]) and export 3MF again. For flat colour layers on top of each other, keep them as separate bodies or a bundle instead: on a group, the paint can bleed into the layers below in the slicer.
 
 More: [Painting in several colours](chapter:shapes#painting-in-several-colours)
 
@@ -423,8 +534,21 @@ If you would like to support the project, a [small donation](support:) helps wit
 
 More: [Running it yourself](chapter:offline-and-install#running-it-yourself)
 
+### Can I use layerling with a school class?
+
+Yes. On layerling.com or installed as an offline app, a class starts without accounts or sign-in; {{ui:workspace.simpleMode}} (`?mode=simple`) narrows the toolbar for younger students, {{ui:workspace.classicLook}} matches Tinkercad's grid and lighting, and starter `.lyl` files can carry step-by-step [notes](chapter:measuring-and-notes#notes) and [{{ui:editor.attachments}}](chapter:files-and-saving#attachments). If you self-host layerling on a school network or cloud server, `LAYERLING_SHARED_PROJECTS_DIR` with `LAYERLING_NEW_DESIGNS_ON_SERVER=always` keeps all designs on the server, students can open templates via {{ui:dashboard.openCopy}}, and `LAYERLING_USER_HEADER` behind Basic Auth or school SSO isolates each student into `.users/<user>/` on the server.
+With `LAYERLING_TEACHERS`, the teachers named there also see a {{ui:shared.studentsFolder}} folder and open each student's design as a copy, without changing the student's file.
+
+More: [Using layerling in schools and classes](chapter:offline-and-install#using-layerling-in-schools-and-classes)
+
 ### How do I report a bug or ask for something?
 
 {{ui:editor.bugReport}} in the footer saves a ZIP with the design and a short text about version and browser; nothing personal is in it. Attach it in the forum or in the discussions on GitHub. Questions and wishes are welcome in both.
 
 More: [Reporting a bug](chapter:files-and-saving#reporting-a-bug) and [Help and feedback](chapter:offline-and-install#help-and-feedback)
+
+### Where can I download the layerling logo?
+
+The icon mark, the wordmark for light and dark backgrounds and the app icon are available as SVG, transparent PNG and a single ZIP archive on the [Logos page](/logos.html?lang=en). You are welcome to use them in videos, tutorials, articles or forum posts referring to layerling.
+
+More: [Help and feedback](chapter:offline-and-install#help-and-feedback)

@@ -1,7 +1,17 @@
+import { colorWithoutName } from "@/lib/cssColorNames";
+import type { PlacementWorkplane } from "@/lib/placementWorkplane";
 import type { GridSize, GroupResizeMode, ShapeKind, TagBack, WorkplaneShape, WorkplaneWorkspaceSettings } from "@/types/layerling";
+export type {
+  LayerlingMcpSketchCircleInput,
+  LayerlingMcpSketchPointInput,
+  LayerlingMcpSketchProfileInput,
+  LayerlingMcpSketchSegmentInput,
+} from "@/lib/mcpSketchProfile";
 
 export const LAYERLING_MCP_ROUTE = "/api/layerling-mcp";
 export const LAYERLING_MCP_STALE_MS = 15_000;
+/** The same for an editor that works on a command: several of the once-a-minute heartbeats of a hidden tab. */
+export const LAYERLING_MCP_BUSY_STALE_MS = 300_000;
 export const LAYERLING_MCP_HEARTBEAT_MS = 5_000;
 export const LAYERLING_MCP_LONG_POLL_TIMEOUT_MS = 25_000;
 export const LAYERLING_MCP_POLL_RETRY_MS = 1_000;
@@ -19,6 +29,8 @@ export type LayerlingMcpShapeSummary = {
   /** Lock shape (#1277): moves, turns and groups, but keeps its size, settings, name and body. */
   shapeLocked?: boolean;
   hidden: boolean;
+  /** The folder of the object list the object lies in. */
+  folder?: string;
   position: {
     x: number;
     z: number;
@@ -68,12 +80,17 @@ export type LayerlingMcpShapeSummary = {
   textSilhouette?: boolean;
   textStretch?: boolean;
   textVertical?: boolean;
+  textTwoLines?: boolean;
+  textPlate?: boolean;
   textSpacing?: number;
   textKerning?: boolean;
   textLetterWidth?: number;
   textFullCircle?: boolean;
+  /** The curve of its own a text runs along (Discussion #1853); null on a circle or straight. */
+  textPath?: WorkplaneShape["textPath"] | null;
   textEdge?: WorkplaneShape["textEdge"] | null;
   textKeyring?: WorkplaneShape["textKeyring"];
+  textKeyring2?: WorkplaneShape["textKeyring2"];
   /** The text on a name tag's or an icon tag's back, on its bottom layer; `textBackFill` marks the part that fills it. */
   textBack?: TagBack;
   textBackFill?: boolean;
@@ -90,12 +107,21 @@ export type LayerlingMcpShapeSummary = {
   qrCode?: WorkplaneShape["qrCode"];
   sbcBoard?: WorkplaneShape["sbcBoard"];
   fan?: WorkplaneShape["fan"];
+  energyChain?: WorkplaneShape["energyChain"];
   foldingHandle?: WorkplaneShape["foldingHandle"];
+  /** A tool insert (Discussion #2427): the settings it was made with, and how many pockets it has. */
+  toolInsert?: { settings: NonNullable<WorkplaneShape["toolInsert"]>["settings"]; pockets: number };
   /** A surface texture: its settings, the masks as a count, and whether it can still be changed. */
   surfaceTexture?: Record<string, unknown> & { masks: number; changeable: boolean };
   surfaceTextureLayers?: { pattern: unknown; faces: number; region?: number }[];
   /** Paint: how many strokes the body carries and the colours they show. */
   paint?: { strokes: number; colors: string[] };
+  /** True on a keep-shape zone. */
+  keepShapeZone?: boolean;
+  /** A rounded box's own corner radii: back left, back right, front right, front left. */
+  cornerFillets?: number[];
+  /** A name tag's logo: where it stands, its size, and whether it is drawn with the letters or alone. */
+  textLogo?: { place: string; size: number; draw: string };
   children?: LayerlingMcpShapeSummary[];
 };
 
@@ -181,6 +207,7 @@ export type LayerlingMcpCommandName =
   | "simplify_mesh"
   | "make_exact"
   | "save_custom_shape"
+  | "new_design_from_selection"
   | "list_custom_shapes"
   | "insert_custom_shape"
   | "delete_custom_shape"
@@ -204,6 +231,9 @@ export type LayerlingMcpCommandName =
   | "add_reference_points"
   | "list_reference_points"
   | "remove_reference_points"
+  | "add_guide_lines"
+  | "list_guide_lines"
+  | "remove_guide_lines"
   | "list_notes"
   | "add_note"
   | "update_note"
@@ -218,6 +248,7 @@ export type LayerlingMcpCommandName =
   | "create_tool_insert"
   | "create_sbc_board"
   | "create_fan"
+  | "create_energy_chain"
   | "create_folding_handle"
   | "reference_image"
   | "set_section_view"
@@ -230,6 +261,7 @@ export type LayerlingMcpCommandName =
   | "open_project"
   | "show_workplane"
   | "focus_mode"
+  | "view_mode"
   | "detail_level"
   | "saved_view"
   | "build_plates"
@@ -273,6 +305,12 @@ export type LayerlingMcpHeartbeatPayload = {
   editor: Omit<LayerlingMcpEditorSummary, "lastSeen">;
 };
 
+/** The editor's page is being closed or reloaded. */
+export type LayerlingMcpLeavePayload = {
+  type: "leave";
+  editorId: string;
+};
+
 export type LayerlingMcpPollPayload = {
   type: "poll";
   editorId: string;
@@ -295,6 +333,240 @@ export type LayerlingMcpDispatchPayload = {
 
 export type LayerlingMcpApiPayload =
   | LayerlingMcpHeartbeatPayload
+  | LayerlingMcpLeavePayload
   | LayerlingMcpPollPayload
   | LayerlingMcpResultPayload
   | LayerlingMcpDispatchPayload;
+
+/**
+ * Validates an explicit MCP id / ids parameter. Left out (undefined or null) returns [] so the caller can apply its
+ * own default (selection, all items, or a required-parameter error); an empty array or any non-string / blank entry is
+ * refused so malformed parameters never quietly act on the whole project or current selection.
+ */
+export function mcpExplicitIds(value: unknown, label = "object ids", name = "ids"): string[] {
+  if (value === undefined || value === null) return [];
+  const list: unknown[] = Array.isArray(value) ? value : [value];
+  if (list.length === 0 || list.some((entry) => typeof entry !== "string" || entry.length === 0)) {
+    throw new Error(`${name} must be a list of ${label}, and not an empty one`);
+  }
+  return list as string[];
+}
+
+/** Validates an explicit MCP object id / ids parameter against the current pool of objects. */
+export function mcpResolveObjectIds<T extends { id: string }>(value: unknown, pool: readonly T[], name = "ids"): string[] {
+  const ids = mcpExplicitIds(value, "object ids", name);
+  if (ids.length === 0) return [];
+  const known = new Set(pool.map((shape) => shape.id));
+  const unknownId = ids.find((entry) => !known.has(entry));
+  if (unknownId !== undefined) throw new Error(`No object with the id ${unknownId}`);
+  return ids;
+}
+
+/** The fields of create_shape and update_object for which null is an answer of its own: it takes the pivot, the frame, the edge or the curve off. */
+const MCP_NULL_FIELDS = new Set(["rotationPivot", "stroke", "letterEdge", "textPath"]);
+
+/**
+ * The parameters of create_shape and update_object without those sent as null: some assistants send null for every field
+ * they do not use, and a width of null counted as given, so the body kept its old size beside its new teeth.
+ * A colour given by its name ("red") becomes its "#rrggbb" in every action.
+ */
+export function mcpShapeParams(action: string, given: Record<string, unknown>): Record<string, unknown> {
+  const color = typeof given.color === "string" ? colorWithoutName(given.color) : given.color;
+  const params = color === given.color ? given : { ...given, color };
+  if (action !== "create_shape" && action !== "update_object") return params;
+  const entries = Object.entries(params);
+  const kept = entries.filter(([key, value]) => value !== null || MCP_NULL_FIELDS.has(key));
+  return kept.length === entries.length ? params : Object.fromEntries(kept);
+}
+
+/**
+ * Refuses non-finite or non-numeric values (such as numbers passed as text, NaN, Infinity) for numeric MCP fields
+ * instead of silently falling back to defaults or leaving an object unchanged. Null counts as left out, as some
+ * assistants send it for every field they do not use.
+ */
+function mcpReadNumeric(value: unknown, allowNumericString: boolean): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (allowNumericString && typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+export function mcpCheckFiniteNumbers(
+  params: Record<string, unknown>,
+  keys: readonly string[],
+  options?: { allowNumericString?: boolean },
+) {
+  const allowNumericString = options?.allowNumericString === true;
+  for (const key of keys) {
+    const value = params[key];
+    if (value !== undefined && value !== null && mcpReadNumeric(value, allowNumericString) === null) {
+      throw new Error(`${key} must be a finite number`);
+    }
+  }
+}
+
+/**
+ * Refuses non-finite, non-numeric, or out-of-range (<= 0, or < 0 when `allowZero` is true) values for numeric MCP
+ * fields so bad input fails cleanly instead of silently clamping to a minimum or falling back to a default.
+ */
+export function mcpCheckPositiveNumbers(
+  params: Record<string, unknown>,
+  keys: readonly string[],
+  options?: { allowZero?: boolean; allowNumericString?: boolean },
+) {
+  const allowNumericString = options?.allowNumericString === true;
+  mcpCheckFiniteNumbers(params, keys, { allowNumericString });
+  const allowZero = options?.allowZero === true;
+  for (const key of keys) {
+    const value = params[key];
+    if (value === undefined || value === null) continue;
+    const numeric = mcpReadNumeric(value, allowNumericString);
+    if (numeric !== null && (allowZero ? numeric < 0 : numeric <= 0)) {
+      throw new Error(allowZero ? `${key} must be 0 or greater` : `${key} must be greater than 0`);
+    }
+  }
+}
+
+/**
+ * Validates `check_layers` numeric parameters against their documented ranges (`minWall: 0` takes two lines of the nozzle).
+ */
+export function mcpValidateCheckLayersParams(params: Record<string, unknown>) {
+  mcpCheckPositiveNumbers(params, ["layerHeight", "nozzle", "bridgeSpan"]);
+  mcpCheckPositiveNumbers(params, ["minWall"], { allowZero: true });
+  mcpCheckFiniteNumbers(params, ["overhangHint", "overhangProblem"]);
+}
+
+/**
+ * Validates `make_lid` parameters while preserving `normalizeLidOptions` numeric-string coercion.
+ */
+const MCP_LID_SPLITS = ["none", "each", "custom", "doors"] as const;
+
+export function mcpValidateMakeLidParams(params: Record<string, unknown>, lidTypes: readonly string[]) {
+  mcpCheckEnum(params.type, lidTypes, "type", { caseInsensitive: true });
+  mcpCheckEnum(params.split, MCP_LID_SPLITS, "split", { caseInsensitive: true });
+  mcpCheckPositiveNumbers(params, ["thickness", "depth", "wall", "gasketWidth", "gasketDepth", "gasketRise"], { allowNumericString: true });
+  mcpCheckPositiveNumbers(params, ["gap"], { allowZero: true, allowNumericString: true });
+  mcpCheckFiniteNumbers(
+    params,
+    ["magnetDiameter", "magnetHeight", "magnetGap", "hingePin", "hingeGap", "hingePinPlay", "hingeKnuckles", "clickBumpHeight", "notches", "threadPitch", "threadTurns", "threadOffset", "bayonetLugs", "bayonetDepth", "bayonetAxialGap", "bayonetDetent", "bayonetTurn", "flipTopOpening", "topEdgeSize", "gripNotches", "gripWidth", "gripDepth", "slideFrame", "latches", "latchSides", "latchWidth", "latchGrip", "turnLength", "hookLength", "drawClamp", "snapUndercut", "boltDiameter", "boltPlay", "boltTravel", "sliderWidth", "sliderPlay", "labelTurn", "labelSize", "labelSpacing"],
+    { allowNumericString: true },
+  );
+}
+
+/**
+ * Refuses unknown enum values for optional string MCP fields instead of silently falling back to defaults.
+ * Undefined and null count as omitted.
+ */
+export function mcpCheckEnum(
+  value: unknown,
+  allowed: readonly string[],
+  name: string,
+  options?: { caseInsensitive?: boolean },
+) {
+  if (value === undefined || value === null) return;
+  const ok = typeof value === "string" && (options?.caseInsensitive
+    ? allowed.some((entry) => entry.toLowerCase() === value.trim().toLowerCase())
+    : allowed.includes(value));
+  if (!ok) {
+    throw new Error(`${name} must be ${allowed.length === 2 ? `${allowed[0]} or ${allowed[1]}` : `one of ${allowed.join(", ")}`}`);
+  }
+}
+
+/**
+ * Reports whether `change_edge_treatment` asks for the exact same size, direction, chamfer angle, and end radius
+ * already stored on `feature`, so repeating the same call does not rebuild geometry or push a duplicate undo step.
+ */
+export function mcpEdgeTreatmentUnchanged(
+  feature: {
+    kind: string;
+    amount: number;
+    chamferAngle?: number;
+    endAmount?: number;
+    concave?: boolean;
+    outward?: boolean;
+  },
+  params: Record<string, unknown>,
+  minAmount = 0.001,
+): boolean {
+  if (feature.kind !== "fillet" && feature.kind !== "chamfer" && feature.kind !== "chamfillet") return false;
+  if (params.amount === "largest") return false;
+  const rawAmount = params.amount === undefined || params.amount === null
+    ? (feature.outward ? -feature.amount : feature.amount)
+    : params.amount;
+  if (typeof rawAmount !== "number" || !Number.isFinite(rawAmount) || rawAmount === 0) return false;
+  const nextOutward = (feature.kind === "fillet" || feature.kind === "chamfer") && !feature.concave && rawAmount < 0;
+  const nextAmount = Math.max(minAmount, Math.abs(rawAmount));
+  if (Math.abs(nextAmount - feature.amount) > 1e-6 || nextOutward !== Boolean(feature.outward)) return false;
+  if (feature.kind !== "fillet") {
+    const rawAngle = params.chamferAngle === undefined || params.chamferAngle === null
+      ? (feature.chamferAngle ?? 45)
+      : params.chamferAngle;
+    if (typeof rawAngle !== "number" || !Number.isFinite(rawAngle)) return false;
+    const clampedAngle = Math.max(feature.kind === "chamfillet" ? 15 : 5, Math.min(feature.kind === "chamfillet" ? 75 : 85, rawAngle));
+    if (Math.abs(clampedAngle - (feature.chamferAngle ?? 45)) > 1e-6) return false;
+  } else {
+    const clearsEnd = params.endAmount === null || params.endAmount === 0;
+    const rawEnd = clearsEnd ? undefined : (params.endAmount ?? feature.endAmount);
+    if (rawEnd !== undefined && (typeof rawEnd !== "number" || !Number.isFinite(rawEnd))) return false;
+    const nextEnd = !feature.concave && !nextOutward && rawEnd !== undefined ? Math.max(minAmount, rawEnd) : undefined;
+    if (nextEnd === undefined ? feature.endAmount !== undefined : feature.endAmount === undefined || Math.abs(nextEnd - feature.endAmount) > 1e-6) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Resolves a single MCP target object: when id is omitted (undefined or null), falls back to the single selected
+ * object; when id is given, requires it to be a non-empty string matching an object in `pool` instead of falling back.
+ */
+export function mcpResolveTargetShape<T extends { id: string }>(
+  id: unknown,
+  pool: readonly T[],
+  selectedIds: readonly string[],
+): T | null {
+  if (id === undefined || id === null) {
+    return selectedIds.length === 1 ? pool.find((shape) => shape.id === selectedIds[0]) ?? null : null;
+  }
+  if (typeof id !== "string" || id.length === 0) {
+    throw new Error(`No object with the id ${String(id)}`);
+  }
+  const found = pool.find((shape) => shape.id === id) ?? null;
+  if (!found) throw new Error(`No object with the id ${id}`);
+  return found;
+}
+
+export type LayerlingMcpLiveProjectRefs = {
+  projectInfo: { projectId: string | null; projectName: string; projectCreatedAt: number };
+  projectModifiedAt: number;
+  snapGrid: GridSize;
+  placementElevation: number;
+  placementWorkplane: PlacementWorkplane;
+};
+
+export type LayerlingMcpHistoryViewPlacement = {
+  placementElevation: number;
+  placementWorkplane: PlacementWorkplane;
+} | null;
+
+/**
+ * Resolves live project metadata, snap grid, and active workplane from editor refs for MCP export/save handlers so
+ * `rename_project`, `set_grid`, and `set_workplane` changes take effect immediately without stale React closures.
+ */
+export function mcpLiveProjectSaveFields(
+  refs: LayerlingMcpLiveProjectRefs,
+  view: LayerlingMcpHistoryViewPlacement = null,
+) {
+  const workplane = view ? view.placementWorkplane : refs.placementWorkplane;
+  return {
+    projectName: refs.projectInfo.projectName,
+    createdAt: refs.projectInfo.projectCreatedAt,
+    modifiedAt: refs.projectModifiedAt,
+    snapGrid: refs.snapGrid,
+    placementElevation: view ? view.placementElevation : refs.placementElevation,
+    placementWorkplane: workplane,
+    sketchPlacementWorkplane: workplane,
+  };
+}

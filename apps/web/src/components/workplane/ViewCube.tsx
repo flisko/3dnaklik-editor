@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { orbitCameraByDrag, setCameraToViewDirection, setCameraToViewFace, syncViewCube, type CameraRig } from "@/components/workplane/cameraRig";
 import { t } from "@/lib/i18n";
 import { capturePointer } from "@/lib/pointerCapture";
@@ -21,6 +21,12 @@ type ViewCubeProps = {
   getRig: () => CameraRig | null;
   /** The turning part of the cube; the view's frame loop keeps it facing like the camera. */
   cubeRef: RefObject<HTMLDivElement | null>;
+  /** A click on a face, in place of the plain turn to it: the 3D view holds the view to that side (viewLock.ts). */
+  onFace?: (face: ViewCubeFace) => void;
+  /** Called before a corner or edge of the cube, or a drag on it, turns the view: the 3D view lets a held view go. */
+  onTurn?: () => void;
+  /** Shown on the cube's corner, such as the badge of a held view. */
+  children?: ReactNode;
 };
 
 const FACES: Array<{ face: ViewCubeFace; className: string; key: string }> = [
@@ -34,11 +40,35 @@ const FACES: Array<{ face: ViewCubeFace; className: string; key: string }> = [
 ];
 
 /** The view cube: a click on a face, an edge or a corner looks from there, a drag turns the view. */
-export function ViewCube({ getRig, cubeRef }: ViewCubeProps) {
+export function ViewCube({ getRig, cubeRef, onFace, onTurn, children }: ViewCubeProps) {
   useLanguage();
   const dragRef = useRef<ViewCubeDrag | null>(null);
   const suppressClickRef = useRef(false);
   const [dragging, setDragging] = useState(false);
+
+  // Release stuck drag state when a press ends outside the cube before capture or when the window loses focus.
+  useEffect(() => {
+    const endWindowDrag = (event: PointerEvent) => {
+      const drag = dragRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      dragRef.current = null;
+      if (drag.dragging) setDragging(false);
+    };
+    const clearOnBlur = () => {
+      if (!dragRef.current) return;
+      dragRef.current = null;
+      setDragging(false);
+    };
+    const ownWindow = cubeRef.current?.ownerDocument.defaultView ?? window;
+    ownWindow.addEventListener("pointerup", endWindowDrag);
+    ownWindow.addEventListener("pointercancel", endWindowDrag);
+    ownWindow.addEventListener("blur", clearOnBlur);
+    return () => {
+      ownWindow.removeEventListener("pointerup", endWindowDrag);
+      ownWindow.removeEventListener("pointercancel", endWindowDrag);
+      ownWindow.removeEventListener("blur", clearOnBlur);
+    };
+  }, [cubeRef]);
 
   const lookFrom = useCallback((turn: (rig: CameraRig) => void) => {
     const rig = getRig();
@@ -61,6 +91,7 @@ export function ViewCube({ getRig, cubeRef }: ViewCubeProps) {
       aria-hidden="true"
       onClick={(event) => {
         event.stopPropagation();
+        onTurn?.();
         lookFrom((rig) => setCameraToViewDirection(rig, viewCubeZoneDirection(face, column, row)));
       }}
     />
@@ -89,9 +120,10 @@ export function ViewCube({ getRig, cubeRef }: ViewCubeProps) {
       // lands on the face button underneath.
       capturePointer(event.currentTarget, event.pointerId);
       setDragging(true);
+      onTurn?.();
     }
     lookFrom((rig) => orbitCameraByDrag(rig, move.dx, move.dy));
-  }, [lookFrom]);
+  }, [lookFrom, onTurn]);
 
   const endDrag = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
@@ -126,6 +158,7 @@ export function ViewCube({ getRig, cubeRef }: ViewCubeProps) {
       onPointerMove={handlePointerMove}
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onClickCapture={handleClickCapture}
     >
       <div className="view-cube-inner" ref={cubeRef}>
@@ -137,13 +170,14 @@ export function ViewCube({ getRig, cubeRef }: ViewCubeProps) {
             aria-label={t(`view.${face}`)}
             aria-keyshortcuts={key}
             title={t("camera.shortcut", { label: t(`view.${face}`), keys: key })}
-            onClick={() => lookFrom((rig) => setCameraToViewFace(rig, face))}
+            onClick={() => (onFace ? onFace(face) : lookFrom((rig) => setCameraToViewFace(rig, face)))}
           >
             {t(`view.${face}Short`)}
             {zones(face)}
           </button>
         ))}
       </div>
+      {children}
     </div>
   );
 }

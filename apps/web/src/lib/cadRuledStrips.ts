@@ -2,6 +2,7 @@ import type { Mesh, OcctKernel, ShapeHandle, Vec3 } from "occt-wasm";
 import { cadTriangleFaces } from "@/lib/cadFacePick";
 import { cadMeshHasOpenEdges } from "@/lib/cadMeshAccuracy";
 import { isKernelMemoryFault } from "@/lib/kernelFault";
+import { closeFlatMeshGaps, everyEdgeTwice } from "@/lib/meshHoleFill";
 
 /**
  * Straight strips on the side of an extruded body (#1696).
@@ -78,10 +79,19 @@ function borderLoop(triangles: ArrayLike<number>): number[] | null {
 }
 
 /** Each point's share of the way along the chain, by length. */
-function shares(positions: ArrayLike<number>, chain: number[]) {
+function shares(positions: ArrayLike<number>, chain: number[], along?: readonly number[]) {
   const lengths = [0];
   for (let index = 1; index < chain.length; index += 1) {
-    lengths.push(lengths[index - 1] + distance(pointAt(positions, chain[index - 1]), pointAt(positions, chain[index])));
+    const a = pointAt(positions, chain[index - 1]);
+    const b = pointAt(positions, chain[index]);
+    let step = distance(a, b);
+    if (along) {
+      // Without the part that runs along the sides.
+      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const dot = d[0] * along[0] + d[1] * along[1] + d[2] * along[2];
+      step = Math.hypot(d[0] - dot * along[0], d[1] - dot * along[1], d[2] - dot * along[2]);
+    }
+    lengths.push(lengths[index - 1] + step);
   }
   const total = lengths[lengths.length - 1];
   return total > 0 ? lengths.map((length) => length / total) : null;
@@ -90,6 +100,7 @@ function shares(positions: ArrayLike<number>, chain: number[]) {
 function offLine(point: Point, from: Point, to: Point) {
   const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   const length = Math.hypot(d[0], d[1], d[2]);
+  if (!(length > 0)) return Infinity;
   const p = [point[0] - from[0], point[1] - from[1], point[2] - from[2]];
   const cross = [p[1] * d[2] - p[2] * d[1], p[2] * d[0] - p[0] * d[2], p[0] * d[1] - p[1] * d[0]];
   return Math.hypot(cross[0], cross[1], cross[2]) / length;
@@ -142,8 +153,18 @@ export function ruledStripTriangles(
     if (side.some((vertex) => offLine(pointAt(positions, vertex), from, to) > tolerance)) return null;
   }
   if (bottom.length < 2 || top.length < 2 || bottom.length + top.length < 5) return null;
-  const bottomShares = shares(positions, bottom);
-  const topShares = shares(positions, top);
+  // Along the curve as seen along the sides: the top is the bottom moved along them, so the same share is the same
+  // point of the curve. Measured in space, a face cut slantwise (its sides of one length, its top a stretched copy of
+  // its bottom) paired the wrong points and the strips cut through the surface (Antigravity round 1, #2584).
+  const along = (() => {
+    const from = sides[0][0];
+    const to = sides[0][1];
+    const length = distance(from, to);
+    return length > 0 ? [(to[0] - from[0]) / length, (to[1] - from[1]) / length, (to[2] - from[2]) / length] : null;
+  })();
+  if (!along) return null;
+  const bottomShares = shares(positions, bottom, along);
+  const topShares = shares(positions, top, along);
   if (!bottomShares || !topShares) return null;
 
   // Zip the two curves together by their share of the way: matching points give straight strips.
@@ -241,6 +262,7 @@ export function isoGridTriangles(
   corners: Point[],
   points: GridPoints,
   tolerance = 1e-3,
+  maxSag = Infinity,
 ): number[] | null {
   const loop = borderLoop(triangles);
   if (!loop || corners.length !== 4) return null;
@@ -332,6 +354,7 @@ export function isoGridTriangles(
 
   const newPositions: number[] = [];
   const newNormals: number[] = [];
+  const newUv: Array<{ u: number; v: number }> = [];
   const start = points.base + points.positions.length / 3;
   // Rows only use the kernel's border points and this face's new points.
   const point = (vertex: number): Point => (vertex < start ? pointAt(positions, vertex) : pointAt(newPositions, vertex - start));
@@ -349,6 +372,7 @@ export function isoGridTriangles(
       row.push(start + newPositions.length / 3);
       newPositions.push(p.x, p.y, p.z);
       newNormals.push(n.x, n.y, n.z);
+      newUv.push({ u, v });
     }
     row.push(right[j]);
     return row;
@@ -360,10 +384,13 @@ export function isoGridTriangles(
     return total > 0 ? lengths.map((value) => value / total) : null;
   };
   const result: number[] = [];
+  // Where each band of triangles between two rows starts, for the check on the surface below.
+  const bandStarts: number[] = [];
   let lowerShares = rowShares(rows[0]);
   for (let index = 0; index + 1 < rows.length; index += 1) {
     const upperShares = rowShares(rows[index + 1]);
     if (!lowerShares || !upperShares) return null;
+    bandStarts.push(result.length / 3);
     zipChains(rows[index], rows[index + 1], lowerShares, upperShares, result);
     lowerShares = upperShares;
   }
@@ -374,8 +401,42 @@ export function isoGridTriangles(
   const size = Math.hypot(before[0], before[1], before[2]);
   const gap = Math.hypot(before[0] - after[0], before[1] - after[1], before[2] - after[2]);
   if (!(size > 0) || gap > size * 0.05) return null;
-  points.positions.push(...newPositions);
-  points.normals.push(...newNormals);
+  // The rows are paired by length along the two long sides and joined straight across. On a twisted patch (a transition
+  // from a long flat side to a circle) that pairing is not the surface's own, and the triangles cut through it: the
+  // hollowed transition of Issue #2584 had a wall of 0.009 mm in the print where the body's is 2 mm, its mesh up to
+  // 12.8 mm off the surface. The middle of some of the triangles, taken to the surface, must lie close by, else the
+  // kernel's triangles stay.
+  if (Number.isFinite(maxSag)) {
+    const uvOf = (vertex: number) => (vertex < start ? uv.get(vertex)! : newUv[vertex - start]);
+    const count = result.length / 3;
+    // Spread over the whole face: a grid of eight bands by eight places across, the first and the last of each
+    // included (an even step through all the triangles lands on one column when the rows are a whole number of
+    // times 64, and a golden-ratio step on a few of them when they are a Fibonacci number: Antigravity rounds 1 and 2).
+    const samples = new Set<number>([0, count - 1]);
+    const bands = bandStarts.length;
+    for (let i = 0; i < Math.min(8, bands); i += 1) {
+      const band = Math.min(bands - 1, Math.round((i * (bands - 1)) / Math.max(1, Math.min(8, bands) - 1)));
+      const from = bandStarts[band];
+      const to = (band + 1 < bands ? bandStarts[band + 1] : count) - 1;
+      for (let j = 0; j < 8; j += 1) samples.add(from + Math.round(((to - from) * j) / 7));
+    }
+    for (const triangle of samples) {
+      const corner = [result[triangle * 3], result[triangle * 3 + 1], result[triangle * 3 + 2]];
+      const [pa, pb, pc] = corner.map(point);
+      const middle = { x: (pa[0] + pb[0] + pc[0]) / 3, y: (pa[1] + pb[1] + pc[1]) / 3, z: (pa[2] + pb[2] + pc[2]) / 3 };
+      const [ua, ub, uc] = corner.map(uvOf);
+      // The surface at the middle of the three (u, v) is a point of it, so near the triangle's middle the triangle lies
+      // on the surface; only a triangle that fails that is looked for on the surface the slow way (uvFromPoint).
+      const near = cad.pointOnSurface(face, (ua.u + ub.u + uc.u) / 3, (ua.v + ub.v + uc.v) / 3);
+      if (Math.hypot(near.x - middle.x, near.y - middle.y, near.z - middle.z) <= maxSag) continue;
+      const at = cad.uvFromPoint(face, middle);
+      const on = cad.pointOnSurface(face, at.u, at.v);
+      if (!(Math.hypot(on.x - middle.x, on.y - middle.y, on.z - middle.z) <= maxSag)) return null;
+    }
+  }
+  // Loops, not spreads: a large face overflows the call stack.
+  for (const value of newPositions) points.positions.push(value);
+  for (const value of newNormals) points.normals.push(value);
   return result;
 }
 
@@ -383,8 +444,8 @@ function releaseAll(cad: OcctKernel, handles: ShapeHandle[]) {
   for (const handle of handles) {
     try {
       cad.release(handle);
-    } catch {
-      // Already gone with its parent.
+    } catch (error) {
+      if (isKernelMemoryFault(error)) throw error;
     }
   }
 }
@@ -430,9 +491,11 @@ function gridCorners(cad: OcctKernel, face: ShapeHandle): Point[] | null {
   const kind = cad.surfaceType(face);
   if (kind !== "bspline" && kind !== "bezier") return null;
   const edges = cad.getSubShapes(face, "edge");
-  const vertices = cad.getSubShapes(face, "vertex");
+  let vertices: ShapeHandle[] = [];
   try {
-    if (edges.length !== 4 || vertices.length !== 4) return null;
+    if (edges.length !== 4) return null;
+    vertices = cad.getSubShapes(face, "vertex");
+    if (vertices.length !== 4) return null;
     return vertices.map((vertex) => toPoint(cad.vertexPosition(vertex)));
   } finally {
     releaseAll(cad, [...edges, ...vertices]);
@@ -480,7 +543,7 @@ export function tessellateWithRuledStrips(cad: OcctKernel, shape: ShapeHandle, o
       try {
         triangulated = "sides" in candidate
           ? ruledStripTriangles(mesh.positions, triangles, candidate.sides)
-          : isoGridTriangles(cad, faces[face], mesh.positions, triangles, candidate.corners, added);
+          : isoGridTriangles(cad, faces[face], mesh.positions, triangles, candidate.corners, added, 1e-3, Math.max(0.02, options.linearDeflection * 2));
       } catch (error) {
         // A kernel whose memory broke reaches the worker, which starts a fresh one (Antigravity).
         if (isKernelMemoryFault(error)) throw error;
@@ -494,7 +557,7 @@ export function tessellateWithRuledStrips(cad: OcctKernel, shape: ShapeHandle, o
       if (replaced.has(triangleFaces[triangle])) continue;
       indices.push(mesh.indices[triangle * 3], mesh.indices[triangle * 3 + 1], mesh.indices[triangle * 3 + 2]);
     }
-    for (const triangles of replaced.values()) indices.push(...triangles);
+    for (const triangles of replaced.values()) for (const vertex of triangles) indices.push(vertex);
     // Drop the points inside the changed faces; the grids' new points come after the kernel's.
     const remap = new Int32Array(vertexCount + added.positions.length / 3).fill(-1);
     let kept = 0;
@@ -521,6 +584,57 @@ export function tessellateWithRuledStrips(cad: OcctKernel, shape: ShapeHandle, o
     // Never trade a closed mesh for one with a gap.
     if (cadMeshHasOpenEdges(result) && !cadMeshHasOpenEdges(mesh)) return mesh;
     return result;
+  } finally {
+    releaseAll(cad, faces);
+  }
+}
+
+/**
+ * The body meshed with ruled strips, its flat gaps capped (#1711), unless a curved face of it came out without
+ * triangles: the gap of an empty cone at a hole's mouth is two flat rims, and capping them closed the hole (Discussion
+ * #2618). Then the gap stays open, the hole with it.
+ */
+export function tessellateCappingFlatGaps(cad: OcctKernel, shape: ShapeHandle, options: { linearDeflection: number; angularDeflection: number }) {
+  const mesh = tessellateWithRuledStrips(cad, shape, options);
+  // A closed mesh (nearly every one) has nothing to cap: the faces are only looked at when there is a gap.
+  // The same test closeFlatMeshGaps starts with.
+  if (mesh.triangleCount === 0 || everyEdgeTwice(mesh)) return mesh;
+  return emptyCurvedFace(cad, shape, options) ? mesh : closeFlatMeshGaps(mesh);
+}
+
+/** The summed area of the triangles. */
+function areaOf(positions: ArrayLike<number>, triangles: ArrayLike<number>) {
+  let sum = 0;
+  for (let corner = 0; corner + 2 < triangles.length; corner += 3) {
+    sum += Math.hypot(...areaVector([triangles[corner], triangles[corner + 1], triangles[corner + 2]], (vertex) => pointAt(positions, vertex)));
+  }
+  return sum;
+}
+
+/**
+ * Whether a curved face of the shape, larger than a sliver, has no triangles in the kernel's mesh of it, or only a few:
+ * less than half its area. A merged cone came out with 11 of its 146 triangles, and capping the rims round that gap
+ * closed the countersunk hole (Discussion #2794). Chords lie inside their arc, so a whole mesh is never that small.
+ */
+function emptyCurvedFace(cad: OcctKernel, shape: ShapeHandle, options: { linearDeflection: number; angularDeflection: number }) {
+  // Meshed already by the strips with these settings: the kernel gives back the triangulation it keeps.
+  const mesh = cad.meshShape(shape, options);
+  const indexed = mesh.faceGroupsIndexed;
+  if (!indexed) return false;
+  const meshedArea = new Map<number, number>();
+  for (let g = 0; g < indexed.length; g += 1) {
+    const start = mesh.faceGroups?.[g * 3] ?? 0;
+    const count = mesh.faceGroups?.[g * 3 + 1] ?? 0;
+    const area = areaOf(mesh.positions, mesh.indices.subarray(start, start + count));
+    meshedArea.set(indexed[g], (meshedArea.get(indexed[g]) ?? 0) + area);
+  }
+  const faces = cad.getSubShapes(shape, "face");
+  try {
+    return faces.some((face, i) => {
+      if (cad.surfaceType(face) === "plane") return false;
+      const area = cad.getSurfaceArea(face);
+      return area > 0.05 && (meshedArea.get(i) ?? 0) < area / 2;
+    });
   } finally {
     releaseAll(cad, faces);
   }

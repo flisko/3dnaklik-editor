@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { normalizeHexColor } from "@/lib/coloredImport";
-import { GRIDFINITY_LABEL_TEXT_HEIGHT, GRIDFINITY_LABEL_TEXT_SINK, gridfinityLabelTextGiven, gridfinityPlan, normalizeGridfinityType, type GridfinityLabelLetters, type GridfinityShapeFields } from "@/lib/gridfinityGeometry";
-import { gridfinityLabelLetters } from "@/lib/gridfinityLabelText";
+import { GRIDFINITY_LABEL_TEXT_HEIGHT, GRIDFINITY_LABEL_TEXT_SINK, gridfinityHasLabelText, gridfinityLabelTextGiven, gridfinityPlan, normalizeGridfinityType, type GridfinityLabelLetters, type GridfinityShapeFields } from "@/lib/gridfinityGeometry";
+import { gridfinityLabelGlyphs, gridfinityLabelLetters } from "@/lib/gridfinityLabelText";
+import { textFontsLoaded } from "@/lib/textFonts";
 import { pointInPolygon, type PlanePoint } from "@/lib/sketchContainment";
 import type { MeshData, Vec3 } from "@/lib/editorMeshCore";
 import { shapeDepth, shapeWidth } from "@/lib/workplaneShapes";
@@ -30,14 +31,29 @@ export function gridfinityLabelColor(shape: WorkplaneShape) {
 }
 
 /**
+ * That colour only when a shelf of the bin really carries letters: with a slot in every lettered shelf (#2509) the
+ * letters go on the labels printed apart, and the bin must not ask the slicer for a filament it has no use for. Nor
+ * when every shelf leaves its text out, as its capitals would come out under 3 mm (Antigravity round 32): once the fonts
+ * are loaded, the letters built are asked; before, the shelves that take text.
+ */
+export function gridfinityBuiltLabelColor(shape: WorkplaneShape) {
+  const color = gridfinityLabelColor(shape);
+  if (!color) return undefined;
+  const sized = { ...shape, width: shapeWidth(shape), depth: shapeDepth(shape) };
+  const lettered = textFontsLoaded() ? gridfinityLabelGlyphs(sized).length > 0 : gridfinityHasLabelText(sized);
+  return lettered ? color : undefined;
+}
+
+/**
  * A bin's letters where they stand in its box. They are laid out on the bin planned on the grid, which is the box's
- * middle but for a solid overhang or one with the lip kept on the grid: that bin is moved to its place in the box,
- * letters and all, so the letters' colour moves with it. The body itself is built from the letters as they are.
+ * middle but for a solid overhang, one with the lip kept on the grid, or a wall label's wedge (Discussion #2509): that
+ * bin is moved to its place in the box, letters and all, so the letters' colour moves with it. The body itself is built
+ * from the letters as they are.
  */
 export function gridfinityLettersInBox(shape: GridfinityShapeFields, letters: GridfinityLabelLetters): GridfinityLabelLetters {
-  const overhang = gridfinityPlan(shape).overhang;
-  if (overhang?.mode !== "ring" || (overhang.offset.x === 0 && overhang.offset.z === 0)) return letters;
-  const { x, z } = overhang.offset;
+  const { overhang, offset } = gridfinityPlan(shape);
+  const [x, z] = [(overhang?.offset.x ?? 0) + offset.x, (overhang?.offset.z ?? 0) + offset.z];
+  if (x === 0 && z === 0) return letters;
   return letters.map(({ top, glyphs }) => ({ top, glyphs: glyphs.map((rings) => rings.map((ring) => ring.map(([px, pz]): [number, number] => [px + x, pz + z]))) }));
 }
 
@@ -54,8 +70,9 @@ function orientedRing(ring: Array<[number, number]>, clockwise: boolean) {
  */
 export function gridfinityLetterMeshes(shape: WorkplaneShape): MeshData[] {
   const sized = { ...shape, width: shapeWidth(shape), depth: shapeDepth(shape) };
-  return gridfinityLettersInBox(sized, gridfinityLabelLetters(sized)).flatMap(({ top, glyphs }) => glyphs.map((rings) => {
+  return gridfinityLettersInBox(sized, gridfinityLabelLetters(sized)).flatMap(({ top, glyphs }) => glyphs.flatMap((rings) => {
     const loops = rings.map((ring, index) => orientedRing(ring, index > 0));
+    if (!loops.length) return [];
     const caps = THREE.ShapeUtils.triangulateShape(loops[0], loops.slice(1));
     const points = loops.flat();
     const count = points.length;
@@ -73,15 +90,16 @@ export function gridfinityLetterMeshes(shape: WorkplaneShape): MeshData[] {
       });
       start += loop.length;
     });
-    return { name: "letter", vertices, faces };
+    return [{ name: "letter", vertices, faces }];
   }));
 }
 
 /** Each glyph's rings with the box round it, its shelf's height included, to find a point's glyph quickly. */
 function glyphBoxes(letters: GridfinityLabelLetters) {
-  return letters.flatMap(({ top, glyphs }) => glyphs.map((rings) => {
+  return letters.flatMap(({ top, glyphs }) => glyphs.flatMap((rings) => {
     const points = rings.flat();
-    return {
+    if (!points.length) return [];
+    return [{
       rings: rings.map((ring) => ring.map(([x, z]): PlanePoint => ({ x, z }))),
       low: top - GRIDFINITY_LABEL_TEXT_SINK,
       high: top + GRIDFINITY_LABEL_TEXT_HEIGHT,
@@ -89,7 +107,7 @@ function glyphBoxes(letters: GridfinityLabelLetters) {
       maxX: Math.max(...points.map(([x]) => x)),
       minZ: Math.min(...points.map(([, z]) => z)),
       maxZ: Math.max(...points.map(([, z]) => z)),
-    };
+    }];
   }));
 }
 
@@ -108,6 +126,7 @@ export function gridfinityLetterGroups(geometry: THREE.BufferGeometry, letters: 
   if (letters.length === 0) return geometry;
   const position = geometry.getAttribute("position");
   const glyphs = glyphBoxes(letters);
+  if (glyphs.length === 0) return geometry;
   // A face below or above all the letters is the bin's without asking each glyph.
   const low = Math.min(...glyphs.map((glyph) => glyph.low));
   const high = Math.max(...glyphs.map((glyph) => glyph.high));

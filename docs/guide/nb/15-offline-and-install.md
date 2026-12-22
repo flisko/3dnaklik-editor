@@ -30,7 +30,7 @@ Når layerling er åpent i flere faner, passer de på hverandre: hvis en annen f
 
 ## Språk og utseende
 
-Du velger språk øverst til høyre, fra språklisten. Fargetemaet ved siden av tilbyr {{ui:theme.short.system}} (følger operativsystemet), {{ui:theme.short.light}}, {{ui:theme.short.dark}} og {{ui:theme.short.graphite}}, en nøytral mørk gråtone.
+Du velger språk øverst til høyre, fra språklisten. Fargetemaet ved siden av tilbyr {{ui:theme.short.system}} (følger operativsystemet), {{ui:theme.short.light}}, {{ui:theme.short.silver}}, {{ui:theme.short.dark}} og {{ui:theme.short.graphite}}, en nøytral mørk gråtone.
 
 Trenger du bare noen få, beholder {{ui:common.languageChoose}} nederst i listen bare dem du huker av; {{ui:common.languageShowAll}} henter dem alle tilbake.
 
@@ -43,6 +43,17 @@ layerling er fri programvare (AGPL-3.0) og kan kjøres på din egen datamaskin e
 - **Statisk eksport:** Resultatet er vanlige filer som enhver webserver kan levere. De hører hjemme i roten av en adresse (`https://layerling.example.com/` eller `http://192.168.0.5:8080/`), ikke i en undermappe og ikke åpnet rett fra disken; fremgangsmåten står i README. Med en skrivbar mappe `store` ved siden av `index.html` og PHP på serveren blir den også den felles lagringsplassen for design.
 
 MCP-broen for KI-assistenter finnes bare på utviklingsserveren, eller i en kopi du kjører selv der den er slått på, se [Bygge med en KI](chapter:ai-with-mcp).
+
+## Bruke layerling i skolen og i klasserommet
+
+layerling krever verken konto eller registrering, så en klasse kan sette i gang med en gang i nettleseren eller i den installerte appen uten nett. Innebygde klassekoder, elevinnlogginger eller sjekklister for fullførte opplæringer er bevisst ikke en del av layerling, men innstillingene og servervalgene dekker vanlige oppsett i klasserommet:
+
+- **Kjente kontroller og en ryddig verktøylinje:** {{ui:workspace.classicLook}} setter opp det hvite arbeidsplanet, millimeterrutenettet, kantlinjene og lyset ovenfra som mange kjenner fra Tinkercad, og {{ui:workspace.selectBeforeMoving}} hindrer at noe dras ved et uhell. For yngre trinn reduserer {{ui:workspace.simpleMode}} (en lenke som slutter på `?mode=simple`, eller `LAYERLING_SIMPLE_MODE=always` på en server) båndet og formbiblioteket til kjernefunksjonene, gjør knappene større og fjerner eksterne lenker fra startsiden. På en server dere kjører selv kan `LAYERLING_EDITOR_PROFILE` tilpasse enkelte verktøy på båndet og standardverdier per klasse.
+- **Startdesign og oppgaveinstruksjoner:** En `.lyl`-fil inneholder ikke bare 3D-legemene og historikken deres, men også festede [notater](chapter:measuring-and-notes) på arbeidsplanet eller på deler samt [{{ui:editor.attachments}}](chapter:files-and-saving) (arbeidsark som `.md`, `.txt`, bilder eller PDF). Del ut en påbegynt `.lyl`-fil som elevene åpner, eller legg den i en delt servermappe der elevene velger {{ui:dashboard.openCopy}}, slik at alle jobber i sin egen kopi uten å endre malen.
+- **Sentral lagring på skolens nettverk eller server:** På delte datamaskiner på datarom der nettleserlagringen nullstilles eller elevene bytter plass, kan du kjøre layerling med `LAYERLING_SHARED_PROJECTS_DIR` og `LAYERLING_NEW_DESIGNS_ON_SERVER=always` (se [`docs/docker`](https://github.com/henmedia/layerling/blob/main/docs/docker/README.md)) slik at {{ui:dashboard.newOnServer}} forblir låst på og hvert design lagres som en `.lyl`-fil på serveren.
+- **Egne mapper per elev og gjennomgang for læreren:** På et betrodd lokalnett i klasserommet gjør undermapper per klasse eller elev i den delte servermappen at læreren kan åpne ethvert design rett fra startsiden når noen trenger hjelp. Der elevene skal logge inn og bare se sine egne filer, kan dere sette en autentiserende omvendt proxy (HTTP Basic Auth eller skolens SSO som Authelia, oauth2-proxy eller Cloudflare Access) foran layerling og sette `LAYERLING_USER_HEADER`: hver elev får en isolert `.users/<user>/`-mappe, mens læreren kan se gjennom, kopiere filer inn i eller åpne enhver `.users/<user>/*.lyl`-fil fra servermappen.
+- **Tilgang for lærere:** Sett `LAYERLING_TEACHERS` til lærernes påloggingsnavn, skilt med komma (for eksempel `LAYERLING_TEACHERS=laerer@skole.no`). Serverfanen deres viser da en mappe {{ui:shared.studentsFolder}} med alle elevenes mapper, bare for lesing: Når et elevdesign åpnes, lages en kopi i lærerens egen mappe, og elevens fil forblir som den er.
+- **Et ferdig klasseverktøy:** [classling](https://github.com/ProggroP/classling) er et uavhengig prosjekt (AGPL-3.0), ikke en del av layerling og ikke testet av oss. Lærere oppretter klasser med en kode, elever logger inn med klassekode og kallenavn uten e-post, og lærere deler ut startdesign og ser alles arbeid. Det kjører på vanlig PHP-webhotell foran den uendrede layerling-eksporten og bruker `LAYERLING_USER_HEADER` og `LAYERLING_TEACHERS`.
 
 ## Hjelp og tilbakemeldinger
 

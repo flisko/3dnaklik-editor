@@ -6,7 +6,7 @@ import { Check, X } from "lucide-react";
 import { EdgeModifierSlider } from "@/components/workplane/EdgeModifierPanel";
 import { t } from "@/lib/i18n";
 import { useLanguage } from "@/lib/useLanguage";
-import { ARRAY_MAX_COUNT, ARRAY_MIN_COUNT, arrayGridSize, arrayGroupsCopies, type ArrayMode, type ArraySettings } from "@/lib/shapeArray";
+import { ARRAY_MAX_COUNT, ARRAY_MIN_COUNT, arrayGridSize, arrayGroupsCopies, arrayLayerCount, arrayPieceCount, arrayRings, clampArrayCount, type ArrayMode, type ArraySettings } from "@/lib/shapeArray";
 import type { WorkplaneWorkspaceSettings } from "@/types/layerling";
 
 const ARRAY_MODES: readonly ArrayMode[] = ["row", "grid", "circle"];
@@ -14,12 +14,24 @@ const ARRAY_MODES: readonly ArrayMode[] = ["row", "grid", "circle"];
 const FIT_OPTIONS = [null, "x", "y"] as const;
 const MAX_SPACING = 300;
 const MAX_SPIRAL_STEP = 100;
+const MAX_RINGS = 20;
 /** The row steps along all three axes at once; each has its own spacing. */
 const ROW_AXES = [
   { key: "spacingX", label: "array.spacingX" },
   { key: "spacingY", label: "array.spacingY" },
   { key: "spacingZ", label: "array.spacingZ" },
 ] as const;
+
+/**
+ * The range of a circle centre's field, counted from the middle of the selection's build plate: as far as the
+ * inspector lets a pivot go (1.5 plates either way), and always round the centre it holds, so leaving the field
+ * without typing never moves a centre set further out (the slider's field keeps what it takes inside its range).
+ */
+export function arrayCenterRange(value: number, plate: number) {
+  const reach = plate * 1.5;
+  const at = Number.isFinite(value) ? value : 0;
+  return { min: Math.min(-reach, at), max: Math.max(reach, at) };
+}
 
 /**
  * Repeating the selection n times in a row, a grid or around a circle. The copies
@@ -30,6 +42,7 @@ export function ArrayPanel({
   targetName,
   settings,
   workspace,
+  plateCenter,
   pivotSet,
   fitBody,
   fitGap,
@@ -43,6 +56,8 @@ export function ArrayPanel({
   /** With a fit to a body already worked out into the spacings. */
   settings: ArraySettings;
   workspace: WorkplaneWorkspaceSettings;
+  /** The middle of the selection's build plate, as centerX/centerY count: the centre shows and is typed from there. */
+  plateCenter: { x: number; y: number };
   /** A rotation pivot is set - the circle centre was taken from it. */
   pivotSet: boolean;
   /** The body the row can be spread over (#1037): the one chosen, or else the one under the pieces; none, no choice. */
@@ -58,8 +73,44 @@ export function ArrayPanel({
 }) {
   useLanguage();
   const title = t("array.title");
-  const halfPlate = Math.max(workspace.width, workspace.depth) / 2;
+  const centerX = settings.centerX - plateCenter.x;
+  const centerY = settings.centerY - plateCenter.y;
+  const centerXRange = arrayCenterRange(centerX, workspace.width);
+  const centerYRange = arrayCenterRange(centerY, workspace.depth);
   const grid = settings.mode === "grid" ? arrayGridSize(settings) : null;
+  // Layers one above the other for a grid and a circle (#2740): as many as the pattern's piece limit leaves room for.
+  const rings = settings.mode === "circle" ? arrayRings(settings) : null;
+  const perLayer = grid ? grid.columns * grid.rows : (rings?.rings ?? []).reduce((sum, ring) => sum + ring.count, 0);
+  const ringsAsked = settings.rings ?? 1;
+  const layers = arrayLayerCount(settings);
+  // Over half the limit in one layer, a second does not fit: the slider is off (Antigravity round 1).
+  const maxLayers = Math.max(1, Math.floor(ARRAY_MAX_COUNT / perLayer));
+  const layerSliders = (
+    <>
+      <EdgeModifierSlider
+        label={t("array.layers")}
+        value={layers}
+        min={1}
+        max={maxLayers}
+        step={1}
+        workspace={workspace}
+        disabled={maxLayers < 2}
+        onChange={(value) => onChange({ layers: Math.round(value) })}
+      />
+      {layers > 1 ? (
+        <EdgeModifierSlider
+          label={t("array.layerSpacing")}
+          value={settings.layerSpacing ?? 0}
+          min={-MAX_SPACING}
+          max={MAX_SPACING}
+          step={0.5}
+          workspace={workspace}
+          length
+          onChange={(value) => onChange({ layerSpacing: value })}
+        />
+      ) : null}
+    </>
+  );
   const help = settings.mode === "row" ? "array.helpRow" : grid ? "array.helpGrid" : pivotSet ? "array.helpCirclePivot" : "array.helpCircle";
   return (
     <MovableToolPanel className="edge-modifier-panel shell-panel array-panel" ariaLabel={title}>
@@ -77,7 +128,8 @@ export function ArrayPanel({
 
       <div className="edge-modifier-target">
         <strong>{targetName}</strong>
-        <span>{t(help)}</span>
+        {/* A grid and a circle can stack in layers along Z; said here, since it is easy to look for under Surface texture instead (Discussion #2833). */}
+        <span>{settings.mode === "row" ? t(help) : `${t(help)} ${t("array.helpLayers")}`}</span>
       </div>
 
       <div className="edge-modifier-field shell-openings" role="radiogroup" aria-label={t("array.mode")}>
@@ -106,7 +158,7 @@ export function ArrayPanel({
       {grid ? null : (
         <EdgeModifierSlider
           label={t("array.count")}
-          value={settings.count}
+          value={clampArrayCount(settings.count)}
           min={ARRAY_MIN_COUNT}
           max={ARRAY_MAX_COUNT}
           step={1}
@@ -155,17 +207,35 @@ export function ArrayPanel({
             length
             onChange={(value) => onChange({ rowSpacing: value })}
           />
+          {layerSliders}
           <span className="shell-openings-summary">
-            {t(grid.capped ? "array.gridCapped" : "array.gridTotal", { columns: grid.columns, rows: grid.rows, count: grid.columns * grid.rows, max: ARRAY_MAX_COUNT })}
+            {layers > 1
+              ? t("array.gridTotalLayers", { columns: grid.columns, rows: grid.rows, layers, count: grid.columns * grid.rows * layers })
+              : t(grid.capped ? "array.gridCapped" : "array.gridTotal", { columns: grid.columns, rows: grid.rows, count: grid.columns * grid.rows, max: ARRAY_MAX_COUNT })}
           </span>
         </>
       ) : settings.mode === "row" ? (
         <>
+          {ROW_AXES.map(({ key, label }) => (
+            <EdgeModifierSlider
+              key={key}
+              label={t(label)}
+              value={settings[key]}
+              min={-MAX_SPACING}
+              max={MAX_SPACING}
+              step={0.5}
+              workspace={workspace}
+              length
+              // Spread over a body, the spacing follows the count and the gap.
+              disabled={Boolean(settings.fit && fitBody)}
+              onChange={(value) => onChange({ [key]: value })}
+            />
+          ))}
           <div className="edge-modifier-field shell-openings" role="radiogroup" aria-label={t("array.fit")}>
             <span>{t("array.fit")}</span>
             <div className="shell-opening-options">
               {FIT_OPTIONS.map((option) => {
-                const active = (settings.fit?.axis ?? null) === option;
+                const active = (fitBody ? (settings.fit?.axis ?? null) : null) === option;
                 return (
                   <button
                     key={option ?? "off"}
@@ -202,24 +272,44 @@ export function ArrayPanel({
           ) : fitBody ? null : (
             <span className="shell-openings-summary">{t("array.fitNone")}</span>
           )}
-          {ROW_AXES.map(({ key, label }) => (
-            <EdgeModifierSlider
-              key={key}
-              label={t(label)}
-              value={settings[key]}
-              min={-MAX_SPACING}
-              max={MAX_SPACING}
-              step={0.5}
-              workspace={workspace}
-              length
-              // Spread over a body, the spacing follows the count and the gap.
-              disabled={Boolean(settings.fit && fitBody)}
-              onChange={(value) => onChange({ [key]: value })}
-            />
-          ))}
         </>
       ) : (
         <>
+          <EdgeModifierSlider
+            label={t("array.rings")}
+            value={ringsAsked}
+            min={1}
+            max={MAX_RINGS}
+            step={1}
+            workspace={workspace}
+            onChange={(value) => onChange({ rings: Math.round(value) })}
+          />
+          {ringsAsked > 1 && rings ? (
+            <>
+              <EdgeModifierSlider
+                label={t("array.ringSpacing")}
+                value={settings.ringSpacing ?? 0}
+                min={-MAX_SPACING}
+                max={MAX_SPACING}
+                step={0.5}
+                workspace={workspace}
+                length
+                onChange={(value) => onChange({ ringSpacing: value })}
+              />
+              <label className="edge-modifier-check">
+                <input type="checkbox" checked={Boolean(settings.ringsSameCount)} onChange={(event) => onChange({ ringsSameCount: event.currentTarget.checked })} />
+                <span>{t("array.ringsSameCount")}</span>
+              </label>
+              <span className="shell-openings-summary">
+                {t("array.ringTotal", { rings: rings.rings.length, count: arrayPieceCount(settings) })}
+              </span>
+              {rings.cappedBy ? (
+                <span className="shell-openings-summary">
+                  {t(rings.cappedBy === "centre" ? "array.ringCentre" : "array.ringCapped", { rings: rings.rings.length, max: ARRAY_MAX_COUNT })}
+                </span>
+              ) : null}
+            </>
+          ) : null}
           <EdgeModifierSlider
             label={t("array.angle")}
             value={settings.angle}
@@ -250,25 +340,26 @@ export function ArrayPanel({
             length
             onChange={(value) => onChange({ radiusChange: value })}
           />
+          {layerSliders}
           <EdgeModifierSlider
             label={t("array.centerX")}
-            value={settings.centerX}
-            min={-halfPlate}
-            max={halfPlate}
+            value={centerX}
+            min={centerXRange.min}
+            max={centerXRange.max}
             step={0.5}
             workspace={workspace}
             length
-            onChange={(value) => onChange({ centerX: value })}
+            onChange={(value) => onChange({ centerX: value + plateCenter.x })}
           />
           <EdgeModifierSlider
             label={t("array.centerY")}
-            value={settings.centerY}
-            min={-halfPlate}
-            max={halfPlate}
+            value={centerY}
+            min={centerYRange.min}
+            max={centerYRange.max}
             step={0.5}
             workspace={workspace}
             length
-            onChange={(value) => onChange({ centerY: value })}
+            onChange={(value) => onChange({ centerY: value + plateCenter.y })}
           />
           <div className="edge-modifier-field shell-openings" role="radiogroup" aria-label={t("array.rotateCopies")}>
             <span>{t("array.rotateCopies")}</span>

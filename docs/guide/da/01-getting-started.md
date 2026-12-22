@@ -13,20 +13,20 @@ layerling er et designprogram til 3D-print der kører direkte i din browser. Du 
 
 Har du allerede en fil du vil fortsætte med, så brug {{ui:dashboard.importGeometry}}. Det virker for layerling-designs (`.lyl`) samt STL-, OBJ-, 3MF-, STEP- eller SVG-filer.
 
-Alle dine designs vises senere på startsiden med et forhåndsbillede. De gemmes i din browsers lager og gemmes automatisk efter hver ændring, så der er ingen gem-knap. Hvordan du pakker designs i en fil og giver dem videre er dækket i [Filer og lagring](chapter:files-and-saving). Hvis du ønsker en påmindelse, så slå {{ui:workspace.confirmTabClose}} til i indstillingerne (tandhjulet i båndet): Browseren spørger så, før en fane med et åbent design lukkes eller genindlæses. Indstillingen gælder for alle designs i denne browser.
+Alle dine designs vises senere på startsiden med et forhåndsbillede. De gemmes i din browsers lager og gemmes automatisk efter hver ændring, så der er ingen gem-knap. Hvordan du pakker designs i en fil og giver dem videre er dækket i [Filer og lagring](chapter:files-and-saving). Hvis du ønsker en påmindelse, så slå {{ui:workspace.confirmTabClose}} til i indstillingerne (tandhjulet i titelrækken): Browseren spørger så, før en fane med et åbent design lukkes eller genindlæses. Indstillingen gælder for alle designs i denne browser.
 Men sikkerhedskopiér dine designs ind imellem: en browser kan fejle, og en browseropdatering kan give problemer, og **layerling påtager sig intet ansvar for designs, der opbevares i browseren.** Det gør du fra startsiden med {{ui:dashboard.backupAll}}, eller du gemmer designs som filer. En sikkerhedskopi hentes tilbage med {{ui:dashboard.restoreBackup}}.
 
 ## Editoren overblik
 
 ![Editoren med navngivne områder: båndet øverst, visningskuben til venstre med visningsbjælken under, ved siden af statusbeskeden og objektlisten, egenskaberne for den valgte form til højre.](shot:editor-areas)
 
-- **Øverst** er båndet. Det er sorteret efter opgave: {{ui:editor.group.clipboard}}, {{ui:editor.group.history}}, {{ui:editor.group.shapes}}, {{ui:editor.group.visibility}}, {{ui:editor.group.combine}}, {{ui:editor.section.mirrorPattern}}, {{ui:editor.section.splitShape}}, {{ui:editor.section.edgesWalls}}, {{ui:editor.section.surface}}, {{ui:editor.group.arrange}} og {{ui:editor.group.file}}; {{ui:editor.group.help}} sidder over båndet i titelrækken, og huset ved siden af fanerne fører tilbage til startsiden. Når vinduet er for smalt til alle grupper, folder de mindst brugte sammen i én knap under deres navn, med en lille pil i gruppens farve hængende under den: pega på den eller trykke på den, så åbnes gruppens værktøjer under knappen. Foldet {{ui:editor.group.history}} er undtagelsen: dens knap er {{ui:editor.tool.undo}} selv, og kun pilen under den åbner {{ui:editor.tool.redo}} og resten. Knappen for {{ui:editor.group.shapes}} har den samme pil: hvil musen på den, så åbner formbiblioteket, og det lukker igen kort efter, at musen har forladt det, medmindre du klikker på knappen, arbejder i biblioteket eller fastgør det. Nålen øverst til højre, til venstre for forstørrelsesglasset, holder i stedet alle grupper åbne. Hold musen over et ikon for at se dets navn, også når ikonet er nedtonet; {{ui:interactiveHelp.title}} (spørgsmålstegnet under {{ui:editor.group.help}}, eller [[Shift]]+[[F1]]) forklarer dem alle med ét klik og fører videre til deres afsnit i denne vejledning. Hvor du ser et lille spørgsmålstegn, for eksempel i en forms indstillinger, i formbiblioteket eller i værktøjsvinduerne, fører det direkte til det tilsvarende kapitel i denne vejledning. Et gråt ikon siger også, hvad det venter på, for eksempel {{ui:editor.needs.oneBody}} eller {{ui:editor.needs.locked}}. Kan du ikke finde et værktøj? Tryk [[Ctrl]]+[[K]] og skriv dets navn; et tomt design minder dig om det nederst i visningen.
+- **Øverst** er båndet. Det er sorteret efter opgave: {{ui:editor.group.clipboard}}, {{ui:editor.group.history}}, {{ui:editor.group.shapes}}, {{ui:editor.group.visibility}}, {{ui:editor.group.combine}}, {{ui:editor.section.mirrorPattern}}, {{ui:editor.section.splitShape}}, {{ui:editor.section.edgesWalls}}, {{ui:editor.section.surface}}, {{ui:editor.group.arrange}}, {{ui:editor.group.print}} og {{ui:editor.group.file}}; {{ui:editor.group.help}} sidder over båndet i titelrækken, og huset ved siden af fanerne fører tilbage til startsiden. Når vinduet er for smalt til alle grupper, folder de mindst brugte sammen i én knap under deres navn, med en lille pil i gruppens farve hængende under den: pega på den eller trykke på den, så åbnes gruppens værktøjer under knappen. Foldet {{ui:editor.group.history}} er undtagelsen: dens knap er {{ui:editor.tool.undo}} selv, og kun pilen under den åbner {{ui:editor.tool.redo}} og resten. Knappen for {{ui:editor.group.shapes}} har den samme pil: hvil musen på den, så åbner formbiblioteket, og det lukker igen kort efter, at musen har forladt det, medmindre du klikker på knappen, arbejder i biblioteket eller fastgør det. Nålen øverst til højre, til venstre for forstørrelsesglasset, holder i stedet alle grupper åbne. Hold musen over et ikon for at se dets navn, også når ikonet er nedtonet; {{ui:interactiveHelp.title}} (spørgsmålstegnet under {{ui:editor.group.help}}, eller [[Shift]]+[[F1]]) forklarer dem alle med ét klik og fører videre til deres afsnit i denne vejledning. Hvor du ser et lille spørgsmålstegn, for eksempel i en forms indstillinger, i formbiblioteket eller i værktøjsvinduerne, fører det direkte til det tilsvarende kapitel i denne vejledning. Et gråt ikon siger også, hvad det venter på, for eksempel {{ui:editor.needs.oneBody}} eller {{ui:editor.needs.locked}}. Kan du ikke finde et værktøj? Tryk [[Ctrl]]+[[K]] og skriv dets navn; et tomt design minder dig om det nederst i visningen.
 - **I midten** ligger arbejdsplanet. Det er her du placerer former, trækker dem i form og ser resultatet.
 - **Til højre** vises **egenskaberne** for den valgte form: farve, dimensioner, position og hvad ellers der udgør formen. At taste tal er mere nøjagtigt end at trække.
 - **Til venstre** er visningsbjælken med visningskuben over den. De flytter dig rundt i scenen, mere i [Visning og arbejdsplan](chapter:view-and-workplane).
 - **Ved siden af visningsbjælken** åbner **objektlisten** ([[Ctrl]]+[[Shift]]+[[O]]) med alle designets former. Mere i [Valg og arrangering](chapter:select-and-arrange).
-- **Til højre for visningskuben** vises **statusbeskeden**, når layerling har noget at fortælle dig, for eksempel hvad et værktøj venter på. Når der ikke er noget at sige, er den der ikke. Efter et trin som en forening siger den kort, hvad der skete, og tilbyder {{ui:shortcuts.undo}}; {{ui:workspace.showStepNotices}} i indstillingerne slår disse beskeder fra.
-- **Værktøjsvinduer** åbner over arbejdsplanet, når du starter et værktøj som {{ui:editor.tool.fillet}}, {{ui:editor.tool.array}} eller {{ui:editor.tool.hollow}}. Træk dem til side i titellinjen, når de dækker noget.
+- **Øverst til venstre i visningen** vises **statusbeskeden**, når layerling har noget at fortælle dig, for eksempel hvad et værktøj venter på. Når der ikke er noget at sige, er den der ikke. Efter et trin som en forening siger den kort, hvad der skete, og tilbyder {{ui:shortcuts.undo}}; {{ui:workspace.showStepNotices}} i indstillingerne slår disse beskeder fra.
+- **Værktøjsvinduer** åbner over arbejdsplanet, når du starter et værktøj som afrunding, mønster eller udhulning. Træk dem til side i titellinjen, når de dækker noget.
 - **Øverst oppe** skifter du mellem {{ui:editor.modeGeometry}} og {{ui:editor.modeSketch}}, omdøber designet og vælger sprog og farveskema.
 
 ## Knapperne rundt om arbejdsområdet
@@ -51,7 +51,7 @@ Hold musen over en knap for at se dens navn. Er du i tvivl om, hvad en knap gør
 
 ### Farveskema
 
-{{ui:common.theme}} helt øverst bestemmer, hvordan layerling ser ud: som dit system, lyst, mørkt eller grafit.
+{{ui:common.theme}} helt øverst bestemmer, hvordan layerling ser ud: som dit system, lyst, sølv, mørkt eller grafit.
 
 ### Omdøb design
 
@@ -81,9 +81,9 @@ Designets navn ({{ui:confirm.projectName}}) står helt øverst. Klik på det, sk
 
 {{ui:inspector.snapGrid}} nederst i egenskaberne er det trin, flytning og størrelsesændring fanger på. Ved siden af ændrer den lille kontakt **mm | in** enheden. Mere i [Visning og arbejdsplan](chapter:view-and-workplane).
 
-### Enhed: millimeter eller tommer
+### Enhed og skala
 
-Kontakten **mm | in** ved siden af {{ui:inspector.snapGrid}} ændrer enheden, pladens gitter og fangtrinnet for dette design.
+Kontakten **mm | in** ved siden af {{ui:inspector.snapGrid}} ændrer enheden, pladens gitter og fangtrinnet for dette design. Når designet indeholder byggeklodser eller bruger **stud**-enheder, vises en tredje knap **stud** ved siden af. Knappen for den valgte enhed viser den skala, du valgte i indstillingerne (cm, m eller ft i stedet for mm eller in), og værktøjstippet viser hele skalaen, for eksempel 1:10 (centimeter).
 
 ### Sidefoden
 
@@ -93,6 +93,12 @@ Nederst i vinduet: {{ui:dashboard.sponsor}} fører til siden, hvor du kan støtt
 
 På en lille skærm giver {{ui:focusMode.enter}} titellinjen og sidefoden til arbejdet: knappen med de to pile, der peger udad, øverst til højre, [[Ctrl]]+[[Shift]]+[[F]] eller kommandosøgningen slår den til. Båndet rykker op, og visningen når ned til vinduets kant. En lille bjælke under båndet beholder huset til startsiden, fanerne {{ui:editor.modeGeometry}} og {{ui:editor.modeSketch}}, forstørrelsesglasset, indstillingerne og knappen med de to pile, der peger indad, som afslutter fokustilstanden; træk bjælken i dens greb et andet sted hen, et dobbeltklik på grebet sætter den tilbage. layerling husker valget i denne browser, og mens browseren fylder hele skærmen (F11), skifter den selv til fokustilstand.
 Bjælken viser også designets navn; klik på det for at omdøbe designet uden at forlade fokustilstand.
+
+### Eksempel og præsentation
+
+For at se modellen uden editoren omkring tænder [[Ctrl]]+[[Alt]]+[[P]] for {{ui:viewMode.preview}}: båndet, titellinjen, sidefoden, objektlisten, egenskaberne og kamerabjælken forsvinder, og arbejdsplanet med gitteret og visningskuben bliver. [[Ctrl]]+[[Alt]]+[[F]] tænder for {{ui:viewMode.presentation}}: kun modellen er tilbage, uden arbejdsplan og markering, og browseren fylder skærmen, til at vise et design frem eller til et rent skærmbillede. Samme tast, [[Esc]] eller knappen øverst til højre bringer alt tilbage, som det var; begge findes også i kommandosøgningen. De virker også i en åben skitse: I eksemplet tegner du videre, og [[Esc]] afslutter først linjen, værktøjet og markeringen, derefter visningen; præsentationen viser kun tegningen, som kan flyttes og zoomes, uden drejeskiven. I præsentationen drejer [[T]] eller knappen {{ui:viewMode.turntable}} visningen langsomt om modellen, til at vise den frem eller til en kort skærmvideo; træk med musen holder den.
+
+![Forhåndsvisningstilstanden: kun arbejdsplanet med gitter, visningskuben og modellen er tilbage, og knappen Forlad forhåndsvisning øverst til højre.](shot:preview-mode)
 
 ## Din første del
 

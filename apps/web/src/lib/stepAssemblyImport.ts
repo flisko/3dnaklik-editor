@@ -14,6 +14,11 @@ import { importedShapeFromTriangleSoup } from "@/lib/stlImport";
 
 /** More parts than this and the editor's list and the work on each part would drown; the file then comes in as one body. */
 export const MAX_STEP_ASSEMBLY_PARTS = 400;
+// How deep assemblies may nest, and how many entries of the tree are walked, before the file comes in as one body: a
+// tree that refers back to an assembly it lies in, or empty assemblies shared over and over, never reached the cap on
+// parts and walked until the stack ran out (Antigravity round 34; as threemfImport.ts caps its components).
+const MAX_STEP_ASSEMBLY_DEPTH = 32;
+const MAX_STEP_ASSEMBLY_VISITS = 20_000;
 
 type Matrix = number[];
 
@@ -34,6 +39,12 @@ function multiply(a: Matrix, b: Matrix): Matrix {
 
 function boxDiagonal(box: { xmin: number; xmax: number; ymin: number; ymax: number; zmin: number; zmax: number }) {
   return Math.hypot(box.xmax - box.xmin, box.ymax - box.ymin, box.zmax - box.zmin);
+}
+
+/** Whether a 3x4 placement mirrors (its turning part has a negative determinant). */
+export function stepMatrixMirrors(m: Matrix) {
+  const det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
+  return det < 0;
 }
 
 function translation(x: number, y: number, z: number): Matrix {
@@ -91,15 +102,22 @@ export async function importedStepFileWithXcaf(fileName: string, buffer: ArrayBu
   const kernel = occtKernel();
   if (!kernel || typeof kernel.importXCAFFromSTEP !== "function") return null;
   const text = new TextDecoder().decode(buffer);
-  const doc = kernel.importXCAFFromSTEP(text);
   const bodyColors = stepBodyColors(text);
+  const doc = kernel.importXCAFFromSTEP(text);
   type Leaf = { name: string; path: StepAssemblyLevel[]; shape: NonNullable<ReturnType<typeof doc.getLabelInfo>["shapeHandle"]>; matrix: Matrix; color?: string };
   const leaves: Leaf[] = [];
   const handles: Array<Leaf["shape"]> = [];
   let assemblies = 0;
+  let visits = 0;
+  let unwalkable = false;
   try {
-    const walk = (label: ReturnType<typeof doc.getRoots>[number], parent: Matrix, path: StepAssemblyLevel[]) => {
-      if (leaves.length > MAX_STEP_ASSEMBLY_PARTS) return;
+    type Label = ReturnType<typeof doc.getRoots>[number];
+    const walk = (label: Label, parent: Matrix, path: StepAssemblyLevel[], above: ReadonlySet<Label> = new Set()) => {
+      if (unwalkable || leaves.length > MAX_STEP_ASSEMBLY_PARTS) return;
+      if ((visits += 1) > MAX_STEP_ASSEMBLY_VISITS || above.size > MAX_STEP_ASSEMBLY_DEPTH) {
+        unwalkable = true;
+        return;
+      }
       const info = doc.getLabelInfo(label);
       if (info.shapeHandle) handles.push(info.shapeHandle);
       const referred = info.isComponent ? doc.getReferredLabel(label) : null;
@@ -110,15 +128,20 @@ export async function importedStepFileWithXcaf(fileName: string, buffer: ArrayBu
       const name = (info.name || targetInfo.name || "").trim();
       const children = doc.getChildren(target);
       if (children.length) {
+        if (above.has(target)) {
+          unwalkable = true;
+          return;
+        }
         const inside = [...path, { key: (assemblies += 1), name }];
-        children.forEach((child) => walk(child, matrix, inside));
+        const within = new Set(above).add(target);
+        children.forEach((child) => walk(child, matrix, inside, within));
         return;
       }
       if (!targetInfo.shapeHandle) return;
       const color = info.hasColor ? hexColor(info.color) : targetInfo.hasColor ? hexColor(targetInfo.color) : undefined;
       const pieces = bodiesOf(targetInfo.shapeHandle);
       // The colours the file gives the bodies themselves, which the document leaves out; one per body, in their order.
-      const colors = bodyColors.get(targetInfo.name || info.name);
+      const colors = bodyColors.get(targetInfo.name) ?? bodyColors.get(info.name);
       const bodyColor = (index: number) =>
         colors?.length === pieces.length ? colors[index] : colors && new Set(colors).size === 1 ? colors[0] : undefined;
       pieces.forEach((shape, index) =>
@@ -128,32 +151,44 @@ export async function importedStepFileWithXcaf(fileName: string, buffer: ArrayBu
     // as surface models (#830: 85 entries holding 390 bodies, the screws of a part under one entry). Each becomes a part.
     const bodiesOf = (shape: Leaf["shape"]): Array<Leaf["shape"]> => {
       const solids = kernel.getSubShapes(shape, "solid");
-      handles.push(...solids);
+      for (const solid of solids) handles.push(solid);
       if (solids.length > 1) return solids;
       if (solids.length === 0) {
         const shells = kernel.getSubShapes(shape, "shell");
-        handles.push(...shells);
+        for (const shell of shells) handles.push(shell);
         if (shells.length > 1) return shells;
       }
       return [shape];
     };
     doc.getRoots().forEach((root) => walk(root, Z_UP_TO_Y_UP, []));
-    if (leaves.length < 1 || leaves.length > MAX_STEP_ASSEMBLY_PARTS) return null;
+    if (unwalkable || leaves.length < 1 || leaves.length > MAX_STEP_ASSEMBLY_PARTS) return null;
 
     // A leaf in its place, meshed as one triangle soup, and its exact body recentred as the mesh is (x and z centred, the
     // bottom at y = 0), so a STEP export hands it back exactly. Null when it has no triangles.
     const meshed = (leaf: Leaf, single: boolean) => {
-      const placed = kernel.located(leaf.shape, leaf.matrix);
+      // A mirrored instance (a left part placed as the mirror of the right one) put on as a location keeps its faces as
+      // they were and reads inside out: negative volume, triangles wound inward (Antigravity round 38). It is rebuilt
+      // the right way out; every other instance keeps the location and shares its geometry.
+      const placed = stepMatrixMirrors(leaf.matrix) ? kernel.transform(leaf.shape, leaf.matrix) : kernel.located(leaf.shape, leaf.matrix);
       handles.push(placed);
       // One body alone is meshed as finely as the plain read did it; the parts of an assembly as they always were.
       const mesh = single ? kernel.tessellate(placed, plainReadDeflection(boxDiagonal(kernel.getBoundingBox(placed, true)))) : kernel.tessellate(placed);
       if (mesh.triangleCount === 0) return null;
-      const positions: number[] = [];
-      const normals: number[] = [];
+      // Normals only where the kernel gave one per corner, as the plain STEP read takes them: missing ones would be
+      // read as NaN, and a mesh without normals has them worked out from its triangles.
+      const hasNormals = mesh.normals.length === mesh.positions.length;
+      const positions = new Array<number>(mesh.indices.length * 3);
+      const normals = new Array<number>(hasNormals ? mesh.indices.length * 3 : 0);
       for (let index = 0; index < mesh.indices.length; index += 1) {
         const vertex = mesh.indices[index] * 3;
-        positions.push(mesh.positions[vertex], mesh.positions[vertex + 1], mesh.positions[vertex + 2]);
-        normals.push(mesh.normals[vertex], mesh.normals[vertex + 1], mesh.normals[vertex + 2]);
+        positions[index * 3] = mesh.positions[vertex];
+        positions[index * 3 + 1] = mesh.positions[vertex + 1];
+        positions[index * 3 + 2] = mesh.positions[vertex + 2];
+        if (hasNormals) {
+          normals[index * 3] = mesh.normals[vertex];
+          normals[index * 3 + 1] = mesh.normals[vertex + 1];
+          normals[index * 3 + 2] = mesh.normals[vertex + 2];
+        }
       }
       let minX = Infinity, maxX = -Infinity, minY = Infinity, minZ = Infinity, maxZ = -Infinity;
       for (let index = 0; index < positions.length; index += 3) {

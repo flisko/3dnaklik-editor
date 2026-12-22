@@ -13,6 +13,7 @@ import { normalizeTorusAngle, torusCavityRadius, torusIsFullSolid, torusRadii, t
 import { createGearGeometry } from "@/lib/gearGeometry";
 import { createHirthGeometry } from "@/lib/hirthGeometry";
 import { createPattiesGeometry } from "@/lib/pattiesGeometry";
+import { createBearingGeometry } from "@/lib/bearingGeometry";
 import { createPulleyGeometry } from "@/lib/pulleyGeometry";
 import { createFinishingWasherGeometry } from "@/lib/finishingWasherGeometry";
 import { createStarGeometry } from "@/lib/starGeometry";
@@ -20,8 +21,17 @@ import { createHeartGeometry } from "@/lib/heartGeometry";
 import { createCrescentGeometry } from "@/lib/crescentGeometry";
 import { createSectorGeometry } from "@/lib/sectorGeometry";
 import { createCoveGeometry } from "@/lib/coveGeometry";
-import { createArchPartGeometry } from "@/lib/archPartShape";
+import { archPartIndexedBody, createArchPartGeometry } from "@/lib/archPartShape";
 import { createPictureFrameGeometry } from "@/lib/pictureFrameShape";
+import { createWindowFrameGeometry } from "@/lib/windowFrameGeometry";
+import { createVesaPlateGeometry } from "@/lib/vesaPlate";
+import { createPipeClampGeometry, pipeClampNeedsKernel } from "@/lib/pipeClamp";
+import { createCagedLadderGeometry } from "@/lib/cagedLadderGeometry";
+import { createEntryStairsGeometry } from "@/lib/entryStairsGeometry";
+import { createGratingPlatformGeometry } from "@/lib/gratingPlatformGeometry";
+import { createBrickGeometry } from "@/lib/brickGeometry";
+import { createBrailleGeometry } from "@/lib/brailleGeometry";
+import { isLiblouisLoaded } from "@/lib/brailleLiblouis";
 import { createSlotGeometry } from "@/lib/slotGeometry";
 import { createDovetailGeometry } from "@/lib/dovetailGeometry";
 import { createSkadisGeometry } from "@/lib/skadisGeometry";
@@ -29,10 +39,11 @@ import { createLoftGeometry } from "@/lib/loftGeometry";
 import { createHingeGeometry } from "@/lib/hingeGeometry";
 import { createGridfinityGeometry, gridfinityLabelTextGiven } from "@/lib/gridfinityGeometry";
 import { gridfinityLabelLetters } from "@/lib/gridfinityLabelText";
-import { customFontRevision, textFontsLoaded } from "@/lib/textFonts";
+import { customFontRevision, fontChangeCount, textFontsLoaded } from "@/lib/textFonts";
 import { createKnurlGeometry } from "@/lib/knurlGeometry";
 import { fittedVaseMesh } from "@/lib/vaseShape";
 import { createTeardropGeometry } from "@/lib/teardropGeometry";
+import { createKeyholeGeometry } from "@/lib/keyholeShape";
 import { createPortGeometry } from "@/lib/portGeometry";
 import { createScrewHoleGeometry } from "@/lib/screwHoleGeometry";
 import { shapeDrillPointAngle, shapeDrillPointLength } from "@/lib/drillPoint";
@@ -41,6 +52,7 @@ import { shapeBoxFrame } from "@/lib/boxFrame";
 import { createBoxFrameWithEndsGeometry } from "@/lib/boxFrameEnds";
 import { shapeCylinderSlice } from "@/lib/cylinderAngle";
 import { createHoneycombGeometry } from "@/lib/honeycombGeometry";
+import { createProfiledTubeGeometry, tubeProfilesOf, tubeUsesProfiledGeometry } from "@/lib/tubeProfile";
 import { createRoundedBoxGeometry, DEFAULT_ROUNDED_BOX_QUALITY } from "@/lib/roundedBoxGeometry";
 import { createBentTubeGeometry } from "@/lib/bentTubeGeometry";
 import { createPrismGeometry } from "@/lib/prismGeometry";
@@ -49,6 +61,10 @@ import { createRoundedPolygonGeometry } from "@/lib/roundedPolygonGeometry";
 import { shapeHasAlongDeform, slopeMesh } from "@/lib/slopeAlong";
 import { createBooleanHalfSphereGeometry, createBooleanHollowCylinderGeometry, createBooleanRoundRoofGeometry, createParaboloidGeometry } from "@/lib/roundBodyGeometry";
 import { createCurvedConeGeometry } from "@/lib/curvedCone";
+import { createFlaredShapeGeometry } from "@/lib/flaredShapeGeometry";
+import { shapeFlare } from "@/lib/shapeFlare";
+import { createHeadGeometry } from "@/lib/headShape";
+import { createTrapezohedronGeometry } from "@/lib/trapezohedronShape";
 import { createScrewBossGeometry } from "@/lib/screwBoss";
 import { createSnapFitGeometry } from "@/lib/snapFit";
 import { createLatchGeometry } from "@/lib/latchShape";
@@ -62,7 +78,7 @@ import { loadedManifoldRuntime, rememberManifoldRuntime, setManifoldLoader } fro
 import { meshForTwist, twistBandCount } from "@/lib/heightSlices";
 import { groupedContentScale, groupedPartSizeScale, scaleGroupedVertices } from "@/lib/groupScale";
 import { quaternionForShape } from "@/lib/geometryRotation";
-import { canonicalizeShape, deformsAboutOrigin, extrudeTwistPivot, meshYawDegrees, mirroredAxisCount, mirrorSign, preservesEdgeTreatmentSize, resizedImportedMeshPositions, resizedShapeSize, shapeDepth, shapeExtrudeDeformAt, shapeHasExtrudeDeform, shapeHasTaper, shapeTaperScaleAt, shapeWidth } from "@/lib/workplaneShapes";
+import { canonicalizeShape, deformsAboutOrigin, extrudeTwistPivot, meshYawDegrees, mirroredAxisCount, mirrorSign, preservesEdgeTreatmentSize, shapeHasShapeDeform, resizedImportedMeshPositions, resizedShapeSize, shapeDepth, shapeExtrudeDeformAt, shapeHasExtrudeDeform, shapeHasTaper, shapeTaperScaleAt, shapeWidth } from "@/lib/workplaneShapes";
 import type { WorkplaneShape } from "@/types/layerling";
 
 export type Vec3 = [number, number, number];
@@ -175,8 +191,13 @@ export function deformFrameOf(vertices: readonly Vec3[]): DeformFrame | undefine
   return { minY, maxY, centerX: (minX + maxX) / 2, centerZ: (minZ + maxZ) / 2 };
 }
 
-export function transformMesh(mesh: MeshData, shape: WorkplaneShape, frame?: DeformFrame): MeshData {
-  const centerY = shape.height / 2;
+/**
+ * What a body's taper, twist and lean do to a point of its mesh, before it is turned and placed: `at` moves a point,
+ * `turnAt` is how far the twist turns the height of that point (radians). `frame` is the extent they work over, left
+ * out the extent of `vertices`. transformMesh deforms every vertex with it; keep-shape zones (keepShapeZone.ts) use it to
+ * move a protected part as a whole.
+ */
+export function extrudeDeformOf(shape: WorkplaneShape, vertices: readonly Vec3[], frame?: DeformFrame) {
   const tapered = shapeHasTaper(shape);
   const deformed = shapeHasExtrudeDeform(shape);
   let minLocalY = 0;
@@ -185,43 +206,25 @@ export function transformMesh(mesh: MeshData, shape: WorkplaneShape, frame?: Def
   // viewport does; a star or a heart is not centred on its origin.
   let deformCenterX = 0;
   let deformCenterZ = 0;
-  if ((tapered || deformed) && mesh.vertices.length) {
-    const extent = frame ?? deformFrameOf(mesh.vertices as Vec3[])!;
+  if ((tapered || deformed) && vertices.length) {
+    const extent = frame ?? deformFrameOf(vertices)!;
     minLocalY = extent.minY;
     maxLocalY = extent.maxY;
     deformCenterX = extent.centerX;
     deformCenterZ = extent.centerZ;
-    // A star turns about its own middle, not about the middle of its box (#476).
-    if (deformsAboutOrigin(shape.kind)) {
+    // A star (#476) or a cut-back circle/ring (#2688) deforms about its own middle, not about the middle of its box.
+    if (deformsAboutOrigin(shape)) {
       deformCenterX = 0;
       deformCenterZ = 0;
     }
   }
   const taperHeight = Math.max(1e-6, maxLocalY - minLocalY);
-  // A twist needs vertices partway up to turn: cut the mesh into bands first, as the viewport does (#184).
-  const bands = deformed ? twistBandCount(shape.extrudeTwist ?? 0) : 1;
-  if (bands > 1 && mesh.vertices.length) {
-    const sliced = meshForTwist(mesh.vertices as Vec3[], mesh.faces as Array<[number, number, number]>, minLocalY, maxLocalY, shape.extrudeTwist ?? 0);
-    mesh = { ...mesh, vertices: sliced.vertices, faces: sliced.faces };
-  }
-  const matrix = new THREE.Matrix4().makeRotationFromEuler(
-    new THREE.Euler(
-      THREE.MathUtils.degToRad(shape.rotationX ?? 0),
-      THREE.MathUtils.degToRad(meshYawDegrees(shape)),
-      THREE.MathUtils.degToRad(shape.rotationZ ?? 0),
-      "XYZ",
-    ),
-  );
-  const mirrorX = mirrorSign(shape.mirrorX);
-  const mirrorY = mirrorSign(shape.mirrorY);
-  const mirrorZ = mirrorSign(shape.mirrorZ);
-  const reversedWinding = mirroredAxisCount(shape) % 2 === 1;
   // A body with a rotation pivot of its own twists about the vertical through it, not about its middle.
   // Relative to the middle the taper works about, like localX and localZ below.
   const twistPivot = deformed ? extrudeTwistPivot(shape) : undefined;
   const pivotX = twistPivot ? twistPivot.x - deformCenterX : 0;
   const pivotZ = twistPivot ? twistPivot.z - deformCenterZ : 0;
-  const local = mesh.vertices.map(([x, y, z]) => {
+  const at = ([x, y, z]: readonly [number, number, number]): Vec3 => {
     const normalizedHeight = (y - minLocalY) / taperHeight;
     const widthScale = tapered ? shapeTaperScaleAt(shape, normalizedHeight, "width") : 1;
     const depthScale = tapered ? shapeTaperScaleAt(shape, normalizedHeight, "depth") : 1;
@@ -238,22 +241,92 @@ export function transformMesh(mesh: MeshData, shape: WorkplaneShape, frame?: Def
       localX = twistedX + deform.offsetX;
       localZ = twistedZ + deform.offsetZ;
     }
-    localX += deformCenterX;
-    localZ += deformCenterZ;
-    return [localX, y, localZ] as Vec3;
-  });
+    return [localX + deformCenterX, y, localZ + deformCenterZ];
+  };
+  const turnAt = (y: number) => (deformed ? shapeExtrudeDeformAt(shape, (y - minLocalY) / taperHeight).twistRadians : 0);
+  return { at, turnAt, minY: minLocalY, maxY: maxLocalY };
+}
+
+/** Where a point of the body's own mesh (after its taper and twist) lands in the design: mirrored, turned and placed. */
+export function shapePlacementOf(shape: WorkplaneShape) {
+  const centerY = shape.height / 2;
+  const matrix = new THREE.Matrix4().makeRotationFromEuler(
+    new THREE.Euler(
+      THREE.MathUtils.degToRad(shape.rotationX ?? 0),
+      THREE.MathUtils.degToRad(meshYawDegrees(shape)),
+      THREE.MathUtils.degToRad(shape.rotationZ ?? 0),
+      "XYZ",
+    ),
+  );
+  const inverse = matrix.clone().invert();
+  const mirrorX = mirrorSign(shape.mirrorX);
+  const mirrorY = mirrorSign(shape.mirrorY);
+  const mirrorZ = mirrorSign(shape.mirrorZ);
+  const place = ([localX, y, localZ]: readonly [number, number, number]): Vec3 => {
+    const vertex = new THREE.Vector3(localX * mirrorX, (y - centerY) * mirrorY, localZ * mirrorZ).applyMatrix4(matrix);
+    return [vertex.x + shape.x, vertex.y + (shape.elevation ?? 0) + centerY, vertex.z + shape.z];
+  };
+  const unplace = ([x, y, z]: readonly [number, number, number]): Vec3 => {
+    const vertex = new THREE.Vector3(x - shape.x, y - (shape.elevation ?? 0) - centerY, z - shape.z).applyMatrix4(inverse);
+    return [vertex.x * mirrorX, vertex.y * mirrorY + centerY, vertex.z * mirrorZ];
+  };
+  return { place, unplace };
+}
+
+export function transformMesh(mesh: MeshData, shape: WorkplaneShape, frame?: DeformFrame): MeshData {
+  const deformed = shapeHasExtrudeDeform(shape);
+  const extent = frame ?? (mesh.vertices.length ? deformFrameOf(mesh.vertices as Vec3[]) : undefined);
+  // A twist needs vertices partway up to turn: cut the mesh into bands first, as the viewport does (#184).
+  const bands = deformed ? twistBandCount(shape.extrudeTwist ?? 0) : 1;
+  if (bands > 1 && mesh.vertices.length && extent) {
+    const sliced = meshForTwist(mesh.vertices as Vec3[], mesh.faces as Array<[number, number, number]>, extent.minY, extent.maxY, shape.extrudeTwist ?? 0);
+    mesh = { ...mesh, vertices: sliced.vertices, faces: sliced.faces };
+  }
+  const deform = extrudeDeformOf(shape, mesh.vertices as Vec3[], extent);
+  const { place } = shapePlacementOf(shape);
+  const reversedWinding = mirroredAxisCount(shape) % 2 === 1;
+  const local = mesh.vertices.map((vertex) => deform.at(vertex as Vec3));
   // A slope along (slopeAlong.ts) lowers the top towards one end, after the taper and the twist, as the viewport does.
   const sloped = shapeHasAlongDeform(shape)
     ? slopeMesh(local, mesh.faces as Array<[number, number, number]>, shape)
     : { vertices: local, faces: mesh.faces as Array<[number, number, number]> };
   return {
     ...mesh,
-    vertices: sloped.vertices.map(([localX, y, localZ]) => {
-      const vertex = new THREE.Vector3(localX * mirrorX, (y - centerY) * mirrorY, localZ * mirrorZ).applyMatrix4(matrix);
-      return [vertex.x + shape.x, vertex.y + (shape.elevation ?? 0) + centerY, vertex.z + shape.z] as Vec3;
-    }),
+    vertices: sloped.vertices.map((vertex) => place(vertex)),
     faces: reversedWinding ? sloped.faces.map(([a, b, c]) => [a, c, b] as [number, number, number]) : sloped.faces,
   };
+}
+
+/**
+ * A building part's body as the kernel joined it, its triangles sharing their points (archPartIndexedBody), with the
+ * placement meshForShape gives its triangles as a matrix: `points` three numbers each in its own frame as the kernel
+ * made them, `corners` three per triangle. The kernel turns it itself, without the points going through 32 bits on the
+ * way (where its hair-thin triangles fold over). Null for any other shape, a part the kernel has not joined yet, or
+ * one with a taper, twist, slope or flare.
+ */
+export function archPartBodyAndPlacement(shape: WorkplaneShape): { points: Float32Array; corners: Uint32Array; placement: THREE.Matrix4 } | null {
+  if (shape.kind !== "archPart" || shapeHasShapeDeform(shape) || shapeFlare(shape)) return null;
+  const body = archPartIndexedBody(shape);
+  if (!body) return null;
+  const [sx, sy, sz] = body.stretch;
+  // Standing on y = 0, as bufferGeometryToMeshData sets every shape's mesh down.
+  let minY = Infinity;
+  for (let i = 1; i < body.points.length; i += 3) minY = Math.min(minY, body.points[i] * sy);
+  // shapePlacementOf as a matrix: mirrored about the middle of its height, turned, then moved to its place; before
+  // that the box's stretch and the setting down, so that the points stay as the kernel made them.
+  const centerY = shape.height / 2;
+  const placement = new THREE.Matrix4()
+    .makeTranslation(shape.x, (shape.elevation ?? 0) + centerY, shape.z)
+    .multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(
+      THREE.MathUtils.degToRad(shape.rotationX ?? 0),
+      THREE.MathUtils.degToRad(meshYawDegrees(shape)),
+      THREE.MathUtils.degToRad(shape.rotationZ ?? 0),
+      "XYZ",
+    )))
+    .multiply(new THREE.Matrix4().makeScale(mirrorSign(shape.mirrorX), mirrorSign(shape.mirrorY), mirrorSign(shape.mirrorZ)))
+    .multiply(new THREE.Matrix4().makeTranslation(0, -centerY - minY, 0))
+    .multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
+  return { points: body.points, corners: body.corners, placement };
 }
 
 function boxMesh(shape: WorkplaneShape): MeshData {
@@ -440,6 +513,10 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
   const size = Math.min(width, depth);
   let geometry: THREE.BufferGeometry | null = null;
 
+  // A flared shape (shapeFlare.ts): its outline pushed up and run out at the foot and top, built at its size.
+  const flared = createFlaredShapeGeometry(shape);
+  if (flared) return bufferGeometryToMeshData(sanitizeName(shape.name), flared);
+
   switch (shape.kind) {
     case "box":
       geometry = shape.radius && shape.radius > 0
@@ -482,7 +559,10 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
       break;
     }
     case "pyramid":
-      geometry = createPyramidGeometry(width, height, depth, shape.sides ?? 4, shape.topWidth, shape.topDepth);
+      geometry = createPyramidGeometry(width, height, depth, shape.sides ?? 4, shape.topWidth, shape.topDepth, shape.pyramidCentred);
+      break;
+    case "trapezohedron":
+      geometry = createTrapezohedronGeometry(width, height, depth, shape.sides);
       break;
     case "roof":
       geometry = createBooleanRoofGeometry(width, height, depth);
@@ -511,12 +591,20 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
     case "rib":
       geometry = createRibGeometry({ ...shape, width, depth, height });
       break;
+    case "head":
+      geometry = createHeadGeometry(width, height, depth, shape.headCrown, shape.headJaw, shape.headNeck, shape.headTop, roundSideCount(shape.sides, width, depth), shape.headNeckStraight);
+      break;
     case "torus":
       geometry = createBooleanTorusGeometry(width, height, depth, shape);
       break;
     case "ring":
     case "tube":
-      geometry = createBooleanHollowCylinderGeometry(width, height, depth, shape.bevel ?? 4, roundSideCount(shape.sides, width, depth));
+      if (tubeUsesProfiledGeometry(shape)) {
+        const { profile, innerProfile } = tubeProfilesOf(shape);
+        geometry = createProfiledTubeGeometry(width, height, depth, shape.bevel ?? 4, roundSideCount(shape.sides, width, depth), profile, innerProfile);
+      } else {
+        geometry = createBooleanHollowCylinderGeometry(width, height, depth, shape.bevel ?? 4, roundSideCount(shape.sides, width, depth));
+      }
       break;
     case "star":
       geometry = createStarGeometry({
@@ -547,6 +635,7 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         sectorAngle: shape.sectorAngle,
         sectorInnerDiameter: shape.sectorInnerDiameter,
         sectorEndRadius: shape.sectorEndRadius,
+        sides: shape.sides,
       });
       break;
     case "crescent":
@@ -579,6 +668,9 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
     case "teardrop":
       geometry = createTeardropGeometry({ width, depth, height, sides: roundSideCount(shape.sides, width, depth) });
       break;
+    case "keyhole":
+      geometry = createKeyholeGeometry({ width, depth, height, keyholeShank: shape.keyholeShank, keyholeLip: shape.keyholeLip, sides: roundSideCount(shape.sides, width, width) });
+      break;
     case "port":
       geometry = createPortGeometry({ width, depth, height, cornerFillet: shape.cornerFillet, portProfile: shape.portProfile });
       break;
@@ -587,12 +679,17 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
       break;
     case "vase": {
       // The triangles as they are: the shaded geometry's normals cost twice the vase itself here, for nothing.
-      const { positions } = fittedVaseMesh({ width, depth, height, vase: shape.vase });
+      const { vertices: meshVerts, indices } = fittedVaseMesh({ width, depth, height, vase: shape.vase });
       const vertices: Vec3[] = [];
       const faces: [number, number, number][] = [];
-      for (let i = 0; i + 8 < positions.length; i += 9) {
+      for (let i = 0; i + 2 < indices.length; i += 3) {
+        const a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
         const base = vertices.length;
-        vertices.push([positions[i], positions[i + 1], positions[i + 2]], [positions[i + 3], positions[i + 4], positions[i + 5]], [positions[i + 6], positions[i + 7], positions[i + 8]]);
+        vertices.push(
+          [meshVerts[a], meshVerts[a + 1], meshVerts[a + 2]],
+          [meshVerts[b], meshVerts[b + 1], meshVerts[b + 2]],
+          [meshVerts[c], meshVerts[c + 1], meshVerts[c + 2]],
+        );
         faces.push([base, base + 1, base + 2]);
       }
       return { name: sanitizeName(shape.name), vertices, faces };
@@ -638,6 +735,7 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         gridfinityLargePlate: shape.gridfinityLargePlate,
         gridfinitySwallowtail: shape.gridfinitySwallowtail,
         gridfinitySwallowtailCorners: shape.gridfinitySwallowtailCorners,
+        gridfinityTrayRim: shape.gridfinityTrayRim,
         gridfinityClipNotches: shape.gridfinityClipNotches,
         gridfinityHalfCells: shape.gridfinityHalfCells,
         gridfinityPuzzle: shape.gridfinityPuzzle,
@@ -662,6 +760,16 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         gridfinityLabelRightOffset: shape.gridfinityLabelRightOffset,
         gridfinityLabelCorner: shape.gridfinityLabelCorner,
         gridfinityLabelCornerSize: shape.gridfinityLabelCornerSize,
+        gridfinityLabelSwap: shape.gridfinityLabelSwap,
+        gridfinityLabelOutsideBack: shape.gridfinityLabelOutsideBack,
+        gridfinityLabelOutsideFront: shape.gridfinityLabelOutsideFront,
+        gridfinityLabelOutsideLeft: shape.gridfinityLabelOutsideLeft,
+        gridfinityLabelOutsideRight: shape.gridfinityLabelOutsideRight,
+        gridfinityLabelWedgeAngle: shape.gridfinityLabelWedgeAngle,
+        gridfinityLabelWedgePullBack: shape.gridfinityLabelWedgePullBack,
+        gridfinityLabelWedgePullFront: shape.gridfinityLabelWedgePullFront,
+        gridfinityLabelWedgePullLeft: shape.gridfinityLabelWedgePullLeft,
+        gridfinityLabelWedgePullRight: shape.gridfinityLabelWedgePullRight,
         gridfinityLabelBackText: shape.gridfinityLabelBackText,
         gridfinityLabelFrontText: shape.gridfinityLabelFrontText,
         gridfinityLabelLeftText: shape.gridfinityLabelLeftText,
@@ -677,6 +785,7 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         gridfinityOpenLeft: shape.gridfinityOpenLeft,
         gridfinityOpenRight: shape.gridfinityOpenRight,
         gridfinityLipChamfer: shape.gridfinityLipChamfer,
+        gridfinityLipStoppers: shape.gridfinityLipStoppers,
         gridfinityWallThickness: shape.gridfinityWallThickness,
         gridfinityPaddingBack: shape.gridfinityPaddingBack,
         gridfinityPaddingFront: shape.gridfinityPaddingFront,
@@ -732,6 +841,7 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         skadisTip: shape.skadisTip,
         skadisOpening: shape.skadisOpening,
         skadisForkGap: shape.skadisForkGap,
+        skadisSnapLock: shape.skadisSnapLock,
         skadisPart: shape.skadisPart,
         skadisWall: shape.skadisWall,
         skadisFloor: shape.skadisFloor,
@@ -745,8 +855,23 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         skadisNotchLeft: shape.skadisNotchLeft,
         skadisNotchFront: shape.skadisNotchFront,
         skadisNotchRight: shape.skadisNotchRight,
+        skadisHookEveryRow: shape.skadisHookEveryRow,
         skadisNotchWidth: shape.skadisNotchWidth,
         skadisNotchDepth: shape.skadisNotchDepth,
+        skadisSlotChamfer: shape.skadisSlotChamfer,
+        skadisSplitBed: shape.skadisSplitBed,
+        skadisScrewSpacing: shape.skadisScrewSpacing,
+        skadisScrewSize: shape.skadisScrewSize,
+        skadisDividersX: shape.skadisDividersX,
+        skadisDividersZ: shape.skadisDividersZ,
+        skadisDividerThickness: shape.skadisDividerThickness,
+        skadisDividerHeight: shape.skadisDividerHeight,
+        skadisDividerInsert: shape.skadisDividerInsert,
+        skadisOpenEdges: shape.skadisOpenEdges,
+        skadisRailSlot: shape.skadisRailSlot,
+        skadisBoardPattern: shape.skadisBoardPattern,
+        skadisPatternRib: shape.skadisPatternRib,
+        tClipSeatCut: shape.tClipSeatCut,
       });
       break;
     case "gear":
@@ -760,7 +885,9 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         centerHoleSize: shape.centerHoleSize,
         boreForm: shape.boreForm,
         boreFlat: shape.boreFlat,
+        boreTeeth: shape.boreTeeth,
         boreClearance: shape.boreClearance,
+        boreRotation: shape.boreRotation,
         gearType: shape.gearType,
         gearRim: shape.gearRim,
         helixAngle: shape.helixAngle,
@@ -771,6 +898,12 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         gearProfile: shape.gearProfile,
         gearPressureAngle: shape.gearPressureAngle,
         gearBacklash: shape.gearBacklash,
+        wormStarts: shape.wormStarts,
+        wormDiameterFactor: shape.wormDiameterFactor,
+        wormHand: shape.wormHand,
+        wormThroated: shape.wormThroated,
+        ratchetToothDepth: shape.ratchetToothDepth,
+        ratchetDirection: shape.ratchetDirection,
       });
       break;
     case "hirth":
@@ -781,6 +914,9 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
       break;
     case "pulley":
       geometry = createPulleyGeometry(shape);
+      break;
+    case "bearing":
+      geometry = createBearingGeometry(shape);
       break;
     case "honeycomb":
       geometry = createHoneycombGeometry({
@@ -800,6 +936,7 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         bentTubeProfile: shape.bentTubeProfile,
         bentTubeInnerProfile: shape.bentTubeInnerProfile,
         bentTubeSize: shape.bentTubeSize,
+        bentTubeProfileWidth: shape.bentTubeProfileWidth,
         bentTubeWall: shape.bentTubeWall,
         bentTubeQuality: shape.bentTubeQuality,
         bentTubeSegments: shape.bentTubeSegments,
@@ -846,6 +983,10 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
         threadChamferBottom: shape.threadChamferBottom,
         threadHeadChamfer: shape.threadHeadChamfer,
         threadHeadDiameter: shape.threadHeadDiameter,
+        threadNutSize: shape.threadNutSize,
+        threadWingWidth: shape.threadWingWidth,
+        threadKnobLobes: shape.threadKnobLobes,
+        threadKnobNotch: shape.threadKnobNotch,
         threadDrive: shape.threadDrive,
         threadDriveSize: shape.threadDriveSize,
         threadDriveDepth: shape.threadDriveDepth,
@@ -877,6 +1018,30 @@ function geometryMeshForShape(shape: WorkplaneShape): MeshData | null {
     case "archPart":
       // As a body for the other tools: the pieces joined, without the open bits the kernel could not take.
       geometry = createArchPartGeometry(shape, false);
+      break;
+    case "windowFrame":
+      geometry = createWindowFrameGeometry({ ...shape, width, depth, height });
+      break;
+    case "vesaPlate":
+      geometry = createVesaPlateGeometry({ ...shape, width, depth, height });
+      break;
+    case "pipeClamp":
+      geometry = createPipeClampGeometry({ ...shape, width, depth, height });
+      break;
+    case "cagedLadder":
+      geometry = createCagedLadderGeometry({ ...shape, width, depth, height });
+      break;
+    case "entryStairs":
+      geometry = createEntryStairsGeometry({ ...shape, width, depth, height });
+      break;
+    case "gratingPlatform":
+      geometry = createGratingPlatformGeometry({ ...shape, width, depth, height });
+      break;
+    case "brick":
+      geometry = createBrickGeometry({ ...shape, width, depth, height });
+      break;
+    case "braille":
+      geometry = createBrailleGeometry({ ...shape, width, depth, height });
       break;
     case "pictureFrame":
       geometry = createPictureFrameGeometry(shape);
@@ -925,7 +1090,7 @@ export function meshReachAlong(mesh: Pick<MeshData, "vertices">, direction: { x:
  * depth stretch by the length each of its own axes gets (a thread lying on its side has them on other axes), and its
  * place stretches with the group. The same sizes Ungroup gives it, so the group shows what opening it would.
  */
-function groupedThreadAtStretch(thread: WorkplaneShape, [sx, sy, sz]: readonly [number, number, number]): WorkplaneShape {
+export function groupedThreadAtStretch(thread: WorkplaneShape, [sx, sy, sz]: readonly [number, number, number]): WorkplaneShape {
   const quaternion = quaternionForShape(thread);
   const axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
     .map((axis) => axis.applyQuaternion(quaternion).toArray() as [number, number, number]) as [[number, number, number], [number, number, number], [number, number, number]];
@@ -945,6 +1110,48 @@ function groupedThreadAtStretch(thread: WorkplaneShape, [sx, sy, sz]: readonly [
   });
 }
 
+const cutterMeshPads = new WeakMap<WorkplaneShape, { y: number; z: number }>();
+
+/**
+ * Marks a padded cutter copy so `meshForShape` pads its built local mesh symmetrically along local Y (and
+ * optionally local Z) instead of mutating generator dimensions before building the mesh.
+ */
+export function markCutterMeshPad(shape: WorkplaneShape, y: number, z = 0): WorkplaneShape {
+  cutterMeshPads.set(shape, { y, z });
+  return shape;
+}
+
+function padCutterLocalMesh(mesh: MeshData, shape: WorkplaneShape): MeshData {
+  const pad = cutterMeshPads.get(shape);
+  if (!pad || mesh.vertices.length === 0) return mesh;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (let i = 0; i < mesh.vertices.length; i += 1) {
+    const [, y, z] = mesh.vertices[i];
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  const padY = pad.y > 0 && maxY - minY > 1e-6 ? pad.y : 0;
+  const padZ = pad.z > 0 && maxZ - minZ > 1e-6 ? pad.z : 0;
+  if (padY === 0 && padZ === 0) return mesh;
+  const eps = 1e-5;
+  // Push only the extreme end faces out by +/-pad so interior sloped features (bearing V-ridge, pulley grooves,
+  // Gridfinity socket chamfers, SKÅDIS slots) keep their exact drawn geometry and the padded cutter strictly encloses
+  // the original solid without shifting sloped faces inward.
+  return {
+    ...mesh,
+    vertices: mesh.vertices.map(([x, y, z]): Vec3 => [
+      x,
+      padY === 0 ? y : y <= minY + eps ? y - padY : y >= maxY - eps ? y + padY : y,
+      padZ === 0 ? z : z <= minZ + eps ? z - padZ : z >= maxZ - eps ? z + padZ : z,
+    ]),
+  };
+}
+
 export function meshForShape(shape: WorkplaneShape): MeshData {
   if (shape.kind === "mesh" && shape.importedMesh) {
     return importedMeshForShape(shape);
@@ -961,7 +1168,7 @@ export function meshForShape(shape: WorkplaneShape): MeshData {
 
   const cached = cachedUnplacedMesh(shape);
   if (cached) {
-    return transformMesh({ name: sanitizeName(shape.name), vertices: cached.vertices, faces: cached.faces.map(([a, b, c]) => [a, b, c]) }, shape);
+    return transformMesh(padCutterLocalMesh({ name: sanitizeName(shape.name), vertices: cached.vertices, faces: cached.faces.map(([a, b, c]) => [a, b, c]) }, shape), shape);
   }
   const raw =
     geometryMeshForShape(shape) ??
@@ -975,7 +1182,7 @@ export function meshForShape(shape: WorkplaneShape): MeshData {
             ? cylinderMesh(shape, shape.sides ?? 4, 0)
             : boxMesh(shape));
   rememberUnplacedMesh(shape, raw);
-  return transformMesh(raw, shape);
+  return transformMesh(padCutterLocalMesh(raw, shape), shape);
 }
 
 /**
@@ -993,7 +1200,7 @@ function bundleLeavesOutHoles(shape: WorkplaneShape): boolean {
  * A body as its frame takes it: a bundle with its holes, a bundle inside it too, as its box and the selection frame
  * show it. Aligning, dropping and snapping measure this, so a hole that reaches past a bundle's solids still counts.
  */
-function framingMeshForShape(shape: WorkplaneShape): MeshData {
+export function framingMeshForShape(shape: WorkplaneShape): MeshData {
   if (!(shape.kind === "mesh" && shape.importedMesh) && shape.groupedShapes?.length) return transformMesh(groupedContentMesh(shape, true), shape);
   return meshForShape(shape);
 }
@@ -1046,15 +1253,30 @@ export function groupedContentMesh(shape: WorkplaneShape, withHoles = false): Me
 
 // Moving or turning a spring built it again from scratch, about 300 ms each time it was aligned,
 // exported or split. The mesh before transformMesh does not depend on where the shape stands, so
-// the last ones are kept and found by the other fields. Text is left out: it builds a stand-in
-// until its font has loaded. Paint (paint.ts) lies on the mesh and does not change it.
+// the last ones are kept and found by the other fields. A text is kept once the fonts are there, with the
+// state its letters were built in (fontState). Paint (paint.ts) lies on the mesh and does not change it.
 // With them, the marks and switches that leave the body's own mesh as it is: hiding, locking or marking a large mesh
 // does not build it again (none of them is read while the mesh is built).
 const PLACEMENT_FIELDS = new Set(["id", "name", "color", "gridfinityLabelColor", "paint", "x", "z", "elevation", "rotation", "rotationX", "rotationZ",
-  "breakawayBase", "stencilBridge", "supportRibFor", "moldOf", "locked", "shapeLocked", "hidden", "transparent", "multicolor"]);
+  "breakawayBase", "stencilBridge", "supportRibFor", "moldOf", "locked", "shapeLocked", "hidden", "transparent", "finish", "multicolor", "listFolder"]);
 const MAX_UNPLACED_MESHES = 24;
 const MAX_UNPLACED_MESH_VERTICES = 1_500_000;
-const unplacedMeshCache: Array<{ shape: WorkplaneShape; mesh: MeshData; fontRevision: number }> = [];
+const unplacedMeshCache: Array<{ shape: WorkplaneShape; mesh: MeshData; fontState: string }> = [];
+
+/** Putting a group in a folder of the object list writes the name into its parts too, which leaves the body as it is. */
+function sameApartFromListFolder(a: readonly WorkplaneShape[] | undefined, b: readonly WorkplaneShape[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((part, index) => {
+    const other = b[index];
+    if (part === other) return true;
+    const left = part as unknown as Record<string, unknown>;
+    const right = other as unknown as Record<string, unknown>;
+    return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((key) => key === "listFolder"
+      || left[key] === right[key]
+      || (key === "groupedShapes" && sameApartFromListFolder(part.groupedShapes, other.groupedShapes)));
+  });
+}
 
 /** Whether two shapes differ only in where they stand and how they are turned, named and coloured. */
 export function sameShapeApartFromPlacement(a: WorkplaneShape, b: WorkplaneShape) {
@@ -1062,7 +1284,7 @@ export function sameShapeApartFromPlacement(a: WorkplaneShape, b: WorkplaneShape
   const left = a as unknown as Record<string, unknown>;
   const right = b as unknown as Record<string, unknown>;
   for (const key in left) {
-    if (!PLACEMENT_FIELDS.has(key) && left[key] !== right[key]) return false;
+    if (!PLACEMENT_FIELDS.has(key) && left[key] !== right[key] && !(key === "groupedShapes" && sameApartFromListFolder(a.groupedShapes, b.groupedShapes))) return false;
   }
   for (const key in right) {
     if (!PLACEMENT_FIELDS.has(key) && !(key in left) && right[key] !== undefined) return false;
@@ -1075,11 +1297,24 @@ function lettered(shape: WorkplaneShape) {
   return shape.kind === "gridfinity" && gridfinityLabelTextGiven(shape);
 }
 
+/**
+ * What a body's mesh was built from besides its fields. A bin with letters: the revision of its font's letters.
+ * A text (Antigravity round 31; before, it was built again at every move): any font change - its own font, a back
+ * text's, the Japanese face arriving all count in fontChangeCount - and whether the kernel was there, as a filled
+ * or joined text draws plain letters until it is (textDisplayGeometry).
+ */
+function unplacedFontState(shape: WorkplaneShape) {
+  if (shape.kind === "text") return `${fontChangeCount()}:${loadedManifoldRuntime() ? 1 : 0}`;
+  if (shape.kind === "pictureFrame") return `${loadedManifoldRuntime() ? 1 : 0}`;
+  if (shape.kind === "braille") return `${loadedManifoldRuntime() ? 1 : 0}:${shape.brailleGrade === "grade2" && typeof shape.brailleCells !== "string" ? (isLiblouisLoaded() ? 1 : 0) : 1}`;
+  return lettered(shape) ? String(customFontRevision(shape.gridfinityLabelFont)) : "";
+}
+
 function cachedUnplacedMesh(shape: WorkplaneShape) {
-  if (shape.kind === "text") return null;
-  // A bin with letters is only kept once the fonts are there (rememberUnplacedMesh), with the revision of its font's letters.
-  const letters = lettered(shape);
-  const index = unplacedMeshCache.findIndex((entry) => sameShapeApartFromPlacement(entry.shape, shape) && (!letters || entry.fontRevision === customFontRevision(shape.gridfinityLabelFont)));
+  // A text, or a bin with letters, is only kept once the fonts are there (rememberUnplacedMesh), with the state of its letters.
+  if (shape.kind === "text" && !textFontsLoaded()) return null;
+  const fontState = unplacedFontState(shape);
+  const index = unplacedMeshCache.findIndex((entry) => entry.fontState === fontState && sameShapeApartFromPlacement(entry.shape, shape));
   if (index < 0) return null;
   const [entry] = unplacedMeshCache.splice(index, 1);
   unplacedMeshCache.push(entry);
@@ -1089,8 +1324,23 @@ function cachedUnplacedMesh(shape: WorkplaneShape) {
 function rememberUnplacedMesh(shape: WorkplaneShape, mesh: MeshData) {
   // A building part built before the kernel arrived is its pieces as they are, not yet one body: built again then.
   if (shape.kind === "archPart" && !loadedManifoldRuntime()) return;
-  if (shape.kind === "text" || (lettered(shape) && !textFontsLoaded()) || mesh.vertices.length > MAX_UNPLACED_MESH_VERTICES) return;
-  unplacedMeshCache.push({ shape: { ...shape }, mesh: { name: mesh.name, vertices: mesh.vertices, faces: mesh.faces.map(([a, b, c]) => [a, b, c]) }, fontRevision: customFontRevision(shape.gridfinityLabelFont) });
+  // So are entry stairs (Discussion #2602): their steps, planks, posts and rails overlap until the kernel joins them.
+  if (shape.kind === "entryStairs" && !loadedManifoldRuntime()) return;
+  // And a grating platform (Discussion #2637): its frame, bars, posts and rails overlap until the kernel joins them.
+  if (shape.kind === "gratingPlatform" && !loadedManifoldRuntime()) return;
+  // And a caged ladder: its pieces stay unjoined until the kernel joins them.
+  if (shape.kind === "cagedLadder" && !loadedManifoldRuntime()) return;
+  // And a double pipe clamp (Discussion #2613): before the kernel only the first ring is drawn.
+  if (shape.kind === "pipeClamp" && pipeClampNeedsKernel(shape) && !loadedManifoldRuntime()) return;
+  // And a building brick: before the kernel it is a plain block without studs, tubes or hollow.
+  if (shape.kind === "brick" && !loadedManifoldRuntime()) return;
+  // And a braille plate: before Manifold loads, dots sit on the plate box without a boolean union.
+  if (shape.kind === "braille" && !loadedManifoldRuntime()) return;
+  // So are a Skadis part, a Gridfinity bin and a box with a frame: before the kernel they are a plain stand-in (no slots,
+  // shelves, dividers or round ends), which every later reader of the mesh would have kept (Antigravity round 33).
+  if ((shape.kind === "skadis" || shape.kind === "gridfinity" || shape.kind === "box" || shape.kind === "roundedBox") && !loadedManifoldRuntime()) return;
+  if (((shape.kind === "text" || lettered(shape)) && !textFontsLoaded()) || mesh.vertices.length > MAX_UNPLACED_MESH_VERTICES) return;
+  unplacedMeshCache.push({ shape: { ...shape }, mesh: { name: mesh.name, vertices: mesh.vertices, faces: mesh.faces.map(([a, b, c]) => [a, b, c]) }, fontState: unplacedFontState(shape) });
   let vertexCount = unplacedMeshCache.reduce((sum, entry) => sum + entry.mesh.vertices.length, 0);
   while (unplacedMeshCache.length > MAX_UNPLACED_MESHES || vertexCount > MAX_UNPLACED_MESH_VERTICES) {
     vertexCount -= unplacedMeshCache.shift()!.mesh.vertices.length;
@@ -1125,7 +1375,15 @@ export function importedMeshPlateReach(shape: WorkplaneShape): number | null {
   const mesh = shape.importedMesh;
   if (shape.kind !== "mesh" || !mesh || mesh.positions.length < 9) return null;
   if (shapeHasTaper(shape) || shapeHasExtrudeDeform(shape) || shapeHasAlongDeform(shape)) return null;
-  const positions = resizedImportedMeshPositions(shape);
+  // Stretched to the body's size corner by corner, as forEachImportedMeshWorldPoint does: the array of every stretched
+  // corner (36 MB for half a million triangles) is only made where the edges keep their size.
+  const preserve = preservesEdgeTreatmentSize(shape);
+  const positions = preserve ? resizedImportedMeshPositions(shape) : mesh.positions;
+  const scaleWidth = shapeWidth(shape);
+  const scaleDepth = shapeDepth(shape);
+  const baseWidth = Math.max(0.001, mesh.baseWidth);
+  const baseHeight = Math.max(0.001, mesh.baseHeight);
+  const baseDepth = Math.max(0.001, mesh.baseDepth);
   const e = new THREE.Matrix4().makeRotationFromEuler(
     new THREE.Euler(
       THREE.MathUtils.degToRad(shape.rotationX ?? 0),
@@ -1140,9 +1398,9 @@ export function importedMeshPlateReach(shape: WorkplaneShape): number | null {
   const centerY = shape.height / 2;
   let reach = 0;
   for (let index = 0; index + 2 < positions.length; index += 3) {
-    const x = positions[index] * mirrorX;
-    const y = (positions[index + 1] - centerY) * mirrorY;
-    const z = positions[index + 2] * mirrorZ;
+    const x = (preserve ? positions[index] : positions[index] * scaleWidth / baseWidth) * mirrorX;
+    const y = ((preserve ? positions[index + 1] : positions[index + 1] * shape.height / baseHeight) - centerY) * mirrorY;
+    const z = (preserve ? positions[index + 2] : positions[index + 2] * scaleDepth / baseDepth) * mirrorZ;
     const worldX = e[0] * x + e[4] * y + e[8] * z + shape.x;
     const worldZ = e[2] * x + e[6] * y + e[10] * z + shape.z;
     const distance = worldX * worldX + worldZ * worldZ;
@@ -1161,7 +1419,15 @@ export function importedMeshWorldPositions(shape: WorkplaneShape): Float64Array 
   const mesh = shape.importedMesh;
   if (shape.kind !== "mesh" || !mesh || mesh.positions.length < 9) return null;
   if (shapeHasTaper(shape) || shapeHasExtrudeDeform(shape) || shapeHasAlongDeform(shape)) return null;
-  const positions = resizedImportedMeshPositions(shape);
+  // Stretched to the body's size corner by corner, as forEachImportedMeshWorldPoint does: the array of every stretched
+  // corner (36 MB for half a million triangles) is only made where the edges keep their size.
+  const preserve = preservesEdgeTreatmentSize(shape);
+  const positions = preserve ? resizedImportedMeshPositions(shape) : mesh.positions;
+  const scaleWidth = shapeWidth(shape);
+  const scaleDepth = shapeDepth(shape);
+  const baseWidth = Math.max(0.001, mesh.baseWidth);
+  const baseHeight = Math.max(0.001, mesh.baseHeight);
+  const baseDepth = Math.max(0.001, mesh.baseDepth);
   const matrix = new THREE.Matrix4().makeRotationFromEuler(
     new THREE.Euler(
       THREE.MathUtils.degToRad(shape.rotationX ?? 0),
@@ -1179,7 +1445,10 @@ export function importedMeshWorldPositions(shape: WorkplaneShape): Float64Array 
   const vertex = new THREE.Vector3();
   for (let index = 0; index < count; index += 3) {
     // The very steps of transformMesh, so the numbers are the same to the last bit.
-    vertex.set(positions[index] * mirrorX, (positions[index + 1] - centerY) * mirrorY, positions[index + 2] * mirrorZ).applyMatrix4(matrix);
+    const x = preserve ? positions[index] : positions[index] * scaleWidth / baseWidth;
+    const y = preserve ? positions[index + 1] : positions[index + 1] * shape.height / baseHeight;
+    const z = preserve ? positions[index + 2] : positions[index + 2] * scaleDepth / baseDepth;
+    vertex.set(x * mirrorX, (y - centerY) * mirrorY, z * mirrorZ).applyMatrix4(matrix);
     world[index] = vertex.x + shape.x;
     world[index + 1] = vertex.y + (shape.elevation ?? 0) + centerY;
     world[index + 2] = vertex.z + shape.z;
@@ -1238,8 +1507,39 @@ type ImportedTurnedBox = {
   box: Cuboid;
 };
 
-/** The last such box of every imported mesh: a body that is only moved, lifted or recoloured keeps it. */
-const importedTurnedBoxes = new WeakMap<object, ImportedTurnedBox>();
+/**
+ * The last such boxes of every imported mesh, newest last: a body that is only moved, lifted or recoloured keeps
+ * its box. A list, as copies of one import share its mesh: a left and a mirrored right part, or four parts turned
+ * round a circle, took each other's single box and measured every corner again at each look (Antigravity round 31).
+ */
+const importedTurnedBoxes = new WeakMap<object, ImportedTurnedBox[]>();
+// Room for a box per copy of one import: past this, copies turned each their own way read every corner at each look again.
+const MAX_TURNED_BOXES_PER_MESH = 64;
+
+/** The box round an import's stored corners themselves, read once per mesh (Antigravity round 40). */
+const importedRawBoxes = new WeakMap<object, Cuboid>();
+
+function importedRawBox(positions: ArrayLike<number>, count: number, mesh: object): Cuboid {
+  const kept = importedRawBoxes.get(mesh);
+  if (kept) return kept;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let minZ = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  let maxZ = Number.NEGATIVE_INFINITY;
+  for (let index = 0; index < count; index += 3) {
+    minX = Math.min(minX, positions[index]);
+    minY = Math.min(minY, positions[index + 1]);
+    minZ = Math.min(minZ, positions[index + 2]);
+    maxX = Math.max(maxX, positions[index]);
+    maxY = Math.max(maxY, positions[index + 1]);
+    maxZ = Math.max(maxZ, positions[index + 2]);
+  }
+  const box = { minX, maxX, minY, maxY, minZ, maxZ };
+  importedRawBoxes.set(mesh, box);
+  return box;
+}
 
 /**
  * The box round an import's corners before the body's place is added to them (forEachImportedMeshWorldPoint without
@@ -1261,23 +1561,48 @@ function importedMeshTurnedBox(shape: WorkplaneShape): Cuboid | null {
   const mirrorX = mirrorSign(shape.mirrorX);
   const mirrorY = mirrorSign(shape.mirrorY);
   const mirrorZ = mirrorSign(shape.mirrorZ);
-  const kept = importedTurnedBoxes.get(mesh);
-  if (
-    kept && kept.width === width && kept.depth === depth && kept.height === height
-    && kept.rotationX === rotationX && kept.yaw === yaw && kept.rotationZ === rotationZ
-    && kept.mirrorX === mirrorX && kept.mirrorY === mirrorY && kept.mirrorZ === mirrorZ
-  ) {
-    return kept.box;
+  let keptList = importedTurnedBoxes.get(mesh);
+  if (!keptList) {
+    keptList = [];
+    importedTurnedBoxes.set(mesh, keptList);
+  }
+  for (let index = keptList.length - 1; index >= 0; index -= 1) {
+    const kept = keptList[index];
+    if (
+      kept.width === width && kept.depth === depth && kept.height === height
+      && kept.rotationX === rotationX && kept.yaw === yaw && kept.rotationZ === rotationZ
+      && kept.mirrorX === mirrorX && kept.mirrorY === mirrorY && kept.mirrorZ === mirrorZ
+    ) {
+      if (index !== keptList.length - 1) keptList.push(...keptList.splice(index, 1));
+      return kept.box;
+    }
   }
   const positions = mesh.positions;
   const baseWidth = Math.max(0.001, mesh.baseWidth);
   const baseHeight = Math.max(0.001, mesh.baseHeight);
   const baseDepth = Math.max(0.001, mesh.baseDepth);
+  const centerY = height / 2;
+  const count = Math.floor(positions.length / 9) * 9;
+  // Not turned: stretching and mirroring keep the order of the corners along each axis, each step below rounding the
+  // same way for every corner, so the box of the stored corners, stretched and mirrored with the very same sums, is the
+  // box the loop below reads (Antigravity round 40). A million triangles read every corner at each step of a resize.
+  if (rotationX === 0 && yaw === 0 && rotationZ === 0 && width > 0 && height > 0 && depth > 0) {
+    const raw = importedRawBox(positions, count, mesh);
+    const alongX = (value: number) => value * width / baseWidth;
+    const alongY = (value: number) => value * height / baseHeight - centerY;
+    const alongZ = (value: number) => value * depth / baseDepth;
+    return {
+      minX: mirrorX > 0 ? alongX(raw.minX) : alongX(raw.maxX) * mirrorX,
+      maxX: mirrorX > 0 ? alongX(raw.maxX) : alongX(raw.minX) * mirrorX,
+      minY: mirrorY > 0 ? alongY(raw.minY) : alongY(raw.maxY) * mirrorY,
+      maxY: mirrorY > 0 ? alongY(raw.maxY) : alongY(raw.minY) * mirrorY,
+      minZ: mirrorZ > 0 ? alongZ(raw.minZ) : alongZ(raw.maxZ) * mirrorZ,
+      maxZ: mirrorZ > 0 ? alongZ(raw.maxZ) : alongZ(raw.minZ) * mirrorZ,
+    };
+  }
   const matrix = new THREE.Matrix4().makeRotationFromEuler(
     new THREE.Euler(THREE.MathUtils.degToRad(rotationX), THREE.MathUtils.degToRad(yaw), THREE.MathUtils.degToRad(rotationZ), "XYZ"),
   );
-  const centerY = height / 2;
-  const count = Math.floor(positions.length / 9) * 9;
   const vertex = new THREE.Vector3();
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -1296,7 +1621,8 @@ function importedMeshTurnedBox(shape: WorkplaneShape): Cuboid | null {
     maxZ = Math.max(maxZ, vertex.z);
   }
   const box = { minX, maxX, minY, maxY, minZ, maxZ };
-  importedTurnedBoxes.set(mesh, { width, depth, height, rotationX, yaw, rotationZ, mirrorX, mirrorY, mirrorZ, box });
+  keptList.push({ width, depth, height, rotationX, yaw, rotationZ, mirrorX, mirrorY, mirrorZ, box });
+  if (keptList.length > MAX_TURNED_BOXES_PER_MESH) keptList.shift();
   return box;
 }
 
@@ -1389,8 +1715,9 @@ export function meshAabb(shape: WorkplaneShape): Cuboid {
 
 function aabbOfShape(shape: WorkplaneShape, ofVertices: boolean): Cuboid {
   // A wrapped body covers only an arc; its box around the cylinder's axis is what
-  // makes "centre on the cylinder" put it on that cylinder's wall (#106).
-  if (shape.cylinderWrap && shape.importedMesh && !ofVertices) return shapeAabb(shape);
+  // makes "centre on the cylinder" put it on that cylinder's wall (#106). Tipped over, that box no longer stands as the
+  // body does, so its corners are turned like any other body's (Antigravity round 39, point 24.1).
+  if (shape.cylinderWrap && shape.importedMesh && !ofVertices && !shape.rotationX && !shape.rotationZ) return shapeAabb(shape);
 
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
@@ -1690,6 +2017,12 @@ export function meshDataPositions(mesh: MeshData) {
 
 export function midpoint(a: Vec3, b: Vec3): Vec3 {
   return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+}
+
+/** Whether a group was resized after it was made, so that it stretches its parts' meshes. */
+export function groupIsResized(group: WorkplaneShape): boolean {
+  const scale = groupedContentScale(group, localGroupBounds(group.groupedShapes ?? []));
+  return scale.some((value) => Math.abs(value - 1) > 1e-6);
 }
 
 export function localGroupBounds(children: WorkplaneShape[]): Cuboid {

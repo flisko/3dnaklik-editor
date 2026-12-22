@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { DEFAULT_LEAF_POINTS, patternPreview } from "@/lib/vase/vase-patterns.mjs";
 import { vaseSettingsKey } from "@/lib/vaseSettings";
+import { capturePointer } from "@/lib/pointerCapture";
 
 /*
  * The pieces of a vase's pattern card that are drawn rather than listed: the pictures on the pattern tiles and the
@@ -80,7 +81,13 @@ export function LeafEditor({
   onInteractionActiveChange?: (active: boolean) => void;
 }) {
   const own = points ?? DEFAULT_LEAF_POINTS.map((point) => [...point]);
-  const [draft, setDraft] = useState<number[][] | null>(null);
+  const [draft, setDraftState] = useState<number[][] | null>(null);
+  // Kept in step with `draft` synchronously so a quick pointermove + pointerup in one batch never commits a stale null draft.
+  const draftRef = useRef<number[][] | null>(null);
+  const setDraft = (next: number[][] | null) => {
+    draftRef.current = next;
+    setDraftState(next);
+  };
   const shown = draft ?? own;
   const board = useRef<SVGSVGElement | null>(null);
   const dragging = useRef<number | null>(null);
@@ -106,21 +113,24 @@ export function LeafEditor({
     const index = dragging.current;
     if (index === null || !board.current) return;
     const box = board.current.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const current = draftRef.current ?? own;
     const x = ((event.clientX - box.left) / box.width) * width;
     const y = ((event.clientY - box.top) / box.height) * height;
     const w = Math.min(1, Math.max(0, (x - width / 2) / (width / 2 - margin)));
     let t = Math.min(1, Math.max(0, (height - margin - y) / (height - 2 * margin)));
     if (index === 0) t = 0;
-    else if (index === shown.length - 1) t = 1;
-    else t = Math.min(shown[index + 1][0] - 0.02, Math.max(shown[index - 1][0] + 0.02, t));
-    setDraft(shown.map((point, k) => (k === index ? [Math.round(t * 1000) / 1000, Math.round(w * 1000) / 1000] : point)));
+    else if (index === current.length - 1) t = 1;
+    else t = Math.min(current[index + 1][0] - 0.02, Math.max(current[index - 1][0] + 0.02, t));
+    setDraft(current.map((point, k) => (k === index ? [Math.round(t * 1000) / 1000, Math.round(w * 1000) / 1000] : point)));
   };
   const stop = () => {
     if (dragging.current === null) return;
     dragging.current = null;
     onInteractionActiveChange?.(false);
-    if (draft) onChange(draft);
+    const committed = draftRef.current;
     setDraft(null);
+    if (committed) onChange(committed);
   };
   return (
     <div className="vase-leaf-editor">
@@ -142,7 +152,7 @@ export function LeafEditor({
               r={5}
               onPointerDown={(event) => {
                 if (disabled) return;
-                event.currentTarget.ownerSVGElement?.setPointerCapture(event.pointerId);
+                capturePointer(event.currentTarget.ownerSVGElement, event.pointerId);
                 dragging.current = index;
                 onInteractionActiveChange?.(true);
               }}

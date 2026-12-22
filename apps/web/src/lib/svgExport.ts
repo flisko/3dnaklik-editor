@@ -1,3 +1,4 @@
+import { colorWithoutName } from "@/lib/cssColorNames";
 import { projectDrawingMeshes, type DrawingMesh, type DrawingPoint, type DrawingPoint3 } from "@/lib/drawingProjection";
 
 export type SvgProjectionPolygon = ReadonlyArray<readonly [number, number]>;
@@ -10,6 +11,9 @@ export type SvgProjectionLayer = {
 
 function xmlEscape(value: string) {
   return value
+    // Control characters (other than tab, line feed and carriage return) and U+FFFE/U+FFFF non-characters are not
+    // allowed in XML 1.0 at all, not even escaped: a name holding one would make the whole file unreadable.
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -38,7 +42,8 @@ function pointBounds(points: ReadonlyArray<readonly [number, number]>) {
 }
 
 function safeFillColor(value: string) {
-  return /^(?:#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([^<>]+\))$/i.test(value.trim()) ? value.trim() : "#0098c7";
+  const color = colorWithoutName(value).trim();
+  return /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|hsl)a?\([\d.,%\s/+-]+\))$/i.test(color) ? color : "#0098c7";
 }
 
 export function toSvgProjection(layers: ReadonlyArray<SvgProjectionLayer>, title = "Layerling design") {
@@ -184,22 +189,40 @@ const LOOSE_END_REACH = 0.02;
  * millimetre of the line to the neighbour only; without the join the outline stays open, and a laser program
  * cannot fill it.
  */
-function joinedLooseEnds(segments: ReadonlyArray<readonly [DrawingPoint, DrawingPoint]>, reach = LOOSE_END_REACH) {
+export function joinedLooseEnds(segments: ReadonlyArray<readonly [DrawingPoint, DrawingPoint]>, reach = LOOSE_END_REACH) {
   const degree = new Map<DrawingPoint, number>();
-  segments.forEach(([a, b]) => [a, b].forEach((point) => degree.set(point, (degree.get(point) ?? 0) + 1)));
+  const neighbors = new Map<DrawingPoint, Set<DrawingPoint>>();
+  const connect = (from: DrawingPoint, to: DrawingPoint) => {
+    let list = neighbors.get(from);
+    if (!list) neighbors.set(from, (list = new Set()));
+    list.add(to);
+  };
+  segments.forEach(([a, b]) => {
+    degree.set(a, (degree.get(a) ?? 0) + 1);
+    degree.set(b, (degree.get(b) ?? 0) + 1);
+    connect(a, b);
+    connect(b, a);
+  });
   const ends = [...degree].filter(([, count]) => count === 1).map(([point]) => point);
   // Only the pairs within reach are kept: a drawing of many loose ends made a list of every pair of them first.
-  const pairs: Array<{ a: DrawingPoint; b: DrawingPoint; gap: number }> = [];
-  for (let first = 0; first < ends.length; first += 1) {
-    const a = ends[first];
-    for (let second = first + 1; second < ends.length; second += 1) {
-      const b = ends[second];
+  // Walked along x, each end only against the ends within reach to its right (Antigravity round 33); a pair keeps the
+  // order of the ends in the list and ties go as before, so the same bridges come out.
+  const pairs: Array<{ a: DrawingPoint; b: DrawingPoint; gap: number; first: number; second: number }> = [];
+  const order = ends.map((_, index) => index).sort((p, q) => ends[p][0] - ends[q][0] || p - q);
+  for (let at = 0; at < order.length; at += 1) {
+    const p = order[at];
+    for (let after = at + 1; after < order.length; after += 1) {
+      const q = order[after];
+      if (ends[q][0] - ends[p][0] > reach) break;
+      const [first, second] = p < q ? [p, q] : [q, p];
+      const [a, b] = [ends[first], ends[second]];
+      if (neighbors.get(a)?.has(b)) continue;
       if (Math.abs(b[0] - a[0]) > reach || Math.abs(b[1] - a[1]) > reach) continue;
       const gap = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      if (gap <= reach) pairs.push({ a, b, gap });
+      if (gap <= reach) pairs.push({ a, b, gap, first, second });
     }
   }
-  pairs.sort((first, second) => first.gap - second.gap);
+  pairs.sort((one, two) => one.gap - two.gap || one.first - two.first || one.second - two.second);
   const joined = new Set<DrawingPoint>();
   const bridges: Array<readonly [DrawingPoint, DrawingPoint]> = [];
   for (const { a, b } of pairs) {
@@ -333,17 +356,33 @@ function bodyLines(segments: ReadonlyArray<readonly [DrawingPoint, DrawingPoint]
   return [...loops, ...lines];
 }
 
-/** Drops the points a line passes straight through: the pieces a split left behind. */
-function withoutStraightPoints(line: SvgPolyline): SvgPolyline {
+/**
+ * Drops the points a line passes straight through: the pieces a split left behind. Each point is held against the last
+ * point kept before it (the line's last point for the first one of a loop) and the point after it (the first one kept
+ * for the last point of a loop), as cleanDxfLoop in dxfExport.ts does: held against its first neighbours, every point
+ * of a finely meshed gentle arc passed at once and the arc became its chord. A point where the line turns back (the
+ * tip of a spike) stays, and a loop keeps at least three points.
+ */
+export function withoutStraightPoints(line: SvgPolyline): SvgPolyline {
   const points = line.points;
-  const kept = points.filter((point, index) => {
-    if (!line.closed && (index === 0 || index === points.length - 1)) return true;
-    const before = points[(index - 1 + points.length) % points.length]!;
-    const after = points[(index + 1) % points.length]!;
-    const span = Math.hypot(after[0] - before[0], after[1] - before[1]);
-    const off = span > 0 ? Math.abs((point[0] - before[0]) * (after[1] - before[1]) - (point[1] - before[1]) * (after[0] - before[0])) / span : 0;
-    return off > 1e-6;
-  });
+  const total = points.length;
+  if (total < 3) return line;
+  const kept: DrawingPoint[] = [];
+  for (let index = 0; index < total; index += 1) {
+    const point = points[index]!;
+    const isEnd = !line.closed && (index === 0 || index === total - 1);
+    const roomLeft = !line.closed || kept.length + total - index - 1 >= 3;
+    if (!isEnd && roomLeft) {
+      const before = kept.length > 0 ? kept[kept.length - 1]! : points[total - 1]!;
+      const after = index + 1 < total ? points[index + 1]! : kept[0]!;
+      const span = Math.hypot(after[0] - before[0], after[1] - before[1]);
+      const off = span > 0 ? Math.abs((point[0] - before[0]) * (after[1] - before[1]) - (point[1] - before[1]) * (after[0] - before[0])) / span : 0;
+      const ahead = (point[0] - before[0]) * (after[0] - point[0]) + (point[1] - before[1]) * (after[1] - point[1]);
+      const repeat = point[0] === before[0] && point[1] === before[1];
+      if (repeat || (span > 0 && off <= 1e-6 && ahead >= 0)) continue;
+    }
+    kept.push(point);
+  }
   return { ...line, points: kept };
 }
 

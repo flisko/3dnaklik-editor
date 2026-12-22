@@ -1,5 +1,5 @@
 import type { GuideSection } from "@/lib/guideLinks";
-import { getLanguage, translate, type Language, type MessageKey } from "@/lib/i18n";
+import { getLanguage, messageForms, type Language, type MessageKey } from "@/lib/i18n";
 
 /**
  * Messages of the program that the FAQ in the guide has an answer for, by the answer they lead to. A message is told
@@ -25,6 +25,7 @@ const NOTICE_HELP: ReadonlyArray<{ section: GuideSection; keys: readonly Message
       "status.edgeWouldOpen",
       "status.edgeLargestNone",
       "edge.errorOverlappingGeometry",
+      "edge.errorMeshTimeUp",
       "edge.errorFilletTogether",
       "edge.errorChamferTogether",
       "edge.errorTightBend",
@@ -54,8 +55,8 @@ function patternsFor(language: Language): Pattern[] {
   const known = patternsByLanguage.get(language);
   if (known) return known;
   const patterns = NOTICE_HELP.flatMap(({ section, keys }) =>
-    keys.flatMap((key) => {
-      const pattern = sentencePattern(translate(language, key));
+    keys.flatMap((key) => messageForms(language, key)).flatMap((template) => {
+      const pattern = sentencePattern(template);
       return pattern ? [{ section, pattern }] : [];
     }),
   );

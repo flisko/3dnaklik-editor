@@ -7,9 +7,17 @@ export type SelectionBounds = { minX: number; maxX: number; minZ: number; maxZ: 
  * Selected sketch points stretched by a handle of their frame. With `proportional` - Shift on a
  * corner (#168), or the switch "Keep proportions" (#653) - both sides take the same stretch: a
  * corner from the opposite corner, a side from the opposite side, the other direction about the
- * middle.
+ * middle. With `fromCenter` - Alt while dragging (#2526) - the frame grows or shrinks equally on
+ * both sides about its centre, combinable with `proportional`.
  */
-export function resizeSketchPoints(points: SketchPoint[], bounds: SelectionBounds, handle: ResizeHandle, current: { x: number; z: number }, proportional = false) {
+export function resizeSketchPoints(
+  points: SketchPoint[],
+  bounds: SelectionBounds,
+  handle: ResizeHandle,
+  current: { x: number; z: number },
+  proportional = false,
+  fromCenter = false,
+) {
   const minimum = 0.5;
   const FLAT = 1e-9;
   // A frame of a real size under the least size (a 0.2 mm detail) is stretched against its own size: measured
@@ -20,6 +28,48 @@ export function resizeSketchPoints(points: SketchPoint[], bounds: SelectionBound
   const spanZ = bounds.depth >= TINY ? bounds.depth : minimum;
   const leastX = Math.min(minimum, spanX);
   const leastZ = Math.min(minimum, spanZ);
+  const width = spanX;
+  const depth = spanZ;
+  // A direction under TINY is measured against the least size and can only grow (its stretch is at least 1), so with
+  // the proportions kept it would stop the frame from shrinking: such a frame is stretched by the direction it has a size in.
+  const thinX = bounds.width < TINY;
+  const thinZ = bounds.depth < TINY;
+  const cornerScale = (scaleX: number, scaleZ: number) =>
+    thinX !== thinZ ? (thinX ? scaleZ : scaleX) : bounds.width <= FLAT ? scaleZ : bounds.depth <= FLAT ? scaleX : Math.max(scaleX, scaleZ);
+
+  if (fromCenter) {
+    const halfX = handle.includes("w")
+      ? Math.max(bounds.cx - current.x, leastX / 2)
+      : handle.includes("e")
+      ? Math.max(current.x - bounds.cx, leastX / 2)
+      : width / 2;
+    const halfZ = handle.includes("n")
+      ? Math.max(bounds.cz - current.z, leastZ / 2)
+      : handle.includes("s")
+      ? Math.max(current.z - bounds.cz, leastZ / 2)
+      : depth / 2;
+    let scaleX = handle.includes("w") || handle.includes("e") ? (2 * halfX) / width : 1;
+    let scaleZ = handle.includes("n") || handle.includes("s") ? (2 * halfZ) / depth : 1;
+    if (proportional && handle.length === 2) {
+      const scale = cornerScale(scaleX, scaleZ);
+      scaleX = scale;
+      scaleZ = scale;
+    } else if (proportional) {
+      if (handle === "e" || handle === "w") scaleZ = scaleX;
+      else scaleX = scaleZ;
+    }
+    const map = (value: { x: number; z: number }) => ({
+      x: bounds.cx + (value.x - bounds.cx) * scaleX,
+      z: bounds.cz + (value.z - bounds.cz) * scaleZ,
+    });
+    return points.map((point) => ({
+      ...point,
+      ...map(point),
+      handleIn: point.handleIn ? map(point.handleIn) : undefined,
+      handleOut: point.handleOut ? map(point.handleOut) : undefined,
+    }));
+  }
+
   let minX = bounds.minX;
   let maxX = bounds.maxX;
   let minZ = bounds.minZ;
@@ -28,15 +78,13 @@ export function resizeSketchPoints(points: SketchPoint[], bounds: SelectionBound
   if (handle.includes("e")) maxX = Math.max(current.x, bounds.minX + leastX);
   if (handle.includes("n")) minZ = Math.min(current.z, bounds.maxZ - leastZ);
   if (handle.includes("s")) maxZ = Math.max(current.z, bounds.minZ + leastZ);
-  const width = spanX;
-  const depth = spanZ;
   // A direction the handle does not pull keeps its size. Points in one line have no width (or no depth): measured
   // against the least size, the untouched direction came out as 0 and laid every handle onto the line.
   let scaleX = handle.includes("w") || handle.includes("e") ? (maxX - minX) / width : 1;
   let scaleZ = handle.includes("n") || handle.includes("s") ? (maxZ - minZ) / depth : 1;
   if (proportional && handle.length === 2) {
     // Points in one line are stretched by the direction they have a size in.
-    const scale = bounds.width <= FLAT ? scaleZ : bounds.depth <= FLAT ? scaleX : Math.max(scaleX, scaleZ);
+    const scale = cornerScale(scaleX, scaleZ);
     scaleX = scale;
     scaleZ = scale;
     // From the opposite corner, by the size the frame has: the least size is only what the stretch is measured against.

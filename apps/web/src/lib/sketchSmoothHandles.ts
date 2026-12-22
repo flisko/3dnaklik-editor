@@ -129,7 +129,9 @@ export function withSmoothSketchHandles(profile: SketchProfile, onlyPointIds?: R
       if (!smoothPointIds.has(sourcePoint.id)) return;
       if (construction && (laidIds.has(sourcePoint.id) || outlineCurveIds.has(sourcePoint.id))) return;
       const point = points.get(sourcePoint.id);
-      if (!point) return;
+      // A locked point keeps its handles: laying them anew changed a locked outline, and the new curve or the
+      // deletion elsewhere was refused because of it (Antigravity round 26).
+      if (!point || point.locked) return;
       laidIds.add(sourcePoint.id);
       const previous = path.closed ? path.points[(index - 1 + path.points.length) % path.points.length] : path.points[Math.max(0, index - 1)];
       const following = path.closed ? path.points[(index + 1) % path.points.length] : path.points[Math.min(path.points.length - 1, index + 1)];
@@ -207,6 +209,46 @@ export function alignedSmoothHandles(point: Pick<SketchPoint, "x" | "z" | "handl
   };
 }
 
+/**
+ * Sides drawn with the Smooth Curve tool have their handles laid anew whenever another smooth curve is added or a
+ * neighbour point is deleted, which would undo a split or flip at these points; they keep their shape but become
+ * plain curves, as when points are split (Antigravity rounds 1 and 2). Sides whose two ends are both locked stay,
+ * a locked outline does not change. Changes `profile` in place (a clone).
+ */
+export function withoutSmoothSidesAt(profile: SketchProfile, pointIds: ReadonlySet<string>) {
+  if (!pointIds.size) return;
+  const locked = new Set(profile.points.filter((point) => point.locked).map((point) => point.id));
+  profile.segments = profile.segments.map((entry) =>
+    entry.kind === "smooth" && (pointIds.has(entry.startId) || pointIds.has(entry.endId)) && !(locked.has(entry.startId) && locked.has(entry.endId))
+      ? { ...entry, kind: "bezier" as const }
+      : entry);
+}
+
+/**
+ * Tidies the points at which curved sides stopped being curves (straightened, turned into lines by a corner, or
+ * deleted), in place on a clone: a handle no curved side starts or ends at any longer is a dangling one and goes;
+ * the other smooth sides at these points keep their shape as plain curves, or the next smooth curve would lay the
+ * handles anew and turn the points back to smooth (Antigravity round 2); a point left without handles is a corner,
+ * and a smooth one left with a single handle has nothing to mirror, so it is split - the shape of the point shows
+ * its kind (Discussion #2625, Antigravity round 1). Shared by straightening a side, the corner mode and deleting
+ * sides (Antigravity round 36).
+ */
+export function tidyFreedSketchPoints(profile: SketchProfile, pointIds: ReadonlySet<string>) {
+  if (!pointIds.size) return;
+  const curved = (pointId: string, role: "start" | "end") => profile.segments.some((entry) =>
+    (entry.kind ?? "line") !== "line" && (role === "start" ? entry.startId === pointId : entry.endId === pointId));
+  const points = profile.points.filter((point) => pointIds.has(point.id));
+  for (const point of points) {
+    if (!curved(point.id, "start")) point.handleOut = undefined;
+    if (!curved(point.id, "end")) point.handleIn = undefined;
+  }
+  withoutSmoothSidesAt(profile, pointIds);
+  for (const point of points) {
+    if (!point.handleIn && !point.handleOut) point.mode = "corner";
+    else if (point.mode === "smooth" && (!point.handleIn || !point.handleOut)) point.mode = "split";
+  }
+}
+
 /** One point turned corner, smooth or split; null when the point is gone. */
 export function sketchWithPointMode(profile: SketchProfile, id: string, mode: "corner" | "smooth" | "split"): SketchProfile | null {
   let next = cloneSketchProfile(profile);
@@ -216,7 +258,16 @@ export function sketchWithPointMode(profile: SketchProfile, id: string, mode: "c
   if (mode === "corner") {
     point.handleIn = undefined;
     point.handleOut = undefined;
-    next.segments = next.segments.map((segment) => segment.startId === id || segment.endId === id ? { ...segment, kind: "line" } : segment);
+    // The far ends of the sides that were curves lose the handles only these sides used, and their smooth mode
+    // where it no longer applies (Antigravity round 36).
+    const farEnds = new Set<string>();
+    next.segments = next.segments.map((segment) => {
+      if (segment.startId !== id && segment.endId !== id) return segment;
+      if ((segment.kind ?? "line") !== "line") farEnds.add(segment.startId === id ? segment.endId : segment.startId);
+      return { ...segment, kind: "line" };
+    });
+    farEnds.delete(id);
+    tidyFreedSketchPoints(next, farEnds);
   } else {
     // On the outline only its own sides turn into curves: a construction line that meets the point stays the
     // straight helper it is. A point that only construction lines use (a sweep path) bends those.
@@ -236,5 +287,46 @@ export function sketchWithPointMode(profile: SketchProfile, id: string, mode: "c
     const updated = next.points.find((entry) => entry.id === id);
     if (updated) updated.mode = mode;
   }
+  return next;
+}
+
+function hasRealHandle(point: Pick<SketchPoint, "x" | "z">, handle?: { x: number; z: number }) {
+  return Boolean(handle && (Math.abs(handle.x - point.x) >= 1e-9 || Math.abs(handle.z - point.z) >= 1e-9));
+}
+
+/**
+ * Whether a point in a multi-point selection can have its handles split (#2530) without turning a
+ * sharp corner between straight lines into a curve. Locked points, points already split, and points
+ * with no real handles are skipped. So is a corner with handles (a pie slice, a rounded corner): its handles
+ * are not coupled, so splitting them changed nothing but made an undo step (Antigravity round 28).
+ */
+export function canSplitSketchPoint(point: Pick<SketchPoint, "x" | "z" | "handleIn" | "handleOut" | "mode" | "locked">): boolean {
+  if (point.locked || point.mode !== "smooth") return false;
+  return hasRealHandle(point, point.handleIn) || hasRealHandle(point, point.handleOut);
+}
+
+/**
+ * Splits handles on every eligible point in `ids` in one step (#2530). Existing handles keep their
+ * exact positions so the shape does not change; adjacent `smooth` segments become `bezier` so later
+ * point edits do not re-smooth the split handles, while straight `line` segments stay untouched.
+ * Sharp corners without real handles, locked points, and points already split are skipped.
+ * Returns null when nothing changes.
+ */
+export function sketchWithSplitPoints(profile: SketchProfile, ids: readonly string[]): SketchProfile | null {
+  const targetIds = new Set(ids);
+  if (!targetIds.size) return null;
+  const splitIds = new Set<string>();
+  const next = cloneSketchProfile(profile);
+  for (const point of next.points) {
+    if (!targetIds.has(point.id) || !canSplitSketchPoint(point)) continue;
+    point.mode = "split";
+    splitIds.add(point.id);
+  }
+  if (!splitIds.size) return null;
+  next.segments = next.segments.map((segment) =>
+    segment.kind === "smooth" && (splitIds.has(segment.startId) || splitIds.has(segment.endId))
+      ? { ...segment, kind: "bezier" }
+      : segment,
+  );
   return next;
 }

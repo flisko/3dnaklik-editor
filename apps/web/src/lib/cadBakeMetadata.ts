@@ -4,6 +4,7 @@ import type { CadModifierPrimitivePart } from "@/lib/cadModifierTypes";
 import { meshYawDegrees, mirrorSign, preservesEdgeTreatmentSize, resizedImportedCoordinates, shapeDepth, shapeHasShapeDeform, shapeWidth } from "@/lib/workplaneShapes";
 import { drawnRound, ROUND_FROM_SIDES, ROUND_FROM_SPHERE_STEPS, ROUND_FROM_TORUS_SIDES, ROUND_FROM_TORUS_STEPS } from "@/lib/roundness";
 import { shapeDrillPointAngle } from "@/lib/drillPoint";
+import { shapeFlare } from "@/lib/shapeFlare";
 import { shapeCornerReliefDiameter } from "@/lib/cornerRelief";
 import { shapeBoxFrame } from "@/lib/boxFrame";
 import { shapeCylinderSlice } from "@/lib/cylinderAngle";
@@ -92,6 +93,8 @@ export function cadModifierPrimitiveForAnalyticShape(shape: WorkplaneShape): Cad
   if (shape.importedMesh || shape.groupedShapes?.length) {
     return null;
   }
+  // A flared shape is its outline pushed up with the flare run out from its walls (cadProfileExtrusion.ts).
+  if (shapeFlare(shape)) return null;
 
   const width = shapeWidth(shape);
   const depth = shapeDepth(shape);
@@ -423,7 +426,8 @@ export function bakedBoxSelectionFrame(shape: WorkplaneShape) {
   const yAxis = yVector.normalize();
   const zAxis = zVector.normalize();
   const center = new THREE.Vector3(0, primitive.height / 2, 0).applyMatrix4(matrix);
-  const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+  const basisZ = xAxis.clone().cross(yAxis).dot(zAxis) < 0 ? zAxis.clone().negate() : zAxis;
+  const basis = new THREE.Matrix4().makeBasis(xAxis, yAxis, basisZ);
   return {
     center,
     quaternion: new THREE.Quaternion().setFromRotationMatrix(basis),

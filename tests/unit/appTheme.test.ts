@@ -6,6 +6,7 @@ import {
   BRAND_STYLESHEET_HREF,
   BRAND_STYLESHEET_ID,
   GRAPHITE_STYLESHEET_HREF,
+  SILVER_STYLESHEET_HREF,
   normalizeAppThemePreference,
   readStoredAppTheme,
   resolveAppTheme,
@@ -39,7 +40,7 @@ describe("application theme preference", () => {
 
   it("shows the 3DnaKlik palette whatever preference is on record", () => {
     expect(normalizeAppThemePreference("graphite")).toBe("graphite");
-    for (const preference of ["system", "light", "dark", "graphite"] as const) {
+    for (const preference of ["system", "light", "silver", "dark", "graphite"] as const) {
       expect(appThemePalette(preference)).toBe("3dnaklik");
     }
   });
@@ -70,12 +71,14 @@ describe("application theme preference", () => {
     // Relative, it resolved against the current URL and missed on any page not
     // at the root; unversioned, a cached copy from an older release could stay.
     expect(GRAPHITE_STYLESHEET_HREF.startsWith("/assets/theme/graphite-theme.css")).toBe(true);
+    expect(SILVER_STYLESHEET_HREF.startsWith("/assets/theme/silver-theme.css")).toBe(true);
     vi.resetModules();
     vi.stubEnv("NEXT_PUBLIC_APP_VERSION", "1.18.5");
     try {
       const theme = await import("@/lib/appTheme");
       expect(theme.GRAPHITE_STYLESHEET_HREF).toBe("/assets/theme/graphite-theme.css?v=1.18.5");
       expect(theme.BRAND_STYLESHEET_HREF).toBe("/assets/theme/3dnaklik-theme.css?v=1.18.5");
+      expect(theme.SILVER_STYLESHEET_HREF).toBe("/assets/theme/silver-theme.css?v=1.18.5");
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();

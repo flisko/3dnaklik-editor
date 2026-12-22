@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { restoreGroupedChildren } from "@/lib/editorBooleans";
 import { localGroupBounds } from "@/lib/editorMeshCore";
 import { quaternionForShape } from "@/lib/geometryRotation";
-import { groupMarksOf } from "@/lib/groupMarks";
+import { groupLinksOf, groupMarksOf } from "@/lib/groupMarks";
 import { groupedContentScale, groupKeepsPartsOnResize } from "@/lib/groupScale";
+import { withListFolder } from "@/lib/listFolders";
 import { canPaintShape } from "@/lib/paint";
 import { rebasePaintStrokes } from "@/lib/paintMesh";
 import { carryShapePivot } from "@/lib/rotationPivot";
+import { carryPreservedShapeMetadata } from "@/lib/shapeMetadataCarry";
 import { mirrorSign, shapeHasShapeDeform } from "@/lib/workplaneShapes";
 import type { WorkplaneShape } from "@/types/layerling";
 
@@ -28,7 +30,7 @@ export function groupNeedsThreadRecut(shape: WorkplaneShape): boolean {
   const parts = shape.groupedShapes;
   // Only a plain group is cut as Group cuts it; an intersection, a hull or a loft is made another way.
   if (!parts?.length || (shape.groupOperation && shape.groupOperation !== "group") || shape.locked) return false;
-  if (shape.edgeTreatments?.length || shape.surfaceTexture || shapeHasShapeDeform(shape)) return false;
+  if (shape.edgeTreatments?.length || shape.surfaceTexture || shapeHasShapeDeform(shape) || shape.cylinderWrap) return false;
   // A group that keeps its holes and small parts is built again from its parts anyway, its threads as chosen (#526).
   if (groupKeepsPartsOnResize(shape)) return false;
   if (!holdsThread(parts)) return false;
@@ -121,6 +123,9 @@ export function placeRecutGroup(recut: WorkplaneShape, original: WorkplaneShape)
     breakawayBase: original.breakawayBase,
     stencilBridge: original.stencilBridge,
     ...groupMarksOf(original),
+    // A lid, an insert, a mold part, a vase or Gridfinity accessory keeps its link, and the finish its look, as Done in
+    // an opened group keeps them (Antigravity round 30).
+    ...groupLinksOf(original, original.groupedShapes?.length ?? 0),
     rotationPivot: undefined,
     rotation: original.rotation,
     rotationX: original.rotationX,
@@ -134,5 +139,6 @@ export function placeRecutGroup(recut: WorkplaneShape, original: WorkplaneShape)
   };
   // Paint lay on the old body, where it stays in the world (as Done after opening a group carries it).
   if (original.paint?.length && canPaintShape(placed)) placed.paint = rebasePaintStrokes(original.paint, original, placed);
-  return carryShapePivot(original, placed);
+  // It stays in its folder of the object list and keeps shapeLock / texture mask / keep-shape zone flags.
+  return carryShapePivot(original, withListFolder(carryPreservedShapeMetadata(original, placed), original.listFolder));
 }

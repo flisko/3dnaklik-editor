@@ -1,7 +1,7 @@
 /**
- * Architectural parts for model buildings: 60 doors, windows, shop fronts, dormers, chimneys, signs and gargoyles in
- * nine styles, each built from its few settings (size, frame depth, panes, the shape of an arch, open or glazed
- * panes, a text, the roof's pitch).
+ * Architectural parts for model buildings: 62 doors, windows, shop fronts, dormers, chimneys, signs and gargoyles, a
+ * brick arch and a wall capping in nine styles, each built from its few settings (size, frame depth, panes, the shape
+ * of an arch, open or glazed panes, a text, the roof's pitch).
  *
  * This is the generator of the catalogue Marcus had made for Layerling (layerling_uebergabe_einbauteile.md), taken
  * over as it was, with types added: the parts are built from many small closed pieces (boxes, extruded outlines, a
@@ -76,8 +76,14 @@ export type ArchPartParams = {
   windowEmpty: boolean;
   lightHole: boolean;
   chimneyHollow: boolean;
+  /** New cottage chimneys build their clay pot outward; saved designs without it keep their mesh. */
+  chimneyPotUpright?: boolean;
   smokeDia: number;
+  /** The width of the muntins and glazing bars in mm; missing or 0 sizes them to the part (the thinner the smaller). */
+  barWidth?: number;
   signText?: string;
+  /** Hanging signs: the text on both sides of the board, readable from either way along the street. */
+  signBothSides?: boolean;
   roofAngle: number;
   clearance: number;
   brickDepth: number;
@@ -199,7 +205,7 @@ export const MODELS: ArchPartModel[] = [
     enBed: "Stands upright on its wide flat base (Z=0): sloped tiled shoulders & vertical smoke bore print support-free!"
   },
 
-  // --- BRICK TRIM & EUROPEAN TOWNHOUSE (11) ---
+  // --- BRICK TRIM & EUROPEAN TOWNHOUSE (13) ---
   {
     id: "klinker_stichbogen_t_fenster", cat: "klinker_stadthaus",
     name: "Klinker-Stichbogenfenster (T)", enName: "Toothed-Brick T-Mullion Window",
@@ -320,6 +326,27 @@ export const MODELS: ArchPartModel[] = [
     panesLabel: "Oberlicht-Teilung", enPanes: "Transom Split",
     bedNote: "Liegt flach auf dem Rücken: Quadersteine verzahnen sich passgenau ins umliegende Mauerwerk!",
     enBed: "Lies flat on its back: rusticated stone quoins interlock cleanly into surrounding masonry!"
+  },
+  {
+    id: "ziegelbogen_rollschicht", cat: "klinker_stadthaus",
+    name: "Ziegelbogen (Rollschicht)", enName: "Brick Arch (Rowlock)",
+    hint: "Hochkant gestellte Ziegel im Bogen über einer Nische oder Öffnung, ein bis drei Ringe – Breite und Höhe sind die der Öffnung!",
+    enHint: "Bricks on edge in an arch over a recess or opening, one to three rings - width and height are the opening's!",
+    mount: "wall", defaults: { w: 30, h: 15, wall: 4, relief: 1.2, panes: 1, roofAngle: 42, arch: 50 },
+    panesLabel: "Ziegel-Ringe", enPanes: "Brick Rings",
+    bedNote: "Liegt flach auf dem Rücken: die Unterkante sitzt auf den oberen Ecken der Nische, die Ringe gehen um die Öffnung herum!",
+    enBed: "Lies flat on its back: its lower edge sits on the recess's top corners, the rings go round the opening!"
+  },
+  {
+    id: "mauerkrone_rollschicht", cat: "klinker_stadthaus",
+    name: "Mauerkrone aus Ziegeln", enName: "Brick Capping Course",
+    hint: "Abdeckung oben auf der Mauer: versetzte Ziegelreihen unter einer Rollschicht aus hochkant gestellten Ziegeln!",
+    enHint: "A cap along the top of a wall: offset brick courses under a course of bricks on edge!",
+    widthLabel: "Länge", enWidth: "Length",
+    mount: "wall", defaults: { w: 60, h: 5, wall: 4, relief: 1, panes: 2, roofAngle: 42, arch: 50 },
+    panesLabel: "Ziegelreihen", enPanes: "Brick Courses",
+    bedNote: "Liegt mit der Unterseite auf der Mauerkrone: die Höhe ist die Mauerdicke, gedruckt wird sie flach ohne Stützen!",
+    enBed: "Lies with its underside on top of the wall: the height is the wall's thickness; it prints flat without supports!"
   },
 
   // --- VICTORIAN & OLD TOWN (5) ---
@@ -868,8 +895,9 @@ function parseStroke(seg: string): number[] | null {
   return tokens.length >= 4 ? tokens : null;
 }
 
-// Extrudes 3D block lettering in XY (z0..z1), or readable on the +X side for hanging signs.
-function addText3D(mb: MeshBuilder, rawText: string, cx: number, cy: number, maxW: number, capH: number, z0: number, z1: number, color: Color, sidePlaneX: [number, number] | null = null) {
+// Extrudes 3D block lettering in XY (z0..z1), or for hanging signs in the (z, y) plane between sidePlaneX: readable on
+// the +X side, or with fromBack on the -X side (the back of a sign with text on both sides).
+function addText3D(mb: MeshBuilder, rawText: string, cx: number, cy: number, maxW: number, capH: number, z0: number, z1: number, color: Color, sidePlaneX: [number, number] | null = null, fromBack = false) {
   const txt = String(rawText || "").toUpperCase().trim();
   if (!txt) return;
   const chars = [...txt];
@@ -878,7 +906,8 @@ function addText3D(mb: MeshBuilder, rawText: string, cx: number, cy: number, max
   const scaleX = Math.min(capH / 6.0, maxW / Math.max(1, totalU));
   const scaleY = Math.min(capH / 6.0, scaleX * 1.28);
   const drawW = totalU * scaleX;
-  const dir = sidePlaneX === null ? 1 : -1;
+  // Seen from +X the text runs towards -z, seen from -X towards +z.
+  const dir = sidePlaneX === null || fromBack ? 1 : -1;
   const startX = cx - dir * drawW * 0.5;
   const baseY = cy - 3.0 * scaleY;
   const strokeR = Math.max(0.24, Math.min(scaleX, scaleY) * 0.42);
@@ -1117,7 +1146,15 @@ function sillFootprint(x0: number, x1: number, yTop: number, height: number, zOu
 // =========================================================================
 // 4. 3D TRIANGLE MESH TOOLKIT
 // =========================================================================
+export type ArchPrism = { axis: "x" | "y" | "z"; points: readonly Pt[]; from: number; to: number; top?: readonly Pt[]; bore?: { radius: number; x: number; z: number } };
+
 export class MeshBuilder {
+  /** Indexed by the same piece as the triangles. A missing entry means this part needs another construction. */
+  prisms?: Map<number, ArchPrism>;
+  /** A source point in the print pose, before the final centring. */
+  posePoint?: (x: number,y: number,z: number) => Vec3;
+  /** Solids built directly from faces (piece -1), recorded before drawing those faces. */
+  loosePrisms?: ArchPrism[];
   pos: number[] = [];
   norm: number[] = [];
   col: number[] = [];
@@ -1142,6 +1179,8 @@ export class MeshBuilder {
 
   /** Forgets everything built so far (a model that starts again). */
   clear() {
+    this.prisms?.clear();
+    if (this.loosePrisms) this.loosePrisms.length = 0;
     this.pos.length = 0; this.norm.length = 0; this.col.length = 0; this.edges.length = 0;
     this.stlTris.length = 0; this.stlPieces.length = 0; this.stlColors.length = 0;
   }
@@ -1183,6 +1222,9 @@ export class MeshBuilder {
 
   addBox(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: Color, recordStl = true, withEdges = true) {
     if (x1 - x0 < 1e-5 || y1 - y0 < 1e-5 || z1 - z0 < 1e-5) return;
+    if (!this.depth && recordStl) this.prisms?.set(this.nextPiece, {
+      axis: "z", points: [[x0,y0], [x1,y0], [x1,y1], [x0,y1]], from: z0, to: z1,
+    });
     this.primitive(() => this.boxNow(x0, x1, y0, y1, z0, z1, color, recordStl, withEdges));
   }
 
@@ -1279,6 +1321,7 @@ export class MeshBuilder {
 
   addExtrudedZ(poly: readonly Pt[], z0: number, z1: number, color: Color, recordStl = true, creaseCos = 0.92) {
     if (poly.length < 3 || z1 - z0 < 1e-5) return;
+    if (!this.depth && recordStl) this.prisms?.set(this.nextPiece, { axis: "z", points: poly, from: z0, to: z1 });
     this.primitive(() => this.extrudedZNow(poly, z0, z1, color, recordStl, creaseCos));
   }
 
@@ -1306,6 +1349,7 @@ export class MeshBuilder {
   /** Extrudes an outline in the floor plan (x, z) upward from y0 to y1, as one closed piece. */
   addExtrudedY(planXZ: readonly Pt[], y0: number, y1: number, color: Color, recordStl = true) {
     if (planXZ.length < 3 || y1 - y0 < 1e-5) return;
+    if (!this.depth && recordStl) this.prisms?.set(this.nextPiece, { axis: "y", points: planXZ, from: y0, to: y1 });
     this.primitive(() => this.extrudedYNow(planXZ, y0, y1, color, recordStl));
   }
 
@@ -1330,6 +1374,7 @@ export class MeshBuilder {
 
   addExtrudedX(polyZY: readonly Pt[], x0: number, x1: number, color: Color, recordStl = true, withEdges = true) {
     if (polyZY.length < 3 || x1 - x0 < 1e-5) return;
+    if (!this.depth && recordStl) this.prisms?.set(this.nextPiece, { axis: "x", points: polyZY, from: x0, to: x1 });
     this.primitive(() => this.extrudedXNow(polyZY, x0, x1, color, recordStl, withEdges));
   }
 
@@ -1355,6 +1400,11 @@ export class MeshBuilder {
 
   addRoofCutPrism(polyXY: readonly Pt[], zFront: number, tanA: number, color: Color, recordStl = true, creaseCos = 0.92) {
     if (polyXY.length < 3) return;
+    // Its back is the roof plane. Extend the prism past it and trim the whole mount once.
+    if (!this.depth && recordStl && this.prisms) {
+      const from = polyXY.reduce((z, p) => Math.min(z, -p[1] / tanA), zFront) - 1;
+      this.prisms.set(this.nextPiece, { axis: "z", points: polyXY, from, to: zFront });
+    }
     this.primitive(() => this.roofCutPrismNow(polyXY, zFront, tanA, color, recordStl, creaseCos));
   }
 
@@ -1437,6 +1487,10 @@ export class MeshBuilder {
   }
 
   addHollowVerticalShaft(x0: number, x1: number, z0: number, z1: number, yBotFn: (z: number) => number, yTopFn: (z: number) => number, holeR: number, cx: number, cz: number, color: Color, recordStl = true) {
+    if (!this.depth && recordStl && this.prisms) this.prisms.set(this.nextPiece, {
+      axis: "x", from: x0, to: x1, bore: { radius: holeR, x: cx, z: cz },
+      points: [[z0, yBotFn(z0)], [z1, yBotFn(z1)], [z1, yTopFn(z1)], [z0, yTopFn(z0)]],
+    });
     this.primitive(() => this.hollowVerticalShaftNow(x0, x1, z0, z1, yBotFn, yTopFn, holeR, cx, cz, color, recordStl));
   }
 
@@ -1488,6 +1542,8 @@ export class MeshBuilder {
 
   transformedCopy(fnPoint: (x: number, y: number, z: number) => Vec3, fnNorm: (x: number, y: number, z: number) => Vec3): MeshBuilder {
     const out = new MeshBuilder();
+    const before = this.posePoint;
+    out.posePoint = before ? (x,y,z) => fnPoint(...before(x,y,z)) : fnPoint;
     for (let i = 0; i < this.pos.length; i += 3) {
       const p = fnPoint(this.pos[i], this.pos[i + 1], this.pos[i + 2]);
       const n = fnNorm(this.norm[i], this.norm[i + 1], this.norm[i + 2]);
@@ -1542,7 +1598,13 @@ export function addFittedArchMuntins(mb: MeshBuilder, spIn: ArchSpec, spOut: Arc
 function addArchRingFrame(mb: MeshBuilder, innerLoop: readonly Pt[], outerLoop: readonly Pt[], z0: number, z1: number, color: Color) {
   for (let i = 0; i < innerLoop.length; i++) {
     const j = (i + 1) % innerLoop.length;
-    mb.addExtrudedZ([innerLoop[i], outerLoop[i], outerLoop[j], innerLoop[j]], z0, z1, color, true, 0.95);
+    const quad: Pt[] = [innerLoop[i], outerLoop[i], outerLoop[j], innerLoop[j]];
+    // Where both arches stand on the same line (the Gothic portal's outer step), the segment along that line has no
+    // area: extruded it would only be a flat sheet that is not a closed body, which Separate Parts has to leave out.
+    let area2 = 0;
+    for (let k = 0; k < 4; k++) area2 += quad[k][0] * quad[(k + 1) % 4][1] - quad[(k + 1) % 4][0] * quad[k][1];
+    if (Math.abs(area2) < 1e-9) continue;
+    mb.addExtrudedZ(quad, z0, z1, color, true, 0.95);
   }
 }
 
@@ -1669,7 +1731,7 @@ function addCotswoldHoodMould(mb: MeshBuilder, footprints: Loop[], hw: number, y
 }
 
 // =========================================================================
-// 5. ALL 60 PROCEDURAL ARCHITECTURAL GENERATORS
+// 5. ALL 62 PROCEDURAL ARCHITECTURAL GENERATORS
 // =========================================================================
 export function computeBounds(mb: MeshBuilder): Bounds {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -1689,15 +1751,18 @@ export function computeBounds(mb: MeshBuilder): Bounds {
  * tiles cut round the part (`env`) and the cutters shown on it (`hole`): the editor lays its own textures and only needs
  * the part and its outlines.
  */
-export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: boolean, withEnvironment = true): ArchPartScene {
+export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: boolean, withEnvironment = true, recordPrisms = false): ArchPartScene {
   const part = new MeshBuilder(), hole = new MeshBuilder(), env = new MeshBuilder(), foil = new MeshBuilder();
+  if (recordPrisms) { part.prisms = new Map(); part.loosePrisms = []; }
   const W = p.w, H = p.h, wall = p.wall, rel = p.relief, panes = Math.round(p.panes);
   const bev = p.bevel45, winEmpty = Boolean(p.windowEmpty), chimneyHollow = Boolean(p.chimneyHollow);
   const smokeDia = p.smokeDia || 5.0, brickD = p.brickDepth, clear = p.clearance;
   const archPct = p.arch || 50;
   const signText = p.signText !== undefined ? p.signText : (model.defaultText !== undefined ? model.defaultText : "TAVERN");
   const radA = (p.roofAngle * Math.PI) / 180, cosA = Math.cos(radA), tanA = Math.tan(radA);
-  const frameW = Math.max(1.4, Math.min(W, H) * 0.10), barW = Math.max(0.75, frameW * 0.42);
+  const frameW = Math.max(1.4, Math.min(W, H) * 0.10);
+  // A bar width of its own, say 0.8 or 1 mm for a 0.4 mm nozzle, sets every muntin; without one they follow the frame.
+  const barW = p.barWidth && p.barWidth > 0 ? p.barWidth : Math.max(0.75, frameW * 0.42);
   const zBackWall = glueMode ? 0 : -wall;
 
   const footprints2D: Loop[] = [], wallHoleLoops: Loop[] = [], innerLightLoops: Loop[] = [];
@@ -2069,6 +2134,11 @@ export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: bo
       addTier(shaftW * 0.5 + 0.8, shaftD + 0.8, capY, capY + 0.9, COL.trim);
       addTier(shaftW * 0.5 + 1.5, shaftD + 1.5, capY + 0.9, H - 1.2, COL.stone);
       const potR = chimneyHollow ? Math.max(rSmoke + 1.1, shaftD * 0.30) : shaftD * 0.28;
+      part.loosePrisms?.push({
+        axis: "y", points: circleLoop(0, zHole, potR, chimneyHollow ? 18 : 16), from: H - 1.2, to: H + 1.4,
+        bore: chimneyHollow ? { radius: rSmoke, x: 0, z: zHole } : undefined,
+      });
+      const potUpright = p.chimneyPotUpright === true;
       if (chimneyHollow) {
         const potOut = circleLoop(0, zHole, potR, 18), potIn = circleLoop(0, zHole, rSmoke, 18);
         for (let i = 0; i < 18; i++) {
@@ -2077,18 +2147,31 @@ export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: bo
           const o0T = [potOut[i][0], H + 1.4, potOut[i][1]], o1T = [potOut[j][0], H + 1.4, potOut[j][1]];
           const i0 = [potIn[i][0], H - 1.2, potIn[i][1]], i1 = [potIn[j][0], H - 1.2, potIn[j][1]];
           const i0T = [potIn[i][0], H + 1.4, potIn[i][1]], i1T = [potIn[j][0], H + 1.4, potIn[j][1]];
-          part.addQuad(o0, o1, o1T, o0T, COL.klinker);
-          // One colour with the rest of the pot: Separate Parts sorts by colour and must not tear the closed pot in two.
-          part.addQuad(i1, i0, i0T, i1T, COL.klinker);
-          part.addQuad(i0T, o0T, o1T, i1T, COL.klinker);
-          // Closed underneath too, so the pot is a closed body that joins the chimney's head.
-          part.addQuad(i1, o1, o0, i0, COL.klinker);
+          if (potUpright) {
+            part.addQuad(o0, o0T, o1T, o1, COL.klinker);
+            // One colour with the rest of the pot: Separate Parts sorts by colour and must not tear the closed pot in two.
+            part.addQuad(i1, i1T, i0T, i0, COL.klinker);
+            part.addQuad(i0T, i1T, o1T, o0T, COL.klinker);
+            // Closed underneath too, so the pot is a closed body that joins the chimney's head.
+            part.addQuad(i1, i0, o0, o1, COL.klinker);
+          } else {
+            part.addQuad(o0, o1, o1T, o0T, COL.klinker);
+            // One colour with the rest of the pot: Separate Parts sorts by colour and must not tear the closed pot in two.
+            part.addQuad(i1, i0, i0T, i1T, COL.klinker);
+            part.addQuad(i0T, o0T, o1T, i1T, COL.klinker);
+            // Closed underneath too, so the pot is a closed body that joins the chimney's head.
+            part.addQuad(i1, o1, o0, i0, COL.klinker);
+          }
         }
       } else {
         const potLoop = circleLoop(0, zHole, potR, 16);
         for (let i = 0; i < 16; i++) {
           const j = (i + 1) % 16;
-          part.addQuad([potLoop[i][0], H - 1.2, potLoop[i][1]], [potLoop[j][0], H - 1.2, potLoop[j][1]], [potLoop[j][0], H + 1.4, potLoop[j][1]], [potLoop[i][0], H + 1.4, potLoop[i][1]], COL.klinker);
+          if (potUpright) {
+            part.addQuad([potLoop[i][0], H - 1.2, potLoop[i][1]], [potLoop[i][0], H + 1.4, potLoop[i][1]], [potLoop[j][0], H + 1.4, potLoop[j][1]], [potLoop[j][0], H - 1.2, potLoop[j][1]], COL.klinker);
+          } else {
+            part.addQuad([potLoop[i][0], H - 1.2, potLoop[i][1]], [potLoop[j][0], H - 1.2, potLoop[j][1]], [potLoop[j][0], H + 1.4, potLoop[j][1]], [potLoop[i][0], H + 1.4, potLoop[i][1]], COL.klinker);
+          }
           part.addTri(0, H + 1.4, zHole, potLoop[j][0], H + 1.4, potLoop[j][1], potLoop[i][0], H + 1.4, potLoop[i][1], COL.klinker);
           part.addTri(0, H - 1.2, zHole, potLoop[i][0], H - 1.2, potLoop[i][1], potLoop[j][0], H - 1.2, potLoop[j][1], COL.klinker);
         }
@@ -2528,6 +2611,109 @@ export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: bo
       }
 
       wallHoleLoop = rectLoop(-W * 0.5, W * 0.5, 0, H); innerLightLoop = rectLoop(gx0, gx1, gy0, gy1); wallHoleCenter = [0, (gy0 + gy1) * 0.5];
+      break;
+    }
+
+    case "ziegelbogen_rollschicht": {
+      // A brick arch on its own (Discussion #2676), to set over a recess or an opening that is already in the wall: one
+      // to three rings of bricks on edge, each brick pointing to the arch's centre. The width is the opening's (the
+      // recess's) width and the height how high the opening rises above the springing line, y = 0, where the arch sits
+      // on the recess's top corners; the rings go round it. An opening rising less than half its width gives a
+      // segmental arch, half its width a round one and more a pointed one, its two halves turning about two centres.
+      const rings = Math.max(1, Math.min(3, panes || 1));
+      const ringD = Math.max(1.4, W * 0.1);
+      const gap = Math.max(0.15, ringD * 0.07);
+      const zBase = glueMode ? 0.4 : 0, zMortar = zBase + rel * 0.4, zBrick = zBase + rel;
+      const hw = W * 0.5, rise = Math.max(0.5, H);
+      // A point of the arch at s from 0 (right springing) to 1 (left springing), s in proportion to the length along
+      // the intrados, `off` mm out from the intrados.
+      let pointAt: (s: number, off: number) => Pt;
+      const pointed = rise > hw;
+      if (!pointed) {
+        // Segmental or round: every ring about the one centre.
+        const R = (hw * hw + rise * rise) / (2 * rise), cy = rise - R, halfAng = Math.atan2(hw, R - rise);
+        pointAt = (s, off) => {
+          const a = halfAng * (1 - 2 * s);
+          return [(R + off) * Math.sin(a), cy + (R + off) * Math.cos(a)];
+        };
+      } else {
+        // Pointed: each half turns about its own centre on the springing line, c beyond the middle; each ring's two
+        // halves meet at its own apex, straight above the middle.
+        const c = (rise * rise - hw * hw) / (2 * hw), R = hw + c;
+        pointAt = (s, off) => {
+          const apex = Math.acos(Math.min(1, c / (R + off)));
+          const t = apex * 2 * (s <= 0.5 ? s : 1 - s), side = s <= 0.5 ? 1 : -1;
+          return [side * (-c + (R + off) * Math.cos(t)), (R + off) * Math.sin(t)];
+        };
+      }
+      // The length along the middle of the rings, to give every ring bricks of about the same width.
+      const lengthAt = (off: number) => {
+        let length = 0;
+        for (let i = 0; i < 48; i++) {
+          const a = pointAt(i / 48, off), b = pointAt((i + 1) / 48, off);
+          length += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        }
+        return length;
+      };
+      const brickW = Math.max(0.9, ringD * 0.36);
+      for (let r = 0; r < rings; r++) {
+        const off0 = r * ringD, off1 = off0 + ringD;
+        const ringLen = lengthAt((off0 + off1) * 0.5);
+        // An odd count puts a key brick at the crown of a segmental or round arch, an even one a joint at the apex of
+        // a pointed arch, where its two halves meet.
+        let count = Math.max(3, Math.round(ringLen / brickW));
+        if (count % 2 === (pointed ? 1 : 0)) count += 1;
+        const gapS = gap / Math.max(1e-3, ringLen);
+        const bIn = r === 0 ? off0 : off0 + gap * 0.5, bOut = r === rings - 1 ? off1 : off1 - gap * 0.5;
+        for (let b = 0; b < count; b++) {
+          const s0 = b / count, s1 = (b + 1) / count;
+          const bed: Loop = [pointAt(s0, off0), pointAt(s0, off1), pointAt(s1, off1), pointAt(s1, off0)];
+          part.addExtrudedZ(bed, zBackWall, zMortar, COL.stone, true, 0.98);
+          const brick: Loop = [pointAt(s0 + gapS * 0.5, bIn), pointAt(s0 + gapS * 0.5, bOut), pointAt(s1 - gapS * 0.5, bOut), pointAt(s1 - gapS * 0.5, bIn)];
+          part.addExtrudedZ(brick, zMortar, zBrick, (b + r) % 2 === 0 ? COL.klinker : COL.klinkerDark, true, 0.98);
+          footprints2D.push(bed);
+        }
+      }
+      // The opening under the arch, down to the springing line: the recess the arch is set over.
+      const opening: Loop = [];
+      for (let i = 0; i <= 24; i++) opening.push(pointAt(i / 24, 0));
+      wallHoleLoop = opening; wallHoleCenter = [0, rise * 0.5];
+      break;
+    }
+
+    case "mauerkrone_rollschicht": {
+      // A capping course along the top of a wall (Discussion #2676). Here the part's own frame is turned: x runs along
+      // the wall (W, its length), y across its top (H, the wall's thickness) and z up from the top of the wall, the
+      // side glued on. Below lie courses of bricks laid lengthwise, each offset by half a brick, and on top a course of
+      // bricks on edge across the whole thickness. The joints between them are set back a little, so they show on both
+      // faces of the wall and on the ends.
+      const courses = Math.max(1, Math.min(4, panes || 1));
+      const courseH = Math.max(0.4, rel), gap = Math.max(0.2, courseH * 0.18), recess = Math.min(0.3, gap);
+      const brickL = Math.max(1.6, courseH * 3.2), capH = courseH * 1.5, capT = Math.max(0.8, courseH * 0.95);
+      const x0 = -W * 0.5, x1 = W * 0.5;
+      // Lays one course from z0 to z1: a mortar core set back from the faces, and bricks `pitch` long from `start` on.
+      // The bricks at the wall's ends are cut flush with them; a sliver of a brick left over is added to the one before.
+      const layCourse = (z0: number, z1: number, pitch: number, start: number, colorOffset: number) => {
+        part.addBox(x0 + recess, x1 - recess, recess, H - recess, z0, z1, COL.stone);
+        const joints: number[] = [];
+        for (let bx = start + pitch; bx < x1; bx += pitch) if (bx > x0) joints.push(bx);
+        // At least a joint wide, so the end brick keeps a width of its own after its half of the joint is taken off.
+        const sliver = Math.max(gap, Math.min(0.6, pitch * 0.4));
+        if (joints.length && joints[0] - x0 < sliver) joints.shift();
+        if (joints.length && x1 - joints[joints.length - 1] < sliver) joints.pop();
+        const edges = [x0, ...joints, x1];
+        for (let b = 0; b + 1 < edges.length; b++) {
+          const bx0 = b === 0 ? x0 : edges[b] + gap * 0.5, bx1 = b + 2 === edges.length ? x1 : edges[b + 1] - gap * 0.5;
+          part.addBox(bx0, bx1, 0, H, z0 + gap, z1, (b + colorOffset) % 3 === 0 ? COL.klinkerDark : COL.klinker);
+        }
+      };
+      let z = 0;
+      for (let c = 0; c < courses - 1; c++, z += courseH) {
+        // The joints of the first course lie whole bricks from the wall's end, those of the next half a brick further on.
+        layCourse(z, z + courseH, brickL, x0 - (c % 2 === 0 ? 0 : brickL * 0.5), c);
+      }
+      layCourse(z, z + capH, capT + gap, x0, courses);
+      footprints2D.push(rectLoop(x0, x1, 0, H));
       break;
     }
 
@@ -3533,10 +3719,19 @@ export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: bo
     case "western_haengeschild": {
       const reach = W; // The width setting controls how far the sign reaches out.
       const armHalfT = 0.9, plateOutX = 2.7;
-      // The whole back lies flush in the plane x = -armHalfT, so on the print bed it rests fully on Z = 0 without supports.
-      part.signSideMinX = -armHalfT;
+      // How far the board's inner panel and its lettering stand out of the board, per model.
+      const panelRise = model.id === "nasenschild_wappen" ? 0.35 : 0.3;
+      const textTop = model.id === "nasenschild_zunft" ? 0.9 : 0.95;
+      // With text on both sides (Discussion #2477) the back gets the same panel and lettering, readable from the other
+      // way along the street. The arm, the wall plate and a rim round the board then reach back as far as the lettering,
+      // so the part still lies flat on its side to print: the back lettering and the rim rest on the plate, and the
+      // panel between them is a short bridge.
+      const both = Boolean(p.signBothSides);
+      const backX = -armHalfT - (both ? textTop : 0);
+      // The whole back lies flush in the plane x = backX, so on the print bed it rests fully on Z = 0 without supports.
+      part.signSideMinX = backX;
       const plateCol = model.id === "western_haengeschild" ? COL.leaf : COL.metal;
-      part.addBox(-armHalfT, plateOutX, 0, H, zBackWall, 1.35, plateCol);
+      part.addBox(backX, plateOutX, 0, H, zBackWall, 1.35, plateCol);
       // Two decorative screw heads on the wall fixing plate.
       for (const by of [H * 0.14, H * 0.90]) {
         part.addBox(plateOutX - 1.3, plateOutX - 0.3, by - 0.5, by + 0.5, 1.35, 1.85, COL.gold);
@@ -3544,21 +3739,21 @@ export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: bo
 
       const barY = H * 0.84;
       if (model.id === "western_haengeschild") {
-        // An angular Western timber gallows with a 45° brace (all flush from -armHalfT).
-        part.addBox(-armHalfT, armHalfT, barY - 2.2, barY + 0.4, 0, reach, COL.leaf);
-        part.addExtrudedX([[0, barY - reach * 0.52], [reach * 0.52, barY - 2.2], [0, barY - 2.2]], -armHalfT, armHalfT, COL.trim);
-        part.addBox(-armHalfT, armHalfT + 0.3, barY - 2.4, barY + 0.6, reach - 2.4, reach - 0.6, COL.metal);
+        // An angular Western timber gallows with a 45° brace (all flush from backX).
+        part.addBox(backX, armHalfT, barY - 2.2, barY + 0.4, 0, reach, COL.leaf);
+        part.addExtrudedX([[0, barY - reach * 0.52], [reach * 0.52, barY - 2.2], [0, barY - 2.2]], backX, armHalfT, COL.trim);
+        part.addBox(backX, armHalfT + 0.3, barY - 2.4, barY + 0.6, reach - 2.4, reach - 0.6, COL.metal);
       } else {
-        // A wrought-iron bracket arm with a diagonal strut and decorative scrolls (all flush from -armHalfT).
-        part.addBox(-armHalfT, armHalfT, barY - 1.3, barY, 0, reach, COL.metal);
-        part.addExtrudedX([[0, H * 0.36], [reach * 0.62, barY - 1.3], [reach * 0.52, barY - 1.3], [0, H * 0.44]], -armHalfT, armHalfT * 0.85, COL.metal);
+        // A wrought-iron bracket arm with a diagonal strut and decorative scrolls (all flush from backX).
+        part.addBox(backX, armHalfT, barY - 1.3, barY, 0, reach, COL.metal);
+        part.addExtrudedX([[0, H * 0.36], [reach * 0.62, barY - 1.3], [reach * 0.52, barY - 1.3], [0, H * 0.44]], backX, armHalfT * 0.85, COL.metal);
         const curls = Math.max(1, panes);
         for (let c = 0; c < curls; c++) {
           const cz = 3.6 + c * 4.2, cy = barY + 1.8;
-          if (cz + 1.8 < reach) part.addExtrudedX(circleLoop(cz, cy, 1.5, 14), -armHalfT, armHalfT * 0.8, COL.metal);
+          if (cz + 1.8 < reach) part.addExtrudedX(circleLoop(cz, cy, 1.5, 14), backX, armHalfT * 0.8, COL.metal);
         }
         // A lance tip at the front of the iron arm.
-        part.addExtrudedX([[reach, barY - 1.8], [reach + 2.4, barY - 0.65], [reach, barY + 0.5]], -armHalfT, armHalfT * 0.85, COL.gold);
+        part.addExtrudedX([[reach, barY - 1.8], [reach + 2.4, barY - 0.65], [reach, barY + 0.5]], backX, armHalfT * 0.85, COL.gold);
       }
 
       // A sign hanging from two strong eyes, with the chosen 3D text readable.
@@ -3566,40 +3761,56 @@ export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: bo
       const sY1 = barY - (model.id === "western_haengeschild" ? 3.2 : 2.3);
       const sY0 = Math.max(1.0, H * 0.08);
       for (const rz of [sZ0 + (sZ1 - sZ0) * 0.22, sZ0 + (sZ1 - sZ0) * 0.78]) {
-        part.addBox(-armHalfT, armHalfT * 0.8, sY1 - 0.4, barY, rz - 0.65, rz + 0.65, COL.metal);
+        part.addBox(backX, armHalfT * 0.8, sY1 - 0.4, barY, rz - 0.65, rz + 0.65, COL.metal);
       }
 
+      // The board's outline, its raised inner panel, and its lettering: on the front (+X), and with both sides on the back.
+      let board: Loop, inner: Loop, boardCol: Color, panelCol: Color, textCol: Color, text: { cz: number; cy: number; maxW: number; capH: number };
       if (model.id === "nasenschild_wappen") {
         // A classic heraldic shield (tapering to a point at the bottom).
         const midZ = (sZ0 + sZ1) * 0.5;
-        const shieldZY = [
+        board = [
           [sZ0, sY1], [sZ1, sY1],
           [sZ1, sY0 + (sY1 - sY0) * 0.36],
           [midZ, sY0],
           [sZ0, sY0 + (sY1 - sY0) * 0.36]
         ];
-        part.addExtrudedX(shieldZY, -armHalfT, armHalfT, COL.panel);
-        const inShield = shieldZY.map(([z, y]) => [midZ + (z - midZ) * 0.84, (sY0 + sY1) * 0.52 + (y - (sY0 + sY1) * 0.52) * 0.84]);
-        part.addExtrudedX(inShield, armHalfT, armHalfT + 0.35, COL.frame);
-        addText3D(part, signText, midZ, sY0 + (sY1 - sY0) * 0.58, (sZ1 - sZ0) * 0.72, (sY1 - sY0) * 0.30, 0, 0, COL.gold, [armHalfT + 0.35, armHalfT + 0.95]);
+        boardCol = COL.panel;
+        inner = board.map(([z, y]) => [midZ + (z - midZ) * 0.84, (sY0 + sY1) * 0.52 + (y - (sY0 + sY1) * 0.52) * 0.84]);
+        panelCol = COL.frame; textCol = COL.gold;
+        text = { cz: midZ, cy: sY0 + (sY1 - sY0) * 0.58, maxW: (sZ1 - sZ0) * 0.72, capH: (sY1 - sY0) * 0.30 };
       } else if (model.id === "nasenschild_zunft") {
         // A curved tavern board with a round arch on top (in the style of "Ye Old Shambles Tavern").
         const midZ = (sZ0 + sZ1) * 0.5;
-        const tavZY = [[sZ0, sY0], [sZ1, sY0], [sZ1, sY1 - 1.6], [midZ + (sZ1 - sZ0) * 0.25, sY1], [midZ - (sZ1 - sZ0) * 0.25, sY1], [sZ0, sY1 - 1.6]];
-        part.addExtrudedX(tavZY, -armHalfT, armHalfT, COL.metal);
-        const inTav = tavZY.map(([z, y]) => [midZ + (z - midZ) * 0.86, (sY0 + sY1) * 0.5 + (y - (sY0 + sY1) * 0.5) * 0.84]);
-        part.addExtrudedX(inTav, armHalfT, armHalfT + 0.3, COL.panel);
-        addText3D(part, signText, midZ, (sY0 + sY1) * 0.50, (sZ1 - sZ0) * 0.78, (sY1 - sY0) * 0.32, 0, 0, COL.gold, [armHalfT + 0.3, armHalfT + 0.9]);
+        board = [[sZ0, sY0], [sZ1, sY0], [sZ1, sY1 - 1.6], [midZ + (sZ1 - sZ0) * 0.25, sY1], [midZ - (sZ1 - sZ0) * 0.25, sY1], [sZ0, sY1 - 1.6]];
+        boardCol = COL.metal;
+        inner = board.map(([z, y]) => [midZ + (z - midZ) * 0.86, (sY0 + sY1) * 0.5 + (y - (sY0 + sY1) * 0.5) * 0.84]);
+        panelCol = COL.panel; textCol = COL.gold;
+        text = { cz: midZ, cy: (sY0 + sY1) * 0.50, maxW: (sZ1 - sZ0) * 0.78, capH: (sY1 - sY0) * 0.32 };
       } else {
         // A rustic Western plank sign.
-        part.addBox(-armHalfT, armHalfT, sY0, sY1, sZ0, sZ1, COL.panel);
-        part.addBox(armHalfT, armHalfT + 0.3, sY0 + 0.8, sY1 - 0.8, sZ0 + 0.8, sZ1 - 0.8, COL.leaf);
-        addText3D(part, signText, (sZ0 + sZ1) * 0.5, (sY0 + sY1) * 0.5, (sZ1 - sZ0) * 0.80, (sY1 - sY0) * 0.42, 0, 0, COL.frame, [armHalfT + 0.3, armHalfT + 0.95]);
+        board = rectLoop(sZ0, sZ1, sY0, sY1);
+        boardCol = COL.panel;
+        inner = rectLoop(sZ0 + 0.8, sZ1 - 0.8, sY0 + 0.8, sY1 - 0.8);
+        panelCol = COL.leaf; textCol = COL.frame;
+        text = { cz: (sZ0 + sZ1) * 0.5, cy: (sY0 + sY1) * 0.5, maxW: (sZ1 - sZ0) * 0.80, capH: (sY1 - sY0) * 0.42 };
+      }
+      part.addExtrudedX(board, -armHalfT, armHalfT, boardCol);
+      part.addExtrudedX(inner, armHalfT, armHalfT + panelRise, panelCol);
+      addText3D(part, signText, text.cz, text.cy, text.maxW, text.capH, 0, 0, textCol, [armHalfT + panelRise, armHalfT + textTop]);
+      if (both) {
+        part.addExtrudedX(inner, -armHalfT - panelRise, -armHalfT, panelCol);
+        addText3D(part, signText, text.cz, text.cy, text.maxW, text.capH, 0, 0, textCol, [backX, -armHalfT - panelRise], true);
+        // The rim between the board's edge and its panel, one piece per edge, as deep as the lettering.
+        for (let i = 0; i < board.length; i++) {
+          const j = (i + 1) % board.length;
+          part.addExtrudedX([board[i], board[j], inner[j], inner[i]], backX, -armHalfT, boardCol);
+        }
       }
 
       // In the masonry, only the narrow wall fixing plate is left free of stones.
-      footprints2D.push(rectLoop(-armHalfT, plateOutX, 0, H));
-      wallHoleLoop = rectLoop(-armHalfT, plateOutX, 0, H);
+      footprints2D.push(rectLoop(backX, plateOutX, 0, H));
+      wallHoleLoop = rectLoop(backX, plateOutX, 0, H);
       break;
     }
 
@@ -3894,6 +4105,7 @@ export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: bo
       const addPlanFrustum = (sA: number, sB: number, yA: number, yB: number, zBackExt: number, color: Color) => {
         const pA = [[-hw * sA, zBackExt], [-frontHW * sA, proj * sA], [frontHW * sA, proj * sA], [hw * sA, zBackExt]];
         const pB = [[-hw * sB, zBackExt], [-frontHW * sB, proj * sB], [frontHW * sB, proj * sB], [hw * sB, zBackExt]];
+        part.loosePrisms?.push({ axis: "y", points: pA, top: pB, from: yA, to: yB });
         const vA = pA.map(([x, z]) => [x, yA, z]), vB = pB.map(([x, z]) => [x, yB, z]);
         for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; part.addQuad(vA[i], vA[j], vB[j], vB[i], color); part.addEdge(vA[i], vA[j]); part.addEdge(vB[i], vB[j]); part.addEdge(vA[i], vB[i]); }
         part.addQuad(vB[0], vB[1], vB[2], vB[3], color); part.addQuad(vA[0], vA[3], vA[2], vA[1], color);
@@ -3950,6 +4162,7 @@ export function buildScene(model: ArchPartModel, p: ArchPartParams, glueMode: bo
       }
       addPlanFrustum(1.08, 1.08, bodyY1, bodyY1 + 1.1, 0, COL.trim);
       const rBase = planAt(1.1), apex = [0, H, 0], vR = rBase.map(([x, z]) => [x, bodyY1 + 1.1, z]);
+      part.loosePrisms?.push({ axis: "y", points: rBase, top: [[0,0]], from: bodyY1 + 1.1, to: H });
       for (let i = 0; i < 3; i++) { part.addTri(vR[i][0], vR[i][1], vR[i][2], vR[i + 1][0], vR[i + 1][1], vR[i + 1][2], apex[0], apex[1], apex[2], COL.roof); part.addEdge(vR[i], apex); }
       part.addEdge(vR[3], apex); part.addTri(vR[0][0], vR[0][1], vR[0][2], apex[0], apex[1], apex[2], vR[3][0], vR[3][1], vR[3][2], COL.roof);
       // Its base, so the roof is a closed body that joins the bay below it.

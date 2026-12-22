@@ -2,6 +2,7 @@
 // view the dock leaves free, so the model is not half under the dock while it grows.
 import * as THREE from "three";
 import { CAMERA_FOV, CAMERA_MAX_DISTANCE, CAMERA_MIN_DISTANCE, frameBounds, orthographicZoomRange, type CameraRig } from "@/components/workplane/cameraRig";
+import { cameraRightInset } from "@/components/workplane/viewCentre";
 import { orthographicFramingZoom, perspectiveFramingDistance } from "@/lib/cameraFraming";
 
 export type Rect = { left: number; top: number; width: number; height: number };
@@ -75,8 +76,9 @@ export function frameBoundsInSpan(state: CameraRig, bounds: THREE.Box3, canvas: 
   }
   camera.lookAt(target);
   camera.updateMatrixWorld();
-  // The span's middle lies this far left of the canvas's middle: the camera goes that far right, so the model shows there.
-  const offsetPixels = canvas.width / 2 - (span.left - canvas.left + span.width / 2);
+  // The span's middle lies this far left of the picture's middle, which the lens already shows left of the canvas's own
+  // while the properties panel covers the right (viewCentre.ts): the camera goes that far right, so the model shows there.
+  const offsetPixels = (canvas.width - cameraRightInset(camera)) / 2 - (span.left - canvas.left + span.width / 2);
   const sideways = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar((offsetPixels / canvas.width) * worldWidth);
   camera.position.add(sideways);
   target.add(sideways);

@@ -34,7 +34,8 @@ function copy(storage: Storage, legacyKey: string, currentKey: string) {
   if (storage.getItem(currentKey) === null) storage.setItem(currentKey, legacyValue);
 }
 
-export function migrateLegacyStorageKeys(storage: Storage) {
+export function migrateLegacyStorageKeys(storage: Storage | null | undefined) {
+  if (!storage) return;
   try {
     for (const key of RENAMED_KEYS) {
       copy(storage, `${LEGACY_PREFIX}${key}`, `${CURRENT_PREFIX}${key}`);
@@ -53,6 +54,8 @@ export function migrateLegacyStorageKeys(storage: Storage) {
 }
 
 export const PROJECT_SHAPES_DB_NAME = "layerling.projectShapes";
+/** Set once legacy IndexedDB shapes have been migrated so deleted pre-rename designs are not resurrected on reload. */
+export const LEGACY_PROJECT_SHAPES_MIGRATED_KEY = "layerling.legacyProjectShapesMigrated";
 const LEGACY_PROJECT_SHAPES_DB_NAME = "sketchForge.projectShapes";
 
 function requestResult<T>(request: IDBRequest<T>) {

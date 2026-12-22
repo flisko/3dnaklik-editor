@@ -92,6 +92,17 @@ function footprintSpots(radius: number): [number, number][] {
 }
 
 /**
+ * How far the outside of a round wall falls away from the picked spot (on the crown) at a hole's rim, in mm: the hole
+ * shapes reach that much deeper, so the hole is as deep as asked at its rim, not only in its middle. 0 on a flat face.
+ */
+export function roundWallRimSag(face: ThreadInsertFace, holeRadius: number) {
+  if (!isRoundWallFace(face) || !face.round.outside) return 0;
+  const radius = face.round.radius;
+  if (!(holeRadius > 0) || holeRadius >= radius) return 0;
+  return radius - Math.sqrt(radius * radius - holeRadius * holeRadius);
+}
+
+/**
  * A round wall (cylinder, tube): the wall is flattened to (u, v) round the axis for the distance to its rim and
  * openings; the depth is the chord through the wall at the hole's footprint or the next surface behind it, the
  * smaller one. Only the outside of a cylinder wide enough for the hole and its wall counts; anything else is blocked.
@@ -148,6 +159,9 @@ function measureRoundWall(face: Extract<HolePatternFace, { round: unknown }>, sp
     return nearest;
   };
   let available = !wall.outside || wall.radius - (holeRadius + spec.W) < 0 ? 0 : Infinity;
+  // The hole reaches its length below the wall at its rim (roundWallRimSag), so nearer its middle it goes deeper by
+  // what the wall bends away less there: that part of the material behind a spot is used up by the hole itself.
+  const rimSag = roundWallRimSag(face, holeRadius);
   if (available !== 0) {
     for (const [u, v] of footprintSpots(holeRadius)) {
       if (Math.abs(u) >= wall.radius) {
@@ -158,12 +172,12 @@ function measureRoundWall(face: Extract<HolePatternFace, { round: unknown }>, sp
       const sag = wall.radius - Math.sqrt(wall.radius * wall.radius - u * u);
       const chord = 2 * Math.sqrt(wall.radius * wall.radius - u * u);
       const surface = origin.clone().addScaledVector(tangent, u).addScaledVector(vertical, v).addScaledVector(normal, -sag);
-      available = Math.min(available, Math.min(chord, nextSurface(surface)));
+      available = Math.min(available, Math.min(chord, nextSurface(surface)) - (rimSag - sag));
     }
   }
   return checkThreadInsert(spec, {
     edgeDistance: Number.isFinite(edgeDistance) ? edgeDistance : 0,
-    materialDepth: Number.isFinite(available) ? available : 0,
+    materialDepth: Number.isFinite(available) ? Math.max(0, available) : 0,
   });
 }
 
@@ -183,16 +197,18 @@ export function measureThreadInsert(face: ThreadInsertFace, spec: ThreadInsertSp
 }
 
 /**
- * The hole shape for the insert on the face: a cylinder in hole mode, its foot the insert's length inside the body, its
- * top a little (`HOLE_OVERSHOOT`) outside. Nothing is cut here: grouping it with the body does that.
+ * The hole shape for the insert on the face: a cylinder in hole mode, its foot the insert's length inside the body (on a
+ * round wall counted from the wall at the hole's rim), its top a little (`HOLE_OVERSHOOT`) outside. Nothing is cut here: grouping it with the body does that.
  */
 export function makeThreadInsertHole(face: ThreadInsertFace, spec: ThreadInsertSpec): WorkplaneShape {
   const asset = toolbarShapeAssets.find((entry) => entry.kind === "cylinder");
   if (!asset) throw new Error("The cylinder shape is missing");
   const { workplane } = face;
   const normal = vec3(workplane.normal).normalize();
-  const base = vec3(workplane.origin).addScaledVector(normal, -spec.L);
-  const height = spec.L + HOLE_OVERSHOOT;
+  // On a round wall the length counts from the wall at the hole's rim, which lies below the picked spot on the crown.
+  const length = spec.L + roundWallRimSag(face, spec.d3 / 2);
+  const base = vec3(workplane.origin).addScaledVector(normal, -length);
+  const height = length + HOLE_OVERSHOOT;
   const sizeName = spec.name === CUSTOM_THREAD_INSERT ? `Ø${spec.d3}` : spec.name;
   const made = makeShapeFromAsset(
     { ...asset, name: t("threadInsert.holeName", { size: sizeName }) },
@@ -201,6 +217,74 @@ export function makeThreadInsertHole(face: ThreadInsertFace, spec: ThreadInsertS
   );
   const sized = { ...made, width: spec.d3, depth: spec.d3, size: spec.d3, height };
   return canonicalizeShape(withHoleMode({ ...sized, ...placementPatchForNewShape(sized, workplane, base) }, true));
+}
+
+/** The four corners of a flat face's extent a spot can be measured from. */
+export type SpotCorner = "bottomLeft" | "bottomRight" | "topLeft" | "topRight";
+export const SPOT_CORNERS: readonly SpotCorner[] = ["bottomLeft", "bottomRight", "topLeft", "topRight"];
+
+/** The extent of a flat face in its own frame, with the spot at (0, 0); null on a round wall or without an outline. */
+function flatFaceExtent(face: ThreadInsertFace) {
+  if (isRoundWallFace(face)) return null;
+  const points = face.outline.loops.flat();
+  if (!points.length) return null;
+  const us = points.map((p) => p.u);
+  const vs = points.map((p) => p.v);
+  const extent = { minU: Math.min(...us), maxU: Math.max(...us), minV: Math.min(...vs), maxV: Math.max(...vs) };
+  return Object.values(extent).every(Number.isFinite) ? extent : null;
+}
+
+/** How far the spot lies from a corner of the face's extent, along the face's two directions (Discussion #2520). */
+export function spotFromCorner(face: ThreadInsertFace, corner: SpotCorner): { x: number; y: number } | null {
+  const extent = flatFaceExtent(face);
+  if (!extent) return null;
+  // The face's "up" is -zAxis (see placementWorkplaneFromSurface): v grows downwards, so the lower edge is at maxV.
+  return { x: corner.endsWith("Left") ? -extent.minU : extent.maxU, y: corner.startsWith("bottom") ? extent.maxV : -extent.minV };
+}
+
+/** The face with its spot moved to a distance x and y from a corner of the extent; the frame and the extent stay as they were. */
+export function faceWithSpotFromCorner(face: ThreadInsertFace, corner: SpotCorner, x: number, y: number): ThreadInsertFace {
+  const extent = flatFaceExtent(face);
+  if (isRoundWallFace(face) || !extent || !Number.isFinite(x) || !Number.isFinite(y)) return face;
+  // The spot's new place counted from the left edge and, as v grows downwards, from the top edge (minV); then the shift from where it is now.
+  const left = corner.endsWith("Left") ? x : extent.maxU - extent.minU - x;
+  const fromTop = corner.startsWith("top") ? y : extent.maxV - extent.minV - y;
+  const du = left + extent.minU;
+  const dv = fromTop + extent.minV;
+  if (Math.hypot(du, dv) < 0.000001) return face;
+  const w = face.workplane;
+  return {
+    ...face,
+    workplane: {
+      ...w,
+      origin: {
+        x: w.origin.x + w.xAxis.x * du + w.zAxis.x * dv,
+        y: w.origin.y + w.xAxis.y * du + w.zAxis.y * dv,
+        z: w.origin.z + w.xAxis.z * du + w.zAxis.z * dv,
+      },
+    },
+    outline: { ...face.outline, loops: face.outline.loops.map((loop) => loop.map((p) => ({ ...p, u: p.u - du, v: p.v - dv }))) },
+  };
+}
+
+/**
+ * One spot in each of the four corners of the face's extent, all the same distance from the two sides they meet at the
+ * distance the picked spot has from the chosen corner (Discussion #2520). Empty on a round wall.
+ */
+export function faceSpotsInCorners(face: ThreadInsertFace, corner: SpotCorner): ThreadInsertFace[] {
+  const distance = spotFromCorner(face, corner);
+  if (!distance) return [];
+  return SPOT_CORNERS.map((target) => faceWithSpotFromCorner(face, target, distance.x, distance.y));
+}
+
+/** The smallest distance between the spots of the four corners; they would run into each other below the hole's width. */
+export function cornerSpotsApart(face: ThreadInsertFace): number {
+  const extent = flatFaceExtent(face);
+  const distance = spotFromCorner(face, "bottomLeft");
+  if (!extent || !distance) return 0;
+  const width = extent.maxU - extent.minU;
+  const height = extent.maxV - extent.minV;
+  return Math.min(Math.abs(width - 2 * distance.x), Math.abs(height - 2 * distance.y));
 }
 
 /**

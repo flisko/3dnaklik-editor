@@ -635,7 +635,7 @@ describe("text on Gridfinity label shelves through the project, the defaults and
   });
 
   it("brings the letters of a bin's font of one's own along in a saved project, the ones that size and space them too, in a group and in every undo state, so they come out the same elsewhere", async () => {
-    const buffer = readFileSync(join(process.cwd(), "node_modules/three/examples/fonts/ttf/kenpixel.ttf"));
+    const buffer = readFileSync(join(process.cwd(), "apps/web/src/fonts/three/ttf/kenpixel.ttf"));
     const typeface = await typefaceFromFontFile(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer, "kenpixel.ttf", runtime);
     registerCustomFont(typeface, true);
     const shape = canonicalizeShape(binShape({ gridfinityLabelBack: true, gridfinityLabelFront: true, gridfinityLabelBackText: "Abc", gridfinityLabelFrontText: "Zug 2", gridfinityLabelFont: typeface.id, gridfinityCompartmentLabels: [{ column: 0, row: 0, side: "back", text: "Nuts 4" }] }));
@@ -739,11 +739,11 @@ describe("the editor's calls for letters on Gridfinity label shelves", () => {
   it("puts a font from the font window on a selected bin's letters, and on nothing while a selected object is locked or has its shape locked", () => {
     const apply = editor.slice(editor.indexOf("const applyCustomFontToSelection = useCallback("), editor.indexOf("const startSimplifyTool = useCallback("));
     expect(apply).toContain("(fontId: string) => { if (refuseBodyLockedSelection()) return;");
-    expect(apply).toContain("}, [commitShapes, refuseBodyLockedSelection]);");
+    expect(apply).toContain("}, [commitShapes, layerSelectedText, refuseBodyLockedSelection, selectedNameTag]);");
     expect(apply).toContain("{ ...shape, gridfinityLabelFont: fontId }");
-    expect(editor).toContain("canApply={selectedShapes.some(takesCustomFont)}");
+    expect(editor).toContain("canApply={selectedShapes.some(takesCustomFont) || Boolean(selectedNameTag)}");
     // Only a shelf that is built takes letters, as the Font row shows.
-    expect(editor).toContain("shape.kind === \"gridfinity\" && gridfinityHasLabelText(shape)");
+    expect(editor).toContain("shape.kind === \"gridfinity\" && (gridfinityHasLabelText(shape) || gridfinitySwapLabels(shape).some((label) => label.text))");
     // layerling_add_font's useOnSelection refuses as Use does.
     expect(editor).toContain("params.useOnSelection === true && shapesRef.current.some((shape) => selectedIdsRef.current.includes(shape.id) && bodyLocked(shape))");
   });

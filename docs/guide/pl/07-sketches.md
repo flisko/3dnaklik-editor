@@ -26,29 +26,34 @@ Wstążka w trybie szkicu jest podzielona na sekcje. Niżej każde narzędzie ma
 ::: icon=line {{ui:sketch.line}} | [[1]]
 Klikaj punkty jeden po drugim.
 Przytrzymaj [[Shift]], aby nowa linia przyciągała się co 15°, także poziomo i pionowo.
+Stuknięcie [[X]] lub [[Y]] utrzymuje zamiast tego linię dokładnie poziomo lub pionowo aż do kliknięcia; pokazują to przerywana linia i komunikat u góry, a ten sam klawisz ponownie ją zwalnia.
+Obracaj kółkiem myszy, aby nieco wydłużyć lub skrócić linię: 0,01 mm na ząbek, 0,1 mm z [[Shift]]. Przytrzymaj [[Z]] podczas obracania, aby zamiast tego przybliżać.
 => Długość i kąt nowej linii widać przy wskaźniku.
 Jak wpisać, jak długa ma być, opisuje część [Linie liczbami](#linie-liczbami).
 > Każdy kliknięty punkt trafia na siatkę ustawioną w {{ui:inspector.snapGrid}}. Z przytrzymanym [[Shift]] pierwszeństwo ma krok 15°: długość nadal rośnie krokami siatki, ale koniec może leżeć między liniami siatki.
 :::
 
-::: icon=arc {{ui:sketch.arc}}
+::: icon=arc {{ui:sketch.arc}} | [[2]]
 Kliknij dwa końce łuku.
 Kliknij trzeci punkt, przez który ma przechodzić łuk.
 => Do trzeciego kliknięcia za wskaźnikiem podąża podgląd, a komunikat podaje promień.
 => Koniec kliknięty na istniejącym punkcie łączy się z nim, więc łuk może zamknąć kontur.
-[[Esc]] porzuca kliknięte dotąd punkty i wraca do {{ui:sketch.select}}.
+[[Esc]] porzuca kliknięte dotąd punkty; drugie [[Esc]] wraca do {{ui:sketch.select}}.
 > Narysowany łuk jest zwykłą geometrią z punktów i krzywych: przesuwasz go, tniesz i wymazujesz jak każdą inną linię.
 :::
 
-::: icon=bezier {{ui:sketch.bezier}} | [[2]]
+::: icon=bezier {{ui:sketch.bezier}} | [[3]]
 Kliknij punkt i przeciągnij w kierunku, w którym linia ma biec dalej, jak narzędziem pióra w Illustratorze albo Inkscape.
 => Im dalej przeciągniesz, tym mocniej się wygina.
 => Odcinek do nowego punktu wygina się w trakcie przeciągania, więc widzisz, co dostaniesz.
+=> Po puszczeniu przerywana linia do wskaźnika też się wygina: pokazuje następny odcinek tak, jak narysowałoby go kliknięcie.
 > Przychodzisz z Tinkercada i chcesz tylko klikać punkty? Weź {{ui:sketch.smooth}}.
+> Punkt, który tylko klikniesz, niczego nie ciągnie: między dwoma klikniętymi punktami linia zostaje prosta, jak w Tinkercadzie. Jego uchwyty nadal widać, więc możesz ją wygiąć później.
 > Pierwszy odcinek wygina się na początku tylko wtedy, gdy przeciągasz też przy pierwszym punkcie. Tylko kliknięta linia wychodzi z niego prosto; aby wygiąć ją później, zaznacz punkt narzędziem {{ui:sketch.select}} i przeciągnij jego uchwyt.
+> Gdy {{ui:sketch.bezierSplit}} ([[8]]) w grupie rysowania jest włączone, nowe przeciągane punkty Béziera od razu mają rozdzielone uchwyty: podczas przeciągania oba wysuwają się jeszcze symetrycznie, a potem każdą stronę reguluje się osobno; layerling zapamiętuje ten przełącznik.
 :::
 
-::: icon=smooth {{ui:sketch.smooth}} | [[3]]
+::: icon=smooth {{ui:sketch.smooth}} | [[4]]
 Klikaj punkty jeden po drugim.
 => Przez klikane punkty prowadzi płynną ścieżkę.
 > Na obu końcach otwartej linii krzywa biegnie prosto do następnego punktu, więc pierwszy i ostatni odcinek wyginają się mniej niż pozostałe. Aby któryś wygiąć mocniej, zaznacz jego punkt końcowy narzędziem {{ui:sketch.select}} i przeciągnij jego uchwyt. W zamkniętym konturze wszystkie punkty wyginają się jednakowo.
@@ -71,17 +76,25 @@ Zacznij albo zakończ pociągnięcie na otwartym końcu, aby przedłużyć tę l
 > Pociągnięcie nie trzyma się siatki, żeby podążało za ręką. Punkt, który przeciągniesz potem, przyciąga się do niej, chyba że {{ui:inspector.snapGrid}} jest wyłączona.
 :::
 
-> Cyfry wybierają narzędzie, dopóki nie jest rysowana żadna linia. W trakcie rysowania są jej długością (zobacz niżej). Gdy aktywne jest {{ui:sketch.select}} i zaznaczone są linie lub punkty, te same klawisze je zmieniają: [[1]] prostuje linie i robi z punktów narożniki, [[2]] zamienia linie w krzywe, a [[3]] wygładza punkty. Gdy nic nie jest zaznaczone, wybierają narzędzie jak wcześniej.
+> Dopóki nie jest rysowana żadna linia, [[1]] do [[5]] wybierają narzędzie rysowania, a [[6]] do [[8]] włączają i wyłączają {{ui:sketch.construction}}, {{ui:sketch.fromMiddle}} oraz {{ui:sketch.bezierSplit}}; w trakcie rysowania linii cyfry wpisują jej długość (zobacz niżej). Gdy aktywne jest {{ui:sketch.select}} i zaznaczone są linie lub punkty, [[1]] do [[3]] zmieniają je zamiast tego: [[1]] prostuje linie i robi z punktów narożniki, [[2]] zamienia linie w krzywe, a [[3]] wygładza punkty. [[8]] rozdziela uchwyty zaznaczonych punktów gładkich. Gdy nic nie jest zaznaczone, wybierają narzędzie jak wcześniej.
+
+> Podczas rysowania linii, krzywej lub łuku strzałki przesuwają kolejny punkt o jeden krok siatki ([[Shift]] o większy krok, [[Alt]] o drobny krok), pokazując podgląd z długością i kątem jak zwykle; [[Enter]] stawia punkt w tym miejscu, a poruszenie myszą oddaje sterowanie wskaźnikowi.
 
 ### Kształty
 
 ::: {{ui:sketch.addShape}}
 Wybierz gotowy kontur: {{ui:sketch.rectangle}}, {{ui:sketch.circle}}, {{ui:sketch.ellipse}}, {{ui:sketch.halfCircle}}, {{ui:sketch.pieSlice}}, {{ui:sketch.boltCircle}} (tarcza z otworami), {{ui:sketch.triangle}}, {{ui:sketch.hexagon}}, {{ui:sketch.polygon}} albo {{ui:sketch.star}}.
-Kliknij go, aby umieścić go w początku układu szkicu, albo przeciągnij go z menu tam, gdzie chcesz.
+Kliknij go, aby przenieść go kursorem i kliknij w wybranym miejscu (gdy {{ui:workspace.cruise}} jest wyłączone, trafia do początku układu szkicu; [[Esc]] anuluje), albo przeciągnij go z menu tam, gdzie chcesz. Nowy kształt pozostaje od razu zaznaczony.
 Na dole menu {{ui:sketch.polygonSides}} ustawia liczbę boków wielokąta i ramion gwiazdy, a {{ui:sketch.starInner}} to, jak głęboko wcięcia gwiazdy sięgają do środka (od 10 do 90 procent promienia zewnętrznego).
 => Oba dotyczą następnego dodanego kształtu.
 => Jak każdy kształt szkicu, potem są to zwykłe punkty narożne, więc możesz je osobno przesuwać, zaokrąglać i fazować.
 > Prostokąt zaczyna od szerokości i głębokości ustawionych dla prostopadłościanu w {{ui:workspace.shapeDefaults}} w ustawieniach, a koło i elipsa od szerokości walca. Bez własnej wartości, i przy pozostałych kształtach, mają 20 mm.
+:::
+
+::: {{ui:sketch.importSvg}}
+Wczytaj plik SVG bezpośrednio do szkicu jako linie i krzywe Béziera z grupy {{ui:sketch.group.draw}} — działają zarówno zamknięte kontury, jak i otwarte linie, w rozmiarze zapisanym w pliku. Jeśli plik podaje rozmiar strony w milimetrach, centymetrach, calach lub punktach (`width="14.9906mm"`), jak robią to eksporty z CorelDRAW, Illustratora czy Inkscape'a, dostajesz dokładnie ten rozmiar, bez względu na to, jak gęsta jest własna siatka współrzędnych pliku; plik bez takiego rozmiaru jest czytany tak, że jedna jednostka to jeden milimetr.
+Wybierz {{ui:sketch.importSvgConstruction}}, aby zaimportować wszystkie linie od razu jako linie konstrukcyjne w jednym kroku, gotowe jako ścieżka przeciągnięcia.
+=> Zaimportowane linie pozostają zaznaczone, więc możesz je od razu przesunąć, przeskalować lub ustawić, a [[Ctrl]]+[[Z]] cofa cały import w jednym kroku.
 :::
 
 ::: Nakładające się kontury
@@ -98,21 +111,24 @@ Jeśli natomiast narysujesz linię w poprzek innych, layerling postawi punkt na 
 Kliknij punkt albo linię i przeciągnij, aby ją przesunąć.
 Kliknij wewnątrz zamkniętego konturu, aby zaznaczyć cały kontur. Wewnątrz otworu wybiera otwór.
 => Od razu możesz go przeciągnąć albo zmienić jego rozmiar.
-Przytrzymaj [[Shift]] i kliknij, aby dodać punkt albo linię do zaznaczenia albo je z niego usunąć, więc możesz przesuwać kilka naraz.
-Przeciągnij ramkę po pustym miejscu, aby zaznaczyć wszystko w niej.
+Przytrzymaj [[Shift]] i kliknij, aby dodać punkt, linię albo zamknięty kontur do zaznaczenia lub je z niego usunąć, więc możesz przesuwać kilka naraz.
+Przeciągnij ramkę po pustym miejscu, aby zaznaczyć wszystko w niej; przytrzymaj [[Shift]], aby dodać do zaznaczenia.
 Przeciągnij linię, aby przesunąć ją za oba końce, albo całe zaznaczenie, jeśli do niego należy.
 Klawisze strzałek przesuwają zaznaczenie o jeden krok siatki, z [[Shift]] o większy.
 Przytrzymaj [[Shift]] podczas przeciągania, aby ruch został na jednej osi.
+Stuknij [[X]] lub [[Y]] podczas przeciągania, aby trzymać ruch na tej osi aż do puszczenia; ten sam klawisz ponownie go zwalnia.
+Obracaj kółkiem myszy podczas przeciągania, aby przesunąć element o krok dalej w kierunku przeciągania; to, co doda kółko, zostaje, dopóki nie puścisz.
 :::
 
 ::: Ramka wokół zaznaczenia
-Przeciągnij uchwyt narożny, aby zmienić szerokość i wysokość razem. Przytrzymaj [[Shift]], aby zachować proporcje.
-Przeciągnij uchwyt na boku, aby zmienić tylko jeden kierunek.
+Przeciągnij uchwyt narożny, aby zmienić szerokość i wysokość razem; przytrzymaj [[Shift]], aby zachować proporcje, i [[Alt]], aby skalować względem środka (można łączyć ze [[Shift]]).
+Przeciągnij uchwyt na boku, aby zmienić tylko jeden kierunek (z [[Alt]] symetrycznie względem środka).
 Kliknij etykietę szerokości albo wysokości, aby wpisać nowy rozmiar, także jako sumę („60+12.5”) albo w procentach („150%”).
 Przeciągnij zakrzywione strzałki przy narożnikach, aby obrócić całe zaznaczenie wokół jego środka.
 => Liczba nad wskaźnikiem pokazuje kąt, a z wciśniętym [[Shift]] obrót idzie co 15°.
 => Podczas obracania pojawia się pierścień: ze wskaźnikiem wewnątrz obrót przyciąga się co 22,5°, na zewnątrz idzie o pełne stopnie, niezależnie od siatki.
 [[R]] obraca cały zamknięty kontur o 45° przy każdym naciśnięciu.
+Obracaj kółkiem myszy, trzymając uchwyt, aby powiększyć lub zmniejszyć zaznaczenie o krok albo obrócić je o krok dalej.
 :::
 
 ::: Pasek nad szkicem
@@ -131,11 +147,13 @@ Kliknij {{ui:sketch.lockOutline}} na pasku, aby zablokować zaznaczony kontur, j
 Aby go uwolnić, kliknij kłódkę w jego narożniku, gdy jest zaznaczony, albo kliknij {{ui:sketch.unlockOutline}}.
 :::
 
-::: icon=refine {{ui:sketch.refine}} | [[4]]
+::: icon=refine {{ui:sketch.refine}}
 Kliknij odcinek, aby dodać punkt.
+=> Narzędzie pozostaje wybrane, więc możesz dodać kilka punktów jeden po drugim.
 Z narzędziem {{ui:sketch.select}} dwukrotne kliknięcie linii też dodaje tam punkt.
 Kliknij punkt, aby go usunąć.
 => layerling łączy jego dwóch sąsiadów, więc kontur zostaje zamknięty.
+=> Na przecięciu, na przykład tam, gdzie linia przecina okrąg, łączą się boki biegnące prosto dalej: łuk z łukiem, linia z linią, a okrąg zostaje okrągły.
 :::
 
 ::: icon=erase {{ui:sketch.erase}}
@@ -149,7 +167,6 @@ Aby pozbyć się tylko kawałka okręgu, na przykład do zaokrąglonego narożni
 ::: Zamykanie luki
 Przeciągnij jeden otwarty koniec na drugi, na przykład po wymazaniu jednego boku sześciokąta.
 => Przyciąga się tam, a oba stają się jednym punktem, więc kontur znów jest zamknięty.
-=> Na przecięciu, na przykład tam, gdzie linia przecina okrąg, łączą się boki biegnące prosto dalej: łuk z łukiem, linia z linią, a okrąg zostaje okrągły.
 :::
 
 ::: icon=image {{ui:sketch.addImage}}
@@ -162,6 +179,7 @@ Podłóż pod szkic obraz wzorcowy, aby go obrysować, zobacz [Obraz jako wzorze
 {{ui:editor.tool.copy}}, {{ui:editor.tool.paste}}, {{ui:editor.tool.duplicate}} i {{ui:editor.tool.delete}} działają na zaznaczone punkty, linie i obrazy, jak w edytorze 3D. [[Ctrl]]+[[X]] wycina.
 => Wklejona i zduplikowana geometria ląduje obok oryginału z odstępem 10 mm, w wolnym miejscu, w którym nie dotyka żadnej istniejącej linii, więc nigdy nie łączy się z tym, co już jest.
 => Zostaje zaznaczona, więc możesz od razu przeciągnąć ją na miejsce.
+=> Aby położyć kopię dokładnie tam, gdzie chcesz, zaznacz kilka elementów, przytrzymaj [[Alt]] (na Macu [[Option]]) i przeciągnij jedną z ich linii lub wnętrze ich ramki. Pojedyncza zaznaczona linia zostaje tym przeciągnięciem wygięta.
 {{ui:sketch.undo}} i {{ui:sketch.redo}} cofają krok i przywracają go.
 :::
 
@@ -179,7 +197,7 @@ Przeciągnij pinezkę, aby ją przesunąć. Kliknięcie pinezki zwija kartę.
 ### Widok i wymiary
 
 ::: Przesuwanie widoku
-Przesuwaj widok środkowym przyciskiem myszy albo [[Shift]] lub [[Ctrl]] z prawym przyciskiem myszy, jak w edytorze 3D.
+Przesuwaj widok środkowym przyciskiem myszy albo [[Shift]] lub [[Ctrl]] z prawym przyciskiem myszy, jak w edytorze 3D. Widok przesuniesz też, przeciągając lewym przyciskiem przy wciśniętym [[Ctrl]].
 Bez środkowego przycisku myszy, na przykład na touchpadzie laptopa, {{ui:camera.showScrollbars}} na pasku {{ui:camera.controls}} daje szkicowi te same dwa paski przewijania co w edytorze 3D: jeden u dołu, drugi przy prawej krawędzi.
 Gdy nic nie jest zaznaczone, przesuwa go też [[Ctrl]] ze strzałkami: o jedną dziesiątą widoku na naciśnięcie, o połowę z dodatkowym [[Shift]]. Szkic przesuwa się w stronę, w którą wskazują.
 [[Home]] mieści cały szkic w widoku, [[F]] przybliża do zaznaczenia (gdy nic nie jest zaznaczone, do całego szkicu), a [[+]] i [[−]] przybliżają i oddalają, jak w edytorze 3D.
@@ -190,8 +208,8 @@ Gdy nic nie jest zaznaczone, kliknij dwukrotnie puste miejsce, aby przesunąć j
 ::: Wymiary
 Kliknij linię albo punkt.
 => Szkic pokazuje długość linii, a dla punktu długości linii, które się w nim spotykają.
-{{ui:sketch.showMeasurements}} na pasku narzędzi szkicu ukrywa i pokazuje te wymiary, gdy przeszkadzają, na przykład podczas kształtowania krzywych. Gdy wskaźnik spoczywa na punkcie, mała etykieta obok pokazuje jego X i Y, w mm od początku szkicu, i podąża za punktem podczas przeciągania; przycisk ukrywa także tę etykietę.
-{{ui:camera.tapeTools}} na pasku narzędzi szkicu mierzy odległość między dwoma punktami. Działa dalej, gdy wymiary są ukryte.
+{{ui:sketch.showMeasurements}} na pasku widoku po lewej ukrywa i pokazuje te wymiary, gdy przeszkadzają, na przykład podczas kształtowania krzywych. Gdy wskaźnik spoczywa na punkcie, mała etykieta obok pokazuje jego X i Y, w mm od początku szkicu, i podąża za punktem podczas przeciągania; przycisk ukrywa także tę etykietę.
+{{ui:camera.tapeTools}} na pasku widoku po lewej mierzy odległość między dwoma punktami. Działa dalej, gdy wymiary są ukryte.
 :::
 
 ![Kontur w kształcie litery L. Przy zaznaczonym punkcie narożnym, w lewym górnym rogu, widać długości obu linii w milimetrach i kąt między nimi w stopniach.](shot:sketch-outline)
@@ -212,11 +230,17 @@ Kąt liczy się przeciwnie do ruchu wskazówek zegara od prawej: 0° w prawo, 90
 
 ## Wyginanie prostego boku
 
-Zaznacz prostą linię i kliknij {{ui:sketch.curveLine}} na pasku, który się pojawi: bok wygina się w krzywą, jak w Tinkercadzie, i pokazuje swoje dwa uchwyty. Przeciągaj je, aby nadać krzywej kształt. Im dalej odsunięty uchwyt, tym mocniejsze wygięcie. Pod wskaźnikiem uchwyt robi się pomarańczowy i łapie też kliknięcie tuż obok, więc obraz wzorca pod nim nie przesunie się przez pomyłkę. {{ui:sketch.straightenLine}} prostuje bok z powrotem. Zaznaczony punkt możesz zaokrąglić przez {{ui:sketch.smooth}}: dostaje własne uchwyty, a sąsiednie linie stają się krzywymi. Gdy zaznaczysz trzy punkty lub więcej, {{ui:sketch.curveThroughPoints}} na pasku prowadzi jedną gładką krzywą od pierwszego z nich do ostatniego, przez każdy punkt pomiędzy, tak jak rysuje ją narzędzie {{ui:sketch.smooth}}; linie za oboma końcami zostają bez zmian. W innych programach nazywa się to „Fit curve” lub „Fit point spline”. Różnica: {{ui:sketch.curveLine}} wygina każdy zaznaczony bok osobno i zostawia narożniki między nimi, na łuk na jednym boku; {{ui:sketch.curveThroughPoints}} prowadzi przez punkty jedną krzywą bez narożników, do wygładzenia poszarpanej, odrysowanej krawędzi. Kliknij uchwyt, a się podświetli: klawisze strzałek przesuwają go wtedy o jeden krok siatki, z [[Shift]] o większy krok, więc krzywą ustawisz precyzyjnie.
+Zaznacz prostą linię i kliknij {{ui:sketch.curveLine}} na pasku, który się pojawi: bok wygina się w krzywą, jak w Tinkercadzie, i pokazuje swoje dwa uchwyty. Przeciągaj je, aby nadać krzywej kształt. Im dalej odsunięty uchwyt, tym mocniejsze wygięcie. Pod wskaźnikiem uchwyt robi się pomarańczowy i łapie też kliknięcie tuż obok, więc obraz wzorca pod nim nie przesunie się przez pomyłkę. {{ui:sketch.straightenLine}} prostuje bok z powrotem. Zaznaczony punkt możesz zaokrąglić przez {{ui:sketch.smooth}}: dostaje własne uchwyty, a sąsiednie linie stają się krzywymi. Gdy zaznaczysz trzy punkty lub więcej, {{ui:sketch.curveThroughPoints}} na pasku prowadzi jedną gładką krzywą od pierwszego z nich do ostatniego, przez każdy punkt pomiędzy, tak jak rysuje ją narzędzie {{ui:sketch.smooth}}; linie za oboma końcami zostają bez zmian. W innych programach nazywa się to „Fit curve” lub „Fit point spline”. Różnica: {{ui:sketch.curveLine}} wygina każdy zaznaczony bok osobno i zostawia narożniki między nimi, na łuk na jednym boku; {{ui:sketch.curveThroughPoints}} prowadzi przez punkty jedną krzywą bez narożników, do wygładzenia poszarpanej, odrysowanej krawędzi. Kliknij uchwyt, a się podświetli: klawisze strzałek przesuwają go wtedy o jeden krok siatki, z [[Shift]] o większy krok, więc krzywą ustawisz precyzyjnie. {{ui:sketch.flipCurve}} przenosi wybrzuszenie zakrzywionego boku na drugą stronę prostej między jego końcami, gdy wybrzusza się w złą stronę. {{ui:sketch.splitHandles}} na pasku rozdziela uchwyty wybranego punktu krzywej lub wielu wybranych punktów i linii naraz w jednym kroku cofania bez zmiany kształtu; ostre narożniki bez uchwytów oraz zablokowane punkty pozostają bez zmian.
+
+Punkt pokazuje swój rodzaj kształtem: **koło** to punkt gładki, **kwadrat** to punkt, którego uchwyty ruszają się osobno (rozdzielone uchwyty), **romb** to narożnik bez uchwytów.
+
+Z narzędziem {{ui:sketch.select}} [[Alt]] i kliknięcie punktu zmieniają narożnik w punkt gładki, a punkt gładki lub rozdzielony z powrotem w narożnik. Przytrzymaj [[Alt]], chwytając uchwyt, a oba uchwyty się rozdzielą i poruszy się tylko ta strona. [[8]] rozdziela uchwyty zaznaczonych punktów gładkich.
+
+Z narzędziem {{ui:sketch.select}} przytrzymaj [[Alt]] i przeciągnij w dowolnym miejscu wzdłuż linii, aby bezpośrednio wygiąć prosty bok w krzywą lub zmienić kształt krzywej z podglądem na żywo; punkty końcowe pozostają na miejscu, a uchwyty dopasowują się automatycznie (punkty gładkie utrzymują przeciwległe uchwyty w jednej linii). Puszczenie zapisuje jeden krok cofnięcia, [[Esc]] anuluje, a zwykłe przeciąganie nadal przesuwa linię.
 
 Wartości można też wpisać. Zaznaczony punkt pokazuje na pasku {{ui:sketch.selectionX}} i {{ui:sketch.selectionY}}: gdzie leży, w mm od początku szkicu, Y liczone w górę. Kliknij uchwyt, a pasek pokaże zamiast tego {{ui:sketch.handleX}} i {{ui:sketch.handleY}}: gdzie leży uchwyt względem swojego punktu. W gładkim punkcie przeciwny uchwyt obraca się razem z nim. Daj odpowiadającemu uchwytowi po drugiej stronie to samo Y i X z przeciwnym znakiem, a krzywa wyjdzie dokładnie lustrzana; {{ui:sketch.mirror}} odbija całą połowę naraz.
 
-Aby dopasować do siebie dwie proste linie, zaznacz tę, która ma się obrócić, kliknij na pasku {{ui:sketch.makeParallel}} lub {{ui:sketch.makePerpendicular}}, a potem drugą linię. Zaznaczona linia obraca się wokół jednego ze swoich końców, aż będzie równoległa lub prostopadła do drugiej, pod dowolnym kątem, i zachowuje długość; druga linia zostaje na miejscu. Jeśli obie linie spotykają się w narożniku, obraca się wokół tego narożnika. To jednorazowy krok: nic nie pozostaje powiązane, więc potem można swobodnie przesuwać każdą z linii.
+Aby dopasować do siebie dwie proste linie, zaznacz tę, która ma się obrócić, kliknij na pasku {{ui:sketch.makeParallel}} lub {{ui:sketch.makePerpendicular}}, a potem drugą linię. Zaznaczona linia obraca się wokół jednego ze swoich końców, aż będzie równoległa lub prostopadła do drugiej, pod dowolnym kątem, i zachowuje długość; druga linia zostaje na miejscu. Na prostym boku zamkniętego konturu obraca się cały kształt wokół tego końca, zachowując swoją postać. Jeśli obie linie spotykają się w narożniku, obraca się wokół tego narożnika. To jednorazowy krok: nic nie pozostaje powiązane, więc potem można swobodnie przesuwać każdą z linii.
 
 ![Dolny bok konturu w kształcie litery L wygięty w krzywą, z dwoma uchwytami na końcach.](shot:sketch-curve)
 
@@ -228,11 +252,11 @@ Zablokowany punkt zostaje na miejscu, a wpisana wartość się do tego dostosowu
 
 Przesunięcie punktu zmienia trzy kąty: przy samym punkcie i przy dwóch sąsiednich narożnikach na dalszych końcach jego linii. Dlatego layerling pokazuje także te dwa, a każdy można kliknąć i wpisać. Tak ustawisz na przykład lewy dolny narożnik na 75,5°, gdy zaznaczony jest lewy górny punkt, który się przy tym przesuwa. Tu też możesz liczyć, np. „90-14.5”.
 
-Narożnik nie pokazuje kąta tam, gdzie dochodzi do niego krzywa albo gdzie spotykają się więcej niż dwie linie. Przycisk {{ui:sketch.showMeasurements}} na pasku narzędzi szkicu ukrywa kąt razem z długościami.
+Narożnik nie pokazuje kąta tam, gdzie dochodzi do niego krzywa albo gdzie spotykają się więcej niż dwie linie. Przycisk {{ui:sketch.showMeasurements}} na pasku widoku po lewej ukrywa kąt razem z długościami.
 
 ## Zaokrąglanie lub fazowanie narożników
 
-Kliknij punkt narożny i wybierz {{ui:sketch.filletCorner}} albo {{ui:sketch.chamferCorner}}. Pojawi się małe pole na {{ui:sketch.filletRadius}} albo {{ui:sketch.chamferDistance}}. Wpisz rozmiar i potwierdź znaczkiem ptaszka. Działa to dla narożników między dwiema prostymi liniami.
+Kliknij punkt narożny i wybierz {{ui:sketch.filletCorner}} albo {{ui:sketch.chamferCorner}}. Pojawi się małe pole na {{ui:sketch.filletRadius}} albo {{ui:sketch.chamferDistance}}. Wpisz rozmiar i potwierdź znaczkiem ptaszka. Działa to dla narożników między dwiema prostymi liniami. Pole zaczyna się od ostatnio użytej wartości, osobno dla zaokrąglenia i fazy, więc kolejny narożnik dostaje to samo po kliknięciu i [[Enter]].
 
 Kilka narożników naraz też działa: zaznacz je przez [[Shift]] i kliknięcie każdego albo obejmij je ramką i wybierz {{ui:sketch.filletCorner}} albo {{ui:sketch.chamferCorner}} z paska, który się pojawi. Wszystkie dostaną ten sam promień albo odległość. Gdy dwa zaznaczone narożniki mają wspólny bok, każdy bierze najwyżej 45 % jego długości, więc prostokąt zaokrąglony dookoła wychodzi jednakowo w każdym narożniku. Punkty, które nie są narożnikiem między dwiema prostymi liniami, są pomijane, a komunikat mówi, ile ich jest. Ramka wokół całego kształtu albo kliknięcie w jego wnętrzu zaznacza jego narożniki i linie razem, a pasek oferuje wtedy obok narzędzi narożników także {{ui:sketch.curveLine}} i {{ui:sketch.straightenLine}} dla wszystkich zaznaczonych linii.
 
@@ -246,12 +270,12 @@ Zaznacz punkty i linie (kliknięciem, [[Shift]] i kliknięciem albo ramką wokó
 
 Linia konstrukcyjna pomaga stawiać punkty, nie stając się częścią bryły. Jest rysowana przerywaną kreską i nigdy nie liczy się jako kontur: możesz ją wyciągnąć dowolnie daleko poza kształt, a bryła nie urośnie.
 
-- Włącz {{ui:sketch.construction}} w grupie {{ui:sketch.group.draw}}. Nowe linie, także wpisywane liczbami, są wtedy liniami konstrukcyjnymi. Przycisk przełącza z powrotem na zwykłe linie.
-- Już narysowana linia staje się konstrukcyjna, gdy ją klikniesz i wybierzesz {{ui:sketch.makeConstruction}}. {{ui:sketch.makeSolid}} zmienia ją z powrotem w zwykłą linię.
+- Włącz {{ui:sketch.construction}} ([[6]]) w grupie {{ui:sketch.group.draw}}. Nowe linie, także wpisywane liczbami, są wtedy liniami konstrukcyjnymi. Przycisk przełącza z powrotem na zwykłe linie.
+- Już narysowana linia staje się konstrukcyjna, gdy ją klikniesz i wybierzesz {{ui:sketch.makeConstruction}}. {{ui:sketch.makeSolid}} zmienia ją z powrotem w zwykłą linię. Działa to także dla wielu zaznaczonych linii lub całego zaznaczonego kształtu (przeciągnij ramkę albo naciśnij [[Ctrl]]+[[A]]): jedno kliknięcie zamienia wszystkie zaznaczone linie w jednym kroku cofania.
 - Nowe punkty przyciągają się do miejsc, w których linia konstrukcyjna przecina inną linię (pokazuje to niebieskie kółko), oraz do końców linii konstrukcyjnej. Tak postawisz narożnik na środku, w stałej odległości od krawędzi albo na przecięciu, bez liczenia.
 - Nowe punkty przyciągają się też do środka każdej prostej linii szkicu, do środka każdego okręgu i zaokrąglonego narożnika oraz do środków boków bryły pokazanej pod spodem. Przeciągany punkt pomija środek własnych linii.
-- Przeciągane zaznaczenie przyciąga się swoim środkiem: środek okręgu albo prostokąta trafia na końce, narożniki i środki innych linii, na środki okręgów, na przecięcia linii konstrukcyjnych i na narożniki bryły pod spodem, a niebieski pierścień pokazuje gdzie. Kształt przeciągnięty z {{ui:sketch.addShape}} też ląduje środkiem na tych punktach. Przytrzymaj [[Alt]], aby trzymać się tylko siatki.
-- {{ui:sketch.fromMiddle}} w grupie {{ui:sketch.group.draw}} rysuje linię od jej środka: najpierw kliknij środek, potem koniec, a linia pobiegnie na tę samą długość w drugą stronę. Środek staje się osobnym punktem. Kliknij przycisk ponownie, aby rysować zwykłe linie.
+- Przeciągane zaznaczenie przyciąga się swoim środkiem oraz własnymi punktami: trafiają na końce, narożniki i środki innych linii, na środki okręgów i innych zamkniętych konturów, na przecięcia linii konstrukcyjnych i na narożniki bryły pod spodem, a niebieski pierścień pokazuje gdzie. Kształt postawiony lub przeciągnięty z {{ui:sketch.addShape}} też ląduje środkiem na tych punktach. Przytrzymaj [[Alt]], aby trzymać się tylko siatki.
+- {{ui:sketch.fromMiddle}} ([[7]]) w grupie {{ui:sketch.group.draw}} rysuje linię od jej środka: najpierw kliknij środek, potem koniec, a linia pobiegnie na tę samą długość w drugą stronę. Środek staje się osobnym punktem. Kliknij przycisk ponownie, aby rysować zwykłe linie.
 - Linia konstrukcyjna nie rozcina konturu tam, gdzie go przecina. Przy obracaniu może leżeć także na prawo od osi.
 
 ## Robienie z tego bryły
@@ -268,9 +292,9 @@ Przycisk z warstwami na pasku widoku ma trzy stany: części ze wszystkimi kraw�
 
 Przez {{ui:inspector.editSketch}} możesz w każdej chwili wrócić do szkicu, żeby go zmienić. Dwukrotne kliknięcie bryły robi to samo, jak w Tinkercadzie (zablokowana bryła zostaje zamknięta). {{ui:workspace.doubleClickOpensSketch}} w ustawieniach to wyłącza. Bryła powstaje przy tym od nowa, z nowymi krawędziami. Jej fazy i zaokrąglenia są nakładane ponownie na krawędzie leżące tam, gdzie leżały ich własne, dopóki nowa bryła ma tyle krawędzi co stara: przesunięty punkt, wydłużony bok. Z jednym narożnikiem więcej lub mniej są pomijane, a komunikat podaje, ile; wydrążenie, odsunięcie i usunięte ściany przepadają zawsze. Cofnij przywraca wszystko. Bryła, którą obróciłeś lub przesunąłeś w edytorze 3D, otwiera się tam, gdzie stoi na płycie, obrócona tak, jak ją tam widzisz, i na siatce płyty; tylko pochylona lub odbita bryła otwiera się we własnym układzie.
 
-Szkic z kilkoma konturami daje jedną bryłę, a nakładające się kontury łączą się w niej. Aby każdy kontur był osobno, zaznacz bryłę i kliknij {{ui:inspector.separateParts}}: każdy zewnętrzny kontur staje się osobną bryłą z otworami, które w nim leżą, i zachowuje wysokość, kolor i miejsce bryły. Każda część ma własny szkic do edycji, razem z liniami pomocniczymi, więc możesz podnosić lub obniżać części pojedynczo, a potem je połączyć lub odjąć. Przeszkadzają w tym obróbki krawędzi, podobnie jak bryła rozciągnięta później: wtedy jest rozdzielana jak siatka.
+Szkic z kilkoma konturami daje jedną bryłę, a nakładające się kontury łączą się w niej. Aby każdy kontur był osobno, zaznacz bryłę i kliknij {{ui:inspector.separateParts}}: każdy zewnętrzny kontur staje się osobną bryłą z otworami, które w nim leżą, i zachowuje wysokość, kolor i miejsce bryły. Każda część ma własny szkic do edycji, razem z liniami pomocniczymi, więc możesz podnosić lub obniżać części pojedynczo, a potem je połączyć lub odjąć. Przeszkadzają w tym obróbki krawędzi: wtedy bryła jest rozdzielana jak siatka.
 
-**Inny rodzaj bryły z tego samego szkicu:** plakietka u góry szkicu mówi, czym on się stanie: {{ui:sketch.modeBadgeExtrude}}, {{ui:sketch.modeBadgeRevolve}} lub {{ui:sketch.modeBadgeSweep}}. Kliknij ją i wybierz inny, także podczas edycji istniejącej bryły: zaimportowany SVG, który wchodzi wyciągnięty, po przełączeniu na {{ui:sketch.modeBadgeRevolve}} staje się wazonem lub gałką. Kontur sięgający za oś przesuwa się w lewo, aż jego prawa krawędź leży na osi; [[Ctrl]]+[[Z]] cofa to przesunięcie. Po zakończeniu nowa bryła zajmuje miejsce starej, z jej nazwą i kolorem, ze stopą na tej samej wysokości. Obróbki krawędzi przepadają, jak przy każdej zmianie szkicu.
+**Inny rodzaj bryły z tego samego szkicu:** plakietka u góry szkicu mówi, czym on się stanie: {{ui:sketch.modeBadgeExtrude}}, {{ui:sketch.modeBadgeRevolve}} lub {{ui:sketch.modeBadgeSweep}}. Kliknij ją i wybierz inny, także podczas edycji istniejącej bryły: zaimportowany SVG, który wchodzi wyciągnięty, po przełączeniu na {{ui:sketch.modeBadgeRevolve}} staje się wazonem lub gałką. Kontur sięgający za oś przesuwa się w lewo, aż jego prawa krawędź leży na osi; [[Ctrl]]+[[Z]] cofa to przesunięcie. Po zakończeniu nowa bryła zajmuje miejsce starej, z jej nazwą i kolorem, ze stopą na tej samej wysokości. Obróbki krawędzi przepadają.
 
 ### Obracanie szkicu
 
@@ -292,7 +316,7 @@ Na tym samym arkuszu rysujesz dwie rzeczy:
 
 - **Ścieżkę** jako {{ui:sketch.construction}}: włącz ją i narysuj linie albo krzywe, jeden łańcuch, otwarty lub zamknięty (zamknięty łańcuch daje pierścień). Ścieżka leży płasko w płaszczyźnie szkicu.
 
-Narysuj przekrój blisko tego końca ścieżki, od którego ma się zaczynać. Ścieżka zaczyna się od końca, który leży najbliżej przekroju. Potem kliknij {{ui:sketch.finishSweep}}. Narożnik z prostych odcinków staje się ścięciem na ukos, krzywa zostaje gładka, a przekrój przez całą drogę stoi pionowo. Bryła jest dokładna, tak jak wyciągnięta: działają na niej zaokrąglenie, fazowanie i eksport STEP. Jeśli brakuje zamkniętego konturu albo ścieżki albo jest kilka oddzielnych ścieżek, layerling o tym informuje. Przez {{ui:inspector.editSketch}} możesz wrócić do szkicu i zmienić przekrój albo ścieżkę.
+Narysuj przekrój blisko tego końca ścieżki, od którego ma się zaczynać. Ścieżka zaczyna się od końca, który leży najbliżej przekroju. Potem kliknij {{ui:sketch.finishSweep}}. Narożnik z prostych odcinków staje się ścięciem na ukos, krzywa zostaje gładka, a przekrój przez całą drogę stoi pionowo. Bryła jest dokładna, tak jak wyciągnięta: działają na niej zaokrąglenie, fazowanie i eksport STEP. Jeśli brakuje zamkniętego konturu albo ścieżki albo jest kilka oddzielnych ścieżek, layerling o tym informuje. Przez {{ui:inspector.editSketch}} możesz wrócić do szkicu i zmienić przekrój albo ścieżkę. Ścieżkę możesz też zaimportować wprost z pliku SVG przez {{ui:sketch.importSvgConstruction}} (otwarte linie są dozwolone), a przekrój przez {{ui:sketch.importSvg}}, oba w rozmiarze z pliku.
 
 **Przekrój, który zmienia rozmiar: {{ui:sketch.sweepEndSize}}.** Pole na górze, obok menu krawędzi leżącej na ścieżce, określa, jak duży jest przekrój na końcu ścieżki, w procentach rozmiaru na początku. 30 sprawia, że przekrój zwęża się ku końcowi, na róg, hak albo gałąź; 150 rozszerza go, na lejek albo dyszę; 100 zachowuje jego rozmiar. Przekrój zmienia się równomiernie wzdłuż ścieżki i wokół swojego środka, więc okrągła rura pozostaje wyśrodkowana na swojej ścieżce; jeśli na ścieżce leży jego lewa albo prawa krawędź, ta krawędź tam zostaje. Ścianka pustego w środku przekroju zmienia się w tej samej proporcji. Ścieżka musi być otwarta i składać się albo z samych prostych odcinków, których narożniki stają się ścięciami na ukos, albo z linii i krzywych, które łączą się bez ostrego narożnika. Wzdłuż łuku rozmiar zmienia się dokładnie zgodnie z długością; wzdłuż każdej innej krzywej może po drodze nieco wyprzedzać lub się spóźniać, a na końcu znów się zgadza.
 
@@ -315,7 +339,7 @@ Obrys możesz też ustawić bez otwierania szkicu: we właściwościach bryły z
 
 {{ui:prop.sketchSilhouette}} pomija każdy kontur leżący wewnątrz innego: otwory i wszystko, co w nich leży. Zostaje tylko kontur zewnętrzny. Razem z {{ui:prop.sketchFill.outside}} daje to foremkę do ciastek: zaimportuj SVG dwa razy, raz z sylwetką jako powierzchnią na podstawę, a raz z sylwetką i obrysem 1 do 2 mm na zewnątrz jako ściankę. Przełącznik jest też w oknie {{ui:sketch.stroke}} w trybie szkicu.
 
-Zaokrąglenia i fazki na krawędziach znikają, gdy bryła jest budowana ponownie, tak jak przy edycji szkicu. {{ui:inspector.taper}} i {{ui:inspector.twist}} zostają; zwężenie rośnie lub maleje razem z konturem.
+Zaokrąglenia i fazki na krawędziach znikają, gdy bryła jest budowana ponownie. {{ui:inspector.taper}} i {{ui:inspector.twist}} zostają; zwężenie rośnie lub maleje razem z konturem.
 
 ## Skośne ścianki do stempli
 
@@ -331,6 +355,8 @@ Wyciągnięty szkic ma pionowe ścianki. Stempel, matryca do tłoczenia albo wyk
 ## Obraz jako wzorzec
 
 Przez {{ui:sketch.addImage}} podkładasz pod szkic zdjęcie albo rysunek i obrysowujesz go, w dowolnej chwili, także przed pierwszą linią. Możesz ustawić jego rozmiar, przezroczystość i położenie. Gdy obraz leży dobrze, zablokuj go skrótem [[Ctrl]]+[[L]], żeby przypadkiem go nie przesunąć podczas rysowania. Zablokowany obraz nie przeszkadza: kliknięcia przechodzą przez niego, więc możesz wybierać linie i punkty na nim i przeciągać nad nimi ramkę. Kliknięcie kłódki w jego narożniku odblokowuje go; kliknięcie z [[Alt]] zaznacza go bez odblokowania. Jeśli jego ustawienia przy prawej krawędzi zasłaniają obraz, odsuń je za pasek tytułu. Dwukrotne kliknięcie paska je dokuje.
+
+{{ui:sketch.imageBrightness}} i {{ui:sketch.imageContrast}} ułatwiają ręczne obrysowanie wyblakłego lub ciemnego zdjęcia. Zmieniają tylko sposób wyświetlania, nie sam obraz ani to, co odczytuje automatyczne obrysowywanie.
 
 W {{ui:sketch.imageAlign}} wyrównujesz zdjęcie, które nie zostało zrobione na wprost:
 
@@ -365,8 +391,12 @@ Drzewo obok domu, postać na pstrokatym tle: tam, gdzie żaden kolor nie odróż
 | [[Ctrl]]+[[A]] | zaznacza wszystkie punkty i linie |
 | [[Ctrl]]+[[I]] | {{ui:sketch.addImage}} |
 | [[Shift]] | podczas rysowania: przyciąga linię co 15°, podczas przeciągania: utrzymuje ruch na jednej osi |
-| [[Alt]] | przy stawianiu lub przeciąganiu punktu: tylko na siatkę, bez przyciągania do narożników i środków |
+| [[X]], [[Y]] | podczas rysowania lub przeciągania: trzymaj linię lub ruch na tej osi; ten sam klawisz ponownie zwalnia |
+| kółko myszy | podczas rysowania lub przeciągania: nieco dłużej lub krócej; z wciśniętym [[Z]]: przybliżanie |
+| [[Alt]] | przy stawianiu lub przeciąganiu punktu: tylko na siatkę, bez przyciągania do narożników i środków; z narzędziem {{ui:sketch.select}}: kliknięcie punktu przełącza między narożnikiem a punktem gładkim, przeciągnięcie uchwytu rozdziela uchwyty, przeciągnięcie linii wygina ją w krzywą, przeciągnięcie zaznaczenia z kilku części przeciąga kopię |
 | cyfra, [[<]], [[Tab]], [[Enter]] | podczas rysowania: wpisuje i ustawia długość i kąt następnej linii |
+| [[1]] do [[5]] | gdy nie rysujesz: wybiera {{ui:sketch.line}}, {{ui:sketch.arc}}, {{ui:sketch.bezier}}, {{ui:sketch.smooth}} lub {{ui:sketch.freehand}}; z {{ui:sketch.select}} i zaznaczeniem [[1]]–[[3]] robią prostą/narożnik, krzywą lub punkt gładki |
+| [[6]], [[7]], [[8]] | gdy nie rysujesz: przełącza {{ui:sketch.construction}}, {{ui:sketch.fromMiddle}} i {{ui:sketch.bezierSplit}}; [[8]] rozdziela uchwyty zaznaczonych punktów gładkich |
 | [[R]] | obraca zamknięty szkic o 45° |
 | [[Ctrl]]+[[L]] | blokuje lub odblokowuje zaznaczony kontur albo obraz wzorcowy |
 | [[N]] | umieszcza notatkę: następne kliknięcie stawia ją na szkicu |

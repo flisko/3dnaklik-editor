@@ -18,7 +18,7 @@ layerling 可以像普通程序一样安装。安装后它会有自己的图标�
 
 起始页上的提示可用 {{ui:installHint.dismiss}} 关闭。在 Chrome 或 Edge 中再次启动已安装的应用时，会把已打开的窗口带到前台，而不是再开一个。
 
-在电脑上，Chrome 或 Edge 中安装的 layerling 还会注册为 `.lyl` 文件的程序：在文件管理器中双击设计，即可在 layerling 中打开，[[Ctrl]]+[[S]] 会保存回该文件。在 Android 上这行不通，那里的浏览器不为已安装的 Web 应用提供文件关联；请在起始页用 {{ui:dashboard.importGeometry}} 打开设计。
+在电脑上，Chrome 或 Edge 中安装的 layerling 还会注册为 `.lyl` 文件的程序：在文件管理器中双击设计，即可在 layerling 中打开，[[Ctrl]]+[[S]] 会保存回该文件。对 `.stl` 和 `.3mf` 文件也是如此，它们会像起始页的 {{ui:dashboard.importGeometry}} 一样作为新设计打开。要将 layerling 设为它们的默认程序，请在“打开方式”中选择它并让系统始终使用。在 Android 上这行不通，那里的浏览器不为已安装的 Web 应用提供文件关联；请在起始页用 {{ui:dashboard.importGeometry}} 打开设计。
 
 ## 更新
 
@@ -30,7 +30,7 @@ layerling 在多个标签页中打开时，它们会互相照应：如果另一�
 
 ## 语言与外观
 
-在右上角从语言列表中选择语言。旁边的配色方案提供 {{ui:theme.short.system}}（跟随操作系统）、{{ui:theme.short.light}}、{{ui:theme.short.dark}} 和 {{ui:theme.short.graphite}}，一种中性的深灰色。
+在右上角从语言列表中选择语言。旁边的配色方案提供 {{ui:theme.short.system}}（跟随操作系统）、{{ui:theme.short.light}}、{{ui:theme.short.silver}}、{{ui:theme.short.dark}} 和 {{ui:theme.short.graphite}}，一种中性的深灰色。
 
 如果只需要几种语言，列表末尾的{{ui:common.languageChoose}}只保留你勾选的语言；{{ui:common.languageShowAll}}可恢复全部。
 
@@ -43,6 +43,17 @@ layerling 是自由软件（AGPL-3.0），可以运行在你自己的电脑或�
 - **静态导出：** 结果是普通文件，任何 Web 服务器都能提供。它们应位于地址根目录（`https://layerling.example.com/` 或 `http://192.168.0.5:8080/`），不能放在子文件夹中，也不能从磁盘直接打开；具体步骤见 README。如果 `index.html` 旁边有可写文件夹 `store`，并且服务器装有 PHP，它还会成为设计的共享存储。
 
 用于 AI 助手的 MCP 桥接只存在于开发服务器中，或存在于你自己托管并开启了它的副本中，见[用 AI 构建](chapter:ai-with-mcp)。
+
+## 在学校和课堂中使用 layerling
+
+layerling 无需账户，也无需注册，班级可以直接在浏览器或已安装的离线应用中立刻开始上课。内置班级代码、学生登录或教程完成清单并非 layerling 的设计目标，但它的设置和服务器选项足以覆盖常见的课堂环境：
+
+- **熟悉的操作与精简的工具栏：** {{ui:workspace.classicLook}} 会设置与 Tinkercad 相同的白色工作平面、毫米网格、边线和顶部光照，{{ui:workspace.selectBeforeMoving}} 则能防止误拖动。对于低年级班级，{{ui:workspace.simpleMode}}（以 `?mode=simple` 结尾的链接，或在服务器上设置 `LAYERLING_SIMPLE_MODE=always`）会把功能区和形状库精简为核心工具、放大按钮，并移除起始页上的外部链接。在自托管服务器上，`LAYERLING_EDITOR_PROFILE` 还能按班级定制功能区中的具体工具和默认值。
+- **起步设计与课堂说明：** `.lyl` 文件不仅包含 3D 实体及其历史记录，还能携带固定在工作平面或零件上的[备注](chapter:measuring-and-notes)，以及[{{ui:editor.attachments}}](chapter:files-and-saving)（`.md`、`.txt`、图片或 PDF 格式的练习单）。你可以把做到一半的起步 `.lyl` 文件发给学生打开，或者放进共享服务器文件夹，让学生选择 {{ui:dashboard.openCopy}}，这样每个人都在自己的副本中操作而不会改动模板。
+- **校园网或服务器上的集中存储：** 在浏览器存储会重置或学生经常换座位的机房公用电脑上，使用 `LAYERLING_SHARED_PROJECTS_DIR` 和 `LAYERLING_NEW_DESIGNS_ON_SERVER=always` 运行 layerling（见 [`docs/docker`](https://github.com/henmedia/layerling/blob/main/docs/docker/README.md)），让 {{ui:dashboard.newOnServer}} 保持锁定开启，使每个设计都作为 `.lyl` 文件保存在服务器上。
+- **按学生分设文件夹与教师审阅：** 在受信任的教室局域网中，共享服务器文件夹下按班级或学生建立子文件夹后，有人需要帮助时，教师可以直接从起始页打开任意设计。如果希望学生登录并只看到自己的文件，可在 layerling 前面部署带身份验证的反向代理（HTTP Basic Auth 或学校单点登录，如 Authelia、oauth2-proxy 或 Cloudflare Access）并设置 `LAYERLING_USER_HEADER`：每位学生都会拥有隔离的 `.users/<user>/` 文件夹，而教师可以在服务器目录中查看、拷入或打开任意 `.users/<user>/*.lyl` 文件。
+- **教师访问：** 在 `LAYERLING_TEACHERS` 中填写教师的登录名，用逗号分隔（例如 `LAYERLING_TEACHERS=teacher@school.org`）。之后他们的服务器标签页会显示一个 {{ui:shared.studentsFolder}} 文件夹，里面是所有学生的文件夹，只读：打开学生的设计会在教师自己的文件夹中创建副本，学生的文件保持不变。
+- **现成的班级工具：** [classling](https://github.com/ProggroP/classling) 是一个独立项目（AGPL-3.0），不属于 layerling，我们也没有测试过。教师用代码创建班级，学生用班级代码和昵称登录，无需电子邮件，教师可以分发起始设计并查看所有人的作品。它运行在普通 PHP 主机上，位于未修改的 layerling 导出之前，并使用 `LAYERLING_USER_HEADER` 和 `LAYERLING_TEACHERS`。
 
 ## 帮助与反馈
 

@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { toCreasedNormals } from "@/lib/creasedNormals";
+import { shaftBoreRing, type ShaftBore } from "@/lib/shaftBore";
 import type { ThreadDrive, ThreadHand, ThreadHead, ThreadProfile, ThreadRole } from "@/types/layerling";
 import { isThreadProfile } from "@/lib/threadProfiles";
-import { knobOutline, outlineAngles, outlineRadius, tiersFootprint, type ThreadOutline, type ThreadOutlineTier } from "@/lib/threadOutline";
+import { KNOB_LOBES, KNOB_SCALLOP_CENTER, KNOB_SCALLOP_RADIUS, MAX_KNOB_LOBES, MIN_KNOB_LOBES, MIN_KNOB_SCALLOP_RADIUS, maxKnobScallopShare, knobOutline, outlineAngles, outlineRadius, tiersFootprint, type ThreadOutline, type ThreadOutlineTier } from "@/lib/threadOutline";
 import type { MessageKey } from "@/lib/messages.en";
 
 export const DEFAULT_THREAD_ROLE: ThreadRole = "rod";
@@ -113,13 +114,13 @@ export type ThreadSizeSpec = {
   /** Schluesselweite von Sechskantkopf und Mutter. */
   acrossFlats: number;
   nutHeight: number;
-  /** Kopfdurchmesser des 90-Grad-Senkkopfs nach ISO 7046. */
+  /** Diameter of the 90 degree countersunk head: DIN 7991 (hex socket, the drive it comes with) from M3 to M20, ISO 7046 for M2, M2.5 and M3.5. DIN 7991 gives M22 and M24 a 60 degree head, so they stay twice the thread wide. */
   countersunkDiameter: number;
 };
 
 /**
  * Die metrischen Regelgewinde, mit denen man beim Drucken tatsaechlich zu tun
- * hat. Die Kopfmasse stammen aus ISO 4762, 4032 und 7046, damit eine M6 hier
+ * hat. Die Kopfmasse stammen aus ISO 4762, 4032 und DIN 7991, damit eine M6 hier
  * auch zu einer gekauften M6 passt; fuer freie Durchmesser rechnet
  * `derivedSizeSpec` dieselben Verhaeltnisse nach.
  */
@@ -131,16 +132,16 @@ const METRIC_SIZES: readonly ThreadSizeSpec[] = ([
   // ISO 7046 as the others, but ISO 4762 has no M3.5, so the socket head keeps the measures a thread of 3.5 mm had before.
   { id: "M3.5", system: "metric", diameter: 3.5, pitch: 0.6, ...proportionalHeadSizes(3.5), acrossFlats: 6, nutHeight: 2.8, countersunkDiameter: 7.3 },
   { id: "M4", system: "metric", diameter: 4, pitch: 0.7, socket: 3, headDiameter: 7, headHeight: 4, acrossFlats: 7, nutHeight: 3.2, countersunkDiameter: 8 },
-  { id: "M5", system: "metric", diameter: 5, pitch: 0.8, socket: 4, headDiameter: 8.5, headHeight: 5, acrossFlats: 8, nutHeight: 4, countersunkDiameter: 10 },
-  { id: "M6", system: "metric", diameter: 6, pitch: 1, socket: 5, headDiameter: 10, headHeight: 6, acrossFlats: 10, nutHeight: 5, countersunkDiameter: 12 },
-  { id: "M8", system: "metric", diameter: 8, pitch: 1.25, socket: 6, headDiameter: 13, headHeight: 8, acrossFlats: 13, nutHeight: 6.5, countersunkDiameter: 16 },
-  { id: "M10", system: "metric", diameter: 10, pitch: 1.5, socket: 8, headDiameter: 16, headHeight: 10, acrossFlats: 16, nutHeight: 8, countersunkDiameter: 20 },
-  { id: "M12", system: "metric", diameter: 12, pitch: 1.75, socket: 10, headDiameter: 18, headHeight: 12, acrossFlats: 18, nutHeight: 10, countersunkDiameter: 24 },
+  { id: "M5", system: "metric", diameter: 5, pitch: 0.8, socket: 4, headDiameter: 8.5, headHeight: 5, acrossFlats: 8, nutHeight: 4.7, countersunkDiameter: 10 },
+  { id: "M6", system: "metric", diameter: 6, pitch: 1, socket: 5, headDiameter: 10, headHeight: 6, acrossFlats: 10, nutHeight: 5.2, countersunkDiameter: 12 },
+  { id: "M8", system: "metric", diameter: 8, pitch: 1.25, socket: 6, headDiameter: 13, headHeight: 8, acrossFlats: 13, nutHeight: 6.8, countersunkDiameter: 16 },
+  { id: "M10", system: "metric", diameter: 10, pitch: 1.5, socket: 8, headDiameter: 16, headHeight: 10, acrossFlats: 16, nutHeight: 8.4, countersunkDiameter: 20 },
+  { id: "M12", system: "metric", diameter: 12, pitch: 1.75, socket: 10, headDiameter: 18, headHeight: 12, acrossFlats: 18, nutHeight: 10.8, countersunkDiameter: 24 },
   // Up to M24, about as far as the inch sizes reach (#659). Heads ISO 4762, nuts ISO 4032.
-  { id: "M14", system: "metric", diameter: 14, pitch: 2, socket: 12, headDiameter: 21, headHeight: 14, acrossFlats: 21, nutHeight: 12.8, countersunkDiameter: 28 },
-  { id: "M16", system: "metric", diameter: 16, pitch: 2, socket: 14, headDiameter: 24, headHeight: 16, acrossFlats: 24, nutHeight: 14.8, countersunkDiameter: 32 },
-  { id: "M18", system: "metric", diameter: 18, pitch: 2.5, socket: 14, headDiameter: 27, headHeight: 18, acrossFlats: 27, nutHeight: 15.8, countersunkDiameter: 36 },
-  { id: "M20", system: "metric", diameter: 20, pitch: 2.5, socket: 17, headDiameter: 30, headHeight: 20, acrossFlats: 30, nutHeight: 18, countersunkDiameter: 40 },
+  { id: "M14", system: "metric", diameter: 14, pitch: 2, socket: 12, headDiameter: 21, headHeight: 14, acrossFlats: 21, nutHeight: 12.8, countersunkDiameter: 27 },
+  { id: "M16", system: "metric", diameter: 16, pitch: 2, socket: 14, headDiameter: 24, headHeight: 16, acrossFlats: 24, nutHeight: 14.8, countersunkDiameter: 30 },
+  { id: "M18", system: "metric", diameter: 18, pitch: 2.5, socket: 14, headDiameter: 27, headHeight: 18, acrossFlats: 27, nutHeight: 15.8, countersunkDiameter: 33 },
+  { id: "M20", system: "metric", diameter: 20, pitch: 2.5, socket: 17, headDiameter: 30, headHeight: 20, acrossFlats: 30, nutHeight: 18, countersunkDiameter: 36 },
   { id: "M22", system: "metric", diameter: 22, pitch: 2.5, socket: 17, headDiameter: 33, headHeight: 22, acrossFlats: 34, nutHeight: 19.4, countersunkDiameter: 44 },
   { id: "M24", system: "metric", diameter: 24, pitch: 3, socket: 19, headDiameter: 36, headHeight: 24, acrossFlats: 36, nutHeight: 21.5, countersunkDiameter: 48 },
 ] satisfies Omit<ThreadSizeSpec, "profile">[]).map((size) => ({ ...size, profile: "v" as const }));
@@ -513,7 +514,7 @@ export function normalizeThreadRole(value?: string): ThreadRole {
   return value === "screw" || value === "nut" || value === "bore" ? value : DEFAULT_THREAD_ROLE;
 }
 
-export const THREAD_HEADS: readonly ThreadHead[] = ["cylinder", "countersunk", "hex", "square", "flange", "wing", "knob"];
+export const THREAD_HEADS: readonly ThreadHead[] = ["cylinder", "countersunk", "hex", "square", "flange", "wing", "knob", "round", "hammer"];
 
 export function normalizeThreadHead(value?: string): ThreadHead {
   return THREAD_HEADS.includes(value as ThreadHead) ? value as ThreadHead : DEFAULT_THREAD_HEAD;
@@ -521,13 +522,13 @@ export function normalizeThreadHead(value?: string): ThreadHead {
 
 /** The outline of a nut (#1131): the head field, which a nut had no use for, says which; the screw heads that are no nut make a hex nut, as every nut was. */
 export function threadNutShape(head: ThreadHead): ThreadHead {
-  return head === "square" || head === "flange" || head === "wing" || head === "knob" ? head : "hex";
+  return head === "square" || head === "flange" || head === "wing" || head === "knob" || head === "round" ? head : "hex";
 }
 
 /** The heads and nut shapes (#1131) built from outlines in tiers, rather than the hexagon and cylinder of old. */
 function outlineShaped(settings: Pick<ThreadSettings, "role" | "head">) {
   if (settings.role === "nut") return threadNutShape(settings.head) !== "hex";
-  return settings.role === "screw" && (settings.head === "square" || settings.head === "flange" || settings.head === "wing" || settings.head === "knob");
+  return settings.role === "screw" && (settings.head === "square" || settings.head === "flange" || settings.head === "wing" || settings.head === "knob" || settings.head === "hammer");
 }
 
 /** The flange under a flange nut or head: about 2.2 times the thread wide (ISO 4161), at least half a millimetre round the hexagon's corners, 0.15 of the thread thick. */
@@ -542,7 +543,7 @@ function flangeMeasures(diameter: number, acrossFlats: number, height: number) {
  * a star knob nut is 5 times the thread across. A screw's collar (#1152), when it has one, is a round tier on top of
  * the head. Null for the shapes built as before.
  */
-export function threadOutlineTiers(settings: Pick<ThreadSettings, "role" | "head" | "diameter" | "pitch" | "headDiameter">, height: number, headHeight: number, collar?: { radius: number; height: number }): ThreadOutlineTier[] | null {
+export function threadOutlineTiers(settings: Pick<ThreadSettings, "role" | "head" | "diameter" | "pitch" | "headDiameter"> & GripMeasures, height: number, headHeight: number, collar?: { radius: number; height: number }): ThreadOutlineTier[] | null {
   if (!outlineShaped(settings)) return null;
   if (settings.role === "screw" && collar && collar.height > 0) {
     const head = threadOutlineTiers(settings, height, headHeight);
@@ -553,8 +554,9 @@ export function threadOutlineTiers(settings: Pick<ThreadSettings, "role" | "head
     const acrossFlats = threadSizeSpec(d, settings.pitch).acrossFlats;
     const shape = threadNutShape(settings.head);
     if (shape === "square") return [{ from: 0, to: height, outline: { kind: "square", acrossFlats } }];
-    if (shape === "wing") return [{ from: 0, to: height, outline: { kind: "wing", hubRadius: acrossFlats / 2, halfSpan: d * 2.5, halfWidth: d * 0.55 } }];
-    if (shape === "knob") return [{ from: 0, to: height, outline: knobOutline(d * 2.5) }];
+    if (shape === "round") return [{ from: 0, to: height, outline: { kind: "round", radius: nutGripSize(settings) / 2 } }];
+    if (shape === "wing") return [{ from: 0, to: height, outline: { kind: "wing", hubRadius: acrossFlats / 2, halfSpan: nutGripSize(settings) / 2, halfWidth: (settings.wingWidth ?? defaultThreadWingWidth(settings)) / 2 } }];
+    if (shape === "knob") return [{ from: 0, to: height, outline: knobGripOutline(nutGripSize(settings), settings) }];
     const flange = flangeMeasures(d, acrossFlats, height);
     return [
       { from: 0, to: flange.thickness, outline: { kind: "round", radius: flange.radius } },
@@ -563,8 +565,9 @@ export function threadOutlineTiers(settings: Pick<ThreadSettings, "role" | "head
   }
   const size = settings.headDiameter;
   if (settings.head === "square") return [{ from: 0, to: headHeight, outline: { kind: "square", acrossFlats: size } }];
-  if (settings.head === "wing") return [{ from: 0, to: headHeight, outline: wingHeadOutline(d, size) }];
-  if (settings.head === "knob") return [{ from: 0, to: headHeight, outline: knobOutline(size / 2) }];
+  if (settings.head === "wing") return [{ from: 0, to: headHeight, outline: wingHeadOutline(d, size, settings.wingWidth ?? defaultThreadWingWidth(settings)) }];
+  if (settings.head === "hammer") return [{ from: 0, to: headHeight, outline: { kind: "bar", halfSpan: size / 2, halfWidth: (settings.wingWidth ?? defaultThreadWingWidth(settings)) / 2 } }];
+  if (settings.head === "knob") return [{ from: 0, to: headHeight, outline: knobGripOutline(size, settings) }];
   const flange = flangeMeasures(d, size, headHeight);
   return [
     { from: 0, to: headHeight - flange.thickness, outline: { kind: "hex", acrossFlats: size } },
@@ -572,9 +575,112 @@ export function threadOutlineTiers(settings: Pick<ThreadSettings, "role" | "head
   ];
 }
 
-/** A wing head: a hub of twice the thread's diameter round the shaft, the bar across `span` and 1.4 times the thread wide. */
-function wingHeadOutline(diameter: number, span: number): ThreadOutline {
-  return { kind: "wing", hubRadius: diameter, halfSpan: span / 2, halfWidth: diameter * 0.7 };
+/** A wing head: a hub of twice the thread's diameter round the shaft, the bar across `span` and `width` wide. */
+function wingHeadOutline(diameter: number, span: number, width: number): ThreadOutline {
+  return { kind: "wing", hubRadius: diameter, halfSpan: span / 2, halfWidth: width / 2 };
+}
+
+/** The measures of a wing or star knob (Discussion #2498); one left out is the standard one. */
+type GripMeasures = { nutSize?: number; wingWidth?: number; knobLobes?: number; knobNotch?: number };
+
+/** A round nut (Discussion #2775) is as wide as the hexagon across flats; a star knob nut and a wing nut's span are five times the thread. */
+function defaultNutSize(settings: Pick<ThreadSettings, "head" | "diameter" | "pitch">) {
+  return threadNutShape(settings.head) === "round" ? threadSizeSpec(settings.diameter, settings.pitch).acrossFlats : settings.diameter * 5;
+}
+
+/** A star knob or round nut's diameter, a wing nut's span, as set or as it comes. */
+function nutGripSize(settings: Pick<ThreadSettings, "head" | "diameter" | "pitch"> & GripMeasures) {
+  return settings.nutSize ?? defaultNutSize(settings);
+}
+
+function knobGripOutline(size: number, settings: GripMeasures): ThreadOutline {
+  const lobes = settings.knobLobes ?? KNOB_LOBES;
+  const share = settings.knobNotch === undefined || size <= 0 ? Math.min(KNOB_SCALLOP_RADIUS, maxKnobScallopShare(lobes)) : settings.knobNotch / size;
+  return knobOutline(size / 2, lobes, share);
+}
+
+/** 1.1 times the thread on a wing nut, 1.4 times on a wing head, 1.2 times on a hammer head (Discussion #2836). */
+export function defaultThreadWingWidth(settings: Pick<ThreadSettings, "role" | "diameter"> & { head?: ThreadHead }) {
+  if (settings.head === "hammer" && settings.role !== "nut") return settings.diameter * 1.2;
+  return settings.diameter * (settings.role === "nut" ? 1.1 : 1.4);
+}
+
+type GripShape = Pick<ThreadSettings, "role" | "head" | "diameter" | "pitch"> & { headDiameter: number; clearance?: number; chamfer?: number; chamferLow?: number };
+
+/** From a star knob nut's axis to the wall round its bore: the thread, its play, the wider chamfer of its two mouths and 0.4 mm. */
+function nutBoreReach(settings: Pick<ThreadSettings, "diameter"> & { clearance?: number; chamfer?: number; chamferLow?: number }) {
+  return settings.diameter / 2 + (settings.clearance ?? 0) / 2 + Math.max(settings.chamfer ?? 0, settings.chamferLow ?? 0) + 0.4;
+}
+
+/**
+ * A wing nut's span clears its hub by a quarter of the hexagon's width; a star knob nut's notches stay outside the wall
+ * round its bore. Both go up to eight times the thread, as a head does.
+ */
+export function threadNutSizeLimits(settings: Pick<ThreadSettings, "head" | "diameter" | "pitch"> & { clearance?: number; chamfer?: number; chamferLow?: number }) {
+  const d = settings.diameter;
+  // A round nut needs no more than the wall round its bore.
+  if (threadNutShape(settings.head) === "round") {
+    const min = 2 * nutBoreReach(settings);
+    return { min, max: Math.max(min, d * 8) };
+  }
+  const wanted = threadNutShape(settings.head) === "knob"
+    ? (2 * nutBoreReach(settings)) / (KNOB_SCALLOP_CENTER - KNOB_SCALLOP_RADIUS)
+    : threadSizeSpec(d, settings.pitch).acrossFlats * 1.25;
+  const min = Math.min(d * 5, Math.max(d * 2, wanted));
+  return { min, max: d * 8 };
+}
+
+export function threadWingWidthLimits(settings: GripShape & { nutSize?: number }) {
+  const span = settings.role === "nut" ? nutGripSize(settings) : settings.headDiameter;
+  const standard = defaultThreadWingWidth(settings);
+  // A hammer head has no hub like a wing's: narrower than the shaft it would leave the thread standing out beside the bar.
+  const min = Math.min(standard, settings.role !== "nut" && settings.head === "hammer" ? settings.diameter + 0.4 : Math.max(0.8, settings.diameter * 0.4));
+  return { min, max: Math.max(standard, Math.min(settings.diameter * 3, span * 0.8)) };
+}
+
+/** The width of a notch in mm: its circle's diameter. On a nut it stops before the wall round the bore. */
+export function threadKnobNotchLimits(settings: GripShape & { nutSize?: number; knobLobes?: number }) {
+  const size = settings.role === "nut" ? nutGripSize(settings) : settings.headDiameter;
+  let share = maxKnobScallopShare(settings.knobLobes ?? KNOB_LOBES);
+  if (settings.role === "nut" && size > 0) share = Math.min(share, KNOB_SCALLOP_CENTER - (2 * nutBoreReach(settings)) / size);
+  const min = size * MIN_KNOB_SCALLOP_RADIUS;
+  return { min, max: Math.max(min, size * share) };
+}
+
+export function defaultThreadKnobNotch(settings: GripShape & { nutSize?: number; knobLobes?: number }) {
+  const size = settings.role === "nut" ? nutGripSize(settings) : settings.headDiameter;
+  const limits = threadKnobNotchLimits(settings);
+  return clamp(size * KNOB_SCALLOP_RADIUS, limits.min, limits.max);
+}
+
+type GripFields = Pick<ThreadShapeFields, "threadNutSize" | "threadWingWidth" | "threadKnobLobes" | "threadKnobNotch">;
+
+/** The measures of the wings or the knob, in this order: the size bounds the width and the notch, as the points do. */
+export function threadGripSettings(shape: GripFields, head: GripShape) {
+  const sizeLimits = threadNutSizeLimits(head);
+  const nutSize = clamp(finite(shape.threadNutSize, defaultNutSize(head)), sizeLimits.min, sizeLimits.max);
+  const sized = { ...head, nutSize };
+  const widthLimits = threadWingWidthLimits(sized);
+  const wingWidth = clamp(finite(shape.threadWingWidth, defaultThreadWingWidth(head)), widthLimits.min, widthLimits.max);
+  const knobLobes = Math.round(clamp(finite(shape.threadKnobLobes, KNOB_LOBES), MIN_KNOB_LOBES, MAX_KNOB_LOBES));
+  const knobbed = { ...sized, knobLobes };
+  const notchLimits = threadKnobNotchLimits(knobbed);
+  const knobNotch = clamp(finite(shape.threadKnobNotch, defaultThreadKnobNotch(knobbed)), notchLimits.min, notchLimits.max);
+  return { nutSize, wingWidth, knobLobes, knobNotch };
+}
+
+/** The grip fields to store, as the drive's: unset, or set back to the standard measure, they stay unset. */
+export function threadGripFields(shape: GripFields, head: GripShape) {
+  const resolved = threadGripSettings(shape, head);
+  const sizedOnly = threadGripSettings({ threadNutSize: shape.threadNutSize, threadKnobLobes: shape.threadKnobLobes }, head);
+  const own = (value: number | undefined, measured: number, normal: number) =>
+    value === undefined || Math.abs(measured - normal) < 1e-6 ? undefined : measured;
+  return {
+    threadNutSize: own(shape.threadNutSize, resolved.nutSize, defaultNutSize(head)),
+    threadWingWidth: own(shape.threadWingWidth, resolved.wingWidth, sizedOnly.wingWidth),
+    threadKnobLobes: own(shape.threadKnobLobes, resolved.knobLobes, KNOB_LOBES),
+    threadKnobNotch: own(shape.threadKnobNotch, resolved.knobNotch, sizedOnly.knobNotch),
+  };
 }
 
 export function normalizeThreadHand(value?: string): ThreadHand {
@@ -608,8 +714,9 @@ export function normalizeThreadPitch(value: number | undefined, diameter: number
  * Starts (#1348): a lead screw such as T8x8 has four threads side by side, each one pitch (2 mm)
  * from the next, and every one of them climbs the lead - starts times the pitch, 8 mm - in a turn.
  * The pitch stays what sets the profile and its depth; only how far a thread climbs in a turn grows.
- * Up to eight starts, and a lead of at most half the circumference, so the thread rises at most
- * about 27 degrees a turn - a lead screw's is far less. A tapered thread has one start.
+ * Up to eight starts, and a lead of at most the circumference, so the thread rises at most 45
+ * degrees at its outer diameter (Discussion #2770: a steep worm of 12 mm climbs 31 mm a turn with
+ * four starts; the limit was half of it before). A tapered thread has one start.
  */
 export const DEFAULT_THREAD_STARTS = 1;
 export const MIN_THREAD_STARTS = 1;
@@ -617,7 +724,7 @@ export const MAX_THREAD_STARTS = 8;
 
 export function threadStartsLimit(diameter: number, pitch: number, taper = false) {
   if (taper) return MIN_THREAD_STARTS;
-  const room = Math.floor((Math.PI * normalizeThreadDiameter(diameter)) / 2 / Math.max(MIN_THREAD_PITCH, pitch) + 1e-9);
+  const room = Math.floor((Math.PI * normalizeThreadDiameter(diameter)) / Math.max(MIN_THREAD_PITCH, pitch) + 1e-9);
   return clamp(room, MIN_THREAD_STARTS, MAX_THREAD_STARTS);
 }
 
@@ -634,11 +741,11 @@ export function threadLead(settings: Pick<ThreadSettings, "pitch" | "starts">) {
 /**
  * The most play a thread can have. A nut's bore is wider than its thread by the play, and a small free size (1 to
  * 1.8 mm, 2.2 mm) is narrower across its flats than thread plus 1.5 mm: there the bore came out through the flats and
- * the nut's end faces turned over. Such a nut keeps 0.05 mm of wall at its flats. A star knob nut is far wider and
- * keeps the full play, as every nut from 2.5 mm on does.
+ * the nut's end faces turned over. Such a nut keeps 0.05 mm of wall at its flats. A star knob nut is far wider and a
+ * round nut is never narrower than its bore needs: both keep the full play, as every nut from 2.5 mm on does.
  */
 export function threadClearanceLimit(nut?: Pick<ThreadSettings, "role" | "head" | "diameter" | "pitch">) {
-  if (!nut || nut.role !== "nut" || threadNutShape(nut.head) === "knob") return MAX_THREAD_CLEARANCE;
+  if (!nut || nut.role !== "nut" || threadNutShape(nut.head) === "knob" || threadNutShape(nut.head) === "round") return MAX_THREAD_CLEARANCE;
   const room = threadSizeSpec(nut.diameter, nut.pitch).acrossFlats - nut.diameter;
   return clamp(room - 0.1, MIN_THREAD_CLEARANCE, MAX_THREAD_CLEARANCE);
 }
@@ -772,6 +879,10 @@ export type ThreadShapeFields = {
   threadChamferBottom?: number;
   threadHeadChamfer?: number;
   threadHeadDiameter?: number;
+  threadNutSize?: number;
+  threadWingWidth?: number;
+  threadKnobLobes?: number;
+  threadKnobNotch?: number;
   threadDrive?: ThreadDrive;
   threadDriveSize?: number;
   threadDriveDepth?: number;
@@ -809,6 +920,11 @@ export type ThreadSettings = {
   drive: ThreadDrive;
   driveSize: number;
   driveDepth: number;
+  /** Wing and star knob (Discussion #2498): a nut's span or diameter, the wings' width, the knob's points and the width of a notch. */
+  nutSize: number;
+  wingWidth: number;
+  knobLobes: number;
+  knobNotch: number;
   /** Screw (#1152): the round collar between head and thread; nut (#1175): the round collar on its top face. Its height (0 for none) and diameter. */
   collarHeight: number;
   collarDiameter: number;
@@ -822,6 +938,8 @@ export function threadSettings(shape: ThreadShapeFields): ThreadSettings {
     diameter,
     pitch: normalizeThreadPitch(shape.threadPitch, diameter),
   };
+  // "round" is a nut's shape only; a screw made from such a nut has the cylinder head.
+  if (head.role === "screw" && head.head === "round") head.head = "cylinder";
   const profile = normalizeThreadProfile(shape.threadProfile);
   const clearance = normalizeThreadClearance(shape.threadClearance, head);
   const headHeight = normalizeThreadHeadHeight(shape.threadHeadHeight, head);
@@ -831,7 +949,8 @@ export function threadSettings(shape: ThreadShapeFields): ThreadSettings {
   // Without a value of its own the bottom end has what the top has, as it always did.
   const chamferLow = normalizeThreadChamfer(shape.threadChamferBottom ?? shape.threadChamfer, chamferShape);
   const drive = threadDriveSettings(shape, { ...head, headHeight });
-  const collar = threadCollarSettings(shape, { ...head, headHeight, headDiameter: drive.headDiameter, clearance, chamfer });
+  const grip = threadGripSettings(shape, { ...head, headDiameter: drive.headDiameter, clearance, chamfer, chamferLow });
+  const collar = threadCollarSettings(shape, { ...head, headHeight, headDiameter: drive.headDiameter, clearance, chamfer, ...grip });
   return {
     ...head,
     hand: normalizeThreadHand(shape.threadHand),
@@ -851,6 +970,7 @@ export function threadSettings(shape: ThreadShapeFields): ThreadSettings {
     // feststehen - bei der Mutter frisst die Ansenkung von innen mit.
     headChamfer: normalizeThreadHeadChamfer(shape.threadHeadChamfer, { ...head, headHeight, ...drive, clearance, chamfer, chamferLow, profile, ...collar, quality: normalizeThreadQuality(shape.threadQuality) }),
     ...drive,
+    ...grip,
     ...collar,
   };
 }
@@ -859,11 +979,13 @@ export function threadSettings(shape: ThreadShapeFields): ThreadSettings {
  * Head diameter and drive, in this order: the drive must fit the head, and
  * the head chamfer (worked out after) must leave the drive's mouth standing.
  */
-export function threadDriveSettings(shape: Pick<ThreadShapeFields, "threadHeadDiameter" | "threadDrive" | "threadDriveSize" | "threadDriveDepth">, head: HeadSizeShape) {
+export function threadDriveSettings(shape: Pick<ThreadShapeFields, "threadHeadDiameter" | "threadDrive" | "threadDriveSize" | "threadDriveDepth"> & GripFields, head: HeadSizeShape) {
   const headDiameter = normalizeThreadHeadDiameter(shape.threadHeadDiameter, head);
   const drive = normalizeThreadDrive(shape.threadDrive, head.head);
   const driveDepth = normalizeThreadDriveDepth(shape.threadDriveDepth, { ...head, drive });
-  const driveSize = normalizeThreadDriveSize(shape.threadDriveSize, { ...head, headDiameter, drive, driveDepth });
+  // A drive must fit a wing or star knob head as it is shaped (Discussion #2498).
+  const { wingWidth, knobLobes, knobNotch } = threadGripSettings(shape, { ...head, headDiameter });
+  const driveSize = normalizeThreadDriveSize(shape.threadDriveSize, { ...head, headDiameter, drive, driveDepth, wingWidth, knobLobes, knobNotch });
   return { headDiameter, drive, driveSize, driveDepth };
 }
 
@@ -872,9 +994,10 @@ export function threadDriveSettings(shape: Pick<ThreadShapeFields, "threadHeadDi
  * head it now sits on; one left unset, or set back to the standard measure,
  * stays unset and goes on following the size.
  */
-export function threadDriveFields(shape: Pick<ThreadShapeFields, "threadHeadDiameter" | "threadDrive" | "threadDriveSize" | "threadDriveDepth">, head: HeadSizeShape) {
+export function threadDriveFields(shape: Pick<ThreadShapeFields, "threadHeadDiameter" | "threadDrive" | "threadDriveSize" | "threadDriveDepth"> & GripFields, head: HeadSizeShape) {
   const resolved = threadDriveSettings(shape, head);
-  const standard = threadDriveSettings({ threadDrive: resolved.drive }, head);
+  const { threadWingWidth, threadKnobLobes, threadKnobNotch } = shape;
+  const standard = threadDriveSettings({ threadDrive: resolved.drive, threadWingWidth, threadKnobLobes, threadKnobNotch }, head);
   const own = (value: number | undefined, measured: number, normal: number) =>
     value === undefined || Math.abs(measured - normal) < 1e-6 ? undefined : measured;
   return {
@@ -890,8 +1013,11 @@ export function threadDriveFields(shape: Pick<ThreadShapeFields, "threadHeadDiam
  * (Stange, Schraube) um ihr eigenes Bolzenspiel duenner - fuer einen gedruckten
  * Bolzen in einer Metallmutter, die selbst kein Spiel hat.
  */
-function radialAllowance(settings: Pick<ThreadSettings, "role" | "clearance" | "boltClearance">) {
-  return settings.role === "bore" || settings.role === "nut" ? settings.clearance / 2 : -settings.boltClearance / 2;
+function radialAllowance(settings: Pick<ThreadSettings, "role" | "diameter" | "clearance" | "boltClearance">) {
+  if (settings.role === "bore" || settings.role === "nut") return settings.clearance / 2;
+  // Keep at least 0.1 mm of outer diameter so major > minor (0.02) and natural width stays positive.
+  const effectiveBoltClearance = Math.min(settings.boltClearance, Math.max(0, settings.diameter - 0.1));
+  return -effectiveBoltClearance / 2;
 }
 
 type HeadShape = Pick<ThreadSettings, "role" | "head" | "diameter" | "pitch">;
@@ -904,7 +1030,29 @@ export function defaultThreadHeadHeight(settings: HeadShape) {
   if (settings.head === "hex" || settings.head === "square") return spec.headHeight * 0.7;
   if (settings.head === "flange") return spec.headHeight * 0.8;
   if (settings.head === "wing" || settings.head === "knob") return settings.diameter * 1.2;
+  if (settings.head === "hammer") return settings.diameter * 0.6;
   return spec.headHeight;
+}
+
+/**
+ * Whether the head still has its standard height, so that it follows another size. Countersunk heads from M14 to M20 were
+ * twice the thread wide before they went by DIN 7991: one of those in a stored design keeps its measure and still follows.
+ */
+export function threadHeadFollowsStandard(settings: HeadShape & Pick<ThreadSettings, "headHeight">) {
+  const is = (height: number) => Math.abs(settings.headHeight - height) < 1e-6;
+  if (is(defaultThreadHeadHeight(settings))) return true;
+  const size = threadSizeFor(settings.diameter, settings.pitch);
+  return settings.role === "screw" && settings.head === "countersunk" && size?.system === "metric" && size.diameter >= 14 && is(settings.diameter / 2);
+}
+
+/**
+ * The head height after a change from `before` to `next`: a head of its standard height follows another role, head shape
+ * or size. Any other change leaves it, so a stored head of the former measure does not shrink when a colour is set.
+ */
+export function threadHeadHeightAfter(before: HeadShape & Pick<ThreadSettings, "headHeight">, next: HeadShape & Pick<ThreadSettings, "headHeight">) {
+  const sameHead = before.role === next.role && before.head === next.head
+    && Math.abs(before.diameter - next.diameter) < 1e-9 && Math.abs(before.pitch - next.pitch) < 1e-9;
+  return normalizeThreadHeadHeight(sameHead || !threadHeadFollowsStandard(before) ? next.headHeight : defaultThreadHeadHeight(next), next);
 }
 
 export function threadHeadHeightLimits(settings: HeadShape) {
@@ -928,7 +1076,7 @@ export function threadHeadDiameter(settings: Pick<ThreadSettings, "role" | "head
   return settings.headDiameter ?? threadSizeSpec(settings.diameter, settings.pitch).headDiameter;
 }
 
-type HeadSizeShape = HeadShape & Pick<ThreadSettings, "headHeight">;
+type HeadSizeShape = HeadShape & Pick<ThreadSettings, "headHeight"> & GripMeasures;
 
 /**
  * Wie breit der Kopf nach Norm ist (#1052): beim Zylinderkopf sein
@@ -940,6 +1088,8 @@ export function defaultThreadHeadDiameter(settings: HeadSizeShape) {
   if (settings.head === "countersunk") return settings.diameter + settings.headHeight * 2;
   // A wing head's span and a star knob's diameter: five times the thread, like a DIN 6336 star knob.
   if (settings.head === "wing" || settings.head === "knob") return settings.diameter * 5;
+  // A hammer head's length across the shank (Discussion #2836): 2.4 times the thread, the bar of a T-slot bolt.
+  if (settings.head === "hammer") return settings.diameter * 2.4;
   return settings.head === "hex" || settings.head === "square" || settings.head === "flange" ? spec.acrossFlats : spec.headDiameter;
 }
 
@@ -948,8 +1098,11 @@ export function threadHeadDiameterLimits(settings: HeadSizeShape) {
     const fixed = defaultThreadHeadDiameter(settings);
     return { min: fixed, max: fixed };
   }
-  // A star knob or wing head narrower than three times the thread would leave its scallops or hub hardly round the shaft.
-  if (settings.head === "wing" || settings.head === "knob") return { min: settings.diameter * 3, max: settings.diameter * 8 };
+  // A wing head under 2.4 times the thread would leave no wing beyond its hub, a star knob under twice no scallops round the shaft.
+  if (settings.head === "wing") return { min: settings.diameter * 2.4, max: settings.diameter * 8 };
+  if (settings.head === "knob") return { min: settings.diameter * 2, max: settings.diameter * 8 };
+  // A hammer head shorter than 1.6 times the thread would hardly stand out beyond the shaft.
+  if (settings.head === "hammer") return { min: settings.diameter * 1.6, max: settings.diameter * 8 };
   return { min: settings.diameter + 0.4, max: Math.max(settings.diameter + 1, settings.diameter * 4) };
 }
 
@@ -968,18 +1121,21 @@ function headInscribedRadius(settings: HeadSizeShape & { headDiameter: number })
   // A nut's collar stands on its top face: the hexagon, square or flange nut's hex part and a wing nut's hub reach
   // half the width across flats, a star knob nut its scallops as the knob head does.
   if (settings.role === "nut") {
+    if (threadNutShape(settings.head) === "round") return nutGripSize(settings) / 2;
     if (threadNutShape(settings.head) === "knob") {
-      const outline = knobOutline(settings.diameter * 2.5);
-      return outline.kind === "knob" ? outline.scallopCenter - outline.scallopRadius : settings.diameter * 2.5;
+      const outline = knobGripOutline(nutGripSize(settings), settings);
+      return outline.kind === "knob" ? outline.scallopCenter - outline.scallopRadius : nutGripSize(settings) / 2;
     }
     return threadSizeSpec(settings.diameter, settings.pitch).acrossFlats / 2;
   }
   if (settings.head === "knob") {
-    const outline = knobOutline(settings.headDiameter / 2);
+    const outline = knobGripOutline(settings.headDiameter, settings);
     return outline.kind === "knob" ? outline.scallopCenter - outline.scallopRadius : settings.headDiameter / 2;
   }
   // The hub of `wingHeadOutline`: its bar is narrower.
   if (settings.head === "wing") return settings.diameter;
+  // The bar's narrow side: half the width on each side of the axis.
+  if (settings.head === "hammer") return (settings.wingWidth ?? defaultThreadWingWidth(settings)) / 2;
   if (settings.head === "flange") return flangeMeasures(settings.diameter, settings.headDiameter, settings.headHeight).radius;
   return settings.headDiameter / 2;
 }
@@ -1019,10 +1175,13 @@ export function threadCollarDiameterLimits(settings: CollarShape) {
     // top face over (Runde 17): there the walled minimum stops 0.05 mm within the flats. Every larger nut is as before.
     const mouth = settings.diameter + (settings.clearance ?? 0) + 2 * (settings.chamfer ?? 0);
     const walled = settings.diameter * 1.3 + 0.4;
-    const min = Math.max(walled < widest ? walled : widest - 0.05, Math.min(widest, mouth + 0.1));
+    // Never closer than 0.05 mm to the rim: a round nut's rim is a polygon, whose edges lie a little inside its circle.
+    const round = threadNutShape(settings.head) === "round";
+    const min = Math.max(round || walled >= widest ? Math.min(walled, widest - 0.05) : walled, Math.min(widest, mouth + 0.1));
     return { min, max: Math.max(min, widest - 0.4) };
   }
-  const min = settings.diameter + 0.4;
+  // A small star knob's notches come closer to the shaft than that (Discussion #2498): the collar stays within them.
+  const min = settings.diameter + 0.4 <= widest ? settings.diameter + 0.4 : widest - 0.05;
   return { min, max: Math.max(min, widest - 0.4) };
 }
 
@@ -1144,7 +1303,7 @@ export function threadDriveSizeLimits(settings: DriveShape & { headDiameter: num
     : face;
   const reach = threadDriveRadius(settings.drive, 1);
   // A star knob's scallops and a wing head's bar reach less far than half the head's width nearly all the way round.
-  const outline = settings.head === "knob" || settings.head === "wing" ? threadOutlineTiers(settings, settings.headHeight, settings.headHeight)?.[0].outline : undefined;
+  const outline = settings.head === "knob" || settings.head === "wing" || settings.head === "hammer" ? threadOutlineTiers(settings, settings.headHeight, settings.headHeight)?.[0].outline : undefined;
   const drive = outline ? threadDriveOutline(settings.drive, 1) : null;
   if (outline && drive) return { min: 0.3, max: Math.max(0.3, driveRoomInOutline(drive, outline) * 0.9) };
   return { min: 0.3, max: Math.max(0.3, (room * 0.9) / reach) };
@@ -1941,12 +2100,103 @@ function threadWall(
     const here = columns[column];
     const next = columns[column + 1];
     for (let row = 0; row < here.length - 1; row += 1) {
-      if (inward) quad(builder, here[row], next[row], next[row + 1], here[row + 1]);
+      // A left-hand thread is the mirror of a right-hand one, so its facets are split along the other diagonal: along
+      // the same one they stood out of a steep flank and a printed pair had less play (Discussion #2770).
+      if (handSign > 0) {
+        if (inward) quad(builder, next[row], next[row + 1], here[row + 1], here[row]);
+        else quad(builder, here[row + 1], next[row + 1], next[row], here[row]);
+      } else if (inward) quad(builder, here[row], next[row], next[row + 1], here[row + 1]);
       else quad(builder, here[row], here[row + 1], next[row + 1], next[row]);
     }
   }
 
   return { bottomEdge, topEdge };
+}
+
+export type HelicalShaftOptions = {
+  major: number;
+  minor: number;
+  pitch: number;
+  height: number;
+  starts: number;
+  handSign: 1 | -1;
+  chamfer: number;
+  profile: readonly ThreadProfilePoint[];
+  quality?: number;
+  bore?: ShaftBore | null;
+};
+
+/**
+ * Watertight helical shaft mesh with 45 degree end chamfers and optional shaped bore (worm gear, Discussion #2603).
+ * Uses the same `threadWall` builder as external threads so seam, multi-start lead and chamfers match `threadPartSolid`.
+ */
+export function createHelicalShaftGeometry({
+  major,
+  minor,
+  pitch,
+  height,
+  starts,
+  handSign,
+  chamfer,
+  profile,
+  quality = 48,
+  bore = null,
+}: HelicalShaftOptions) {
+  const safeHeight = Math.max(0.01, height);
+  const safeQuality = Math.max(16, Math.round(quality));
+  const safeChamfer = Math.max(0, Math.min(chamfer, Math.max(0, major - 0.05), safeHeight * 0.49));
+  const angles = Array.from({ length: safeQuality + 1 }, (_, index) => (index === safeQuality ? 0 : (index / safeQuality) * Math.PI * 2));
+  const limitRadius = (y: number, radius: number) => {
+    if (safeChamfer <= 0) return radius;
+    const fromBottom = major - Math.max(0, safeChamfer - y);
+    const fromTop = major - Math.max(0, safeChamfer - (safeHeight - y));
+    return Math.min(radius, fromBottom, fromTop);
+  };
+  const builder: Builder = { positions: [], indices: [] };
+  const bandHeight = safeChamfer > 0 ? safeChamfer + pitch : 0;
+  const { bottomEdge, topEdge } = threadWall(
+    builder,
+    angles,
+    0,
+    safeHeight,
+    major,
+    minor,
+    pitch,
+    handSign,
+    false,
+    limitRadius,
+    safeChamfer > 0 ? 4 : 1,
+    bandHeight,
+    profile,
+    starts,
+  );
+  if (bore && bore.radius > 0) {
+    const ringPoints = shaftBoreRing(bore, (2 * Math.PI) / safeQuality);
+    const closed = [...ringPoints, ringPoints[0]];
+    const boreBottom = closed.map((point) => {
+      const index = builder.positions.length / 3;
+      builder.positions.push(point.x, 0, point.z);
+      return index;
+    });
+    const boreTop = closed.map((point) => {
+      const index = builder.positions.length / 3;
+      builder.positions.push(point.x, safeHeight, point.z);
+      return index;
+    });
+    wall(builder, boreBottom, boreTop, true);
+    fillFaceBetweenRings(builder, bottomEdge, boreBottom, false);
+    fillFaceBetweenRings(builder, topEdge, boreTop, true);
+  } else {
+    capFan(builder, bottomEdge, 0, false);
+    capFan(builder, topEdge, safeHeight, true);
+  }
+  const indexed = new THREE.BufferGeometry();
+  indexed.setAttribute("position", new THREE.Float32BufferAttribute(builder.positions, 3));
+  indexed.setIndex(builder.indices);
+  const geometry = toCreasedNormals(indexed, THREE.MathUtils.degToRad(12));
+  indexed.dispose();
+  geometry.computeBoundingBox();
+  return geometry;
 }
 
 export type ThreadFootprintPatch = ThreadShapeFields & { width: number; depth: number };
@@ -1973,16 +2223,24 @@ export function threadFootprintPatch(shape: ThreadShapeFields & { width?: number
     const chamferShape = { role: head.role, diameter: head.diameter, pitch: head.pitch, profile: settings.profile, clearance: settings.clearance };
     const chamfer = normalizeThreadChamfer(settings.chamfer * factor, chamferShape);
     const chamferLow = normalizeThreadChamfer(settings.chamferLow * factor, chamferShape);
+    const gripFields = {
+      threadNutSize: settings.nutSize * factor,
+      threadWingWidth: settings.wingWidth * factor,
+      threadKnobLobes: settings.knobLobes,
+      threadKnobNotch: settings.knobNotch * factor,
+    };
     const drive = threadDriveSettings({
+      ...gripFields,
       threadHeadDiameter: settings.headDiameter * factor,
       threadDrive: settings.drive,
       threadDriveSize: settings.driveSize * factor,
       threadDriveDepth: settings.driveDepth * factor,
     }, { ...head, headHeight });
+    const grip = threadGripSettings(gripFields, { ...head, headDiameter: drive.headDiameter, clearance: settings.clearance, chamfer, chamferLow });
     const collar = threadCollarSettings({
       threadCollarHeight: settings.collarHeight * factor,
       threadCollarDiameter: settings.collarDiameter * factor,
-    }, { ...head, headHeight, headDiameter: drive.headDiameter, clearance: settings.clearance, chamfer });
+    }, { ...head, headHeight, headDiameter: drive.headDiameter, clearance: settings.clearance, chamfer, ...grip });
     return {
       ...settings,
       diameter,
@@ -1995,6 +2253,7 @@ export function threadFootprintPatch(shape: ThreadShapeFields & { width?: number
       chamferLow,
       headChamfer: normalizeThreadHeadChamfer(settings.headChamfer * factor, { ...head, headHeight, ...drive, clearance: settings.clearance, chamfer, chamferLow, profile: settings.profile, ...collar, quality: settings.quality }),
       ...drive,
+      ...grip,
       ...collar,
     };
   })();
@@ -2024,6 +2283,12 @@ export function threadFootprintPatch(shape: ThreadShapeFields & { width?: number
     ...(drift < 1e-6
       ? { threadHeadDiameter: shape.threadHeadDiameter, threadDrive: shape.threadDrive, threadDriveSize: shape.threadDriveSize, threadDriveDepth: shape.threadDriveDepth }
       : { threadHeadDiameter: scaled.headDiameter, threadDrive: scaled.drive, threadDriveSize: scaled.driveSize, threadDriveDepth: scaled.driveDepth }),
+    // The wings and the knob: a measure of its own grows with a pull, one never set goes on following the size. A round
+    // nut's own width does not grow in step with the thread, so a pull writes it down.
+    ...(shape.threadNutSize === undefined && !(drift >= 1e-6 && scaled.role === "nut" && threadNutShape(scaled.head) === "round") ? {} : { threadNutSize: scaled.nutSize }),
+    ...(shape.threadWingWidth === undefined ? {} : { threadWingWidth: scaled.wingWidth }),
+    ...(shape.threadKnobLobes === undefined ? {} : { threadKnobLobes: scaled.knobLobes }),
+    ...(shape.threadKnobNotch === undefined ? {} : { threadKnobNotch: scaled.knobNotch }),
     ...(drift < 1e-6 || shape.threadCollarHeight === undefined
       ? { threadCollarHeight: shape.threadCollarHeight, threadCollarDiameter: shape.threadCollarDiameter }
       : { threadCollarHeight: scaled.collarHeight, threadCollarDiameter: shape.threadCollarDiameter === undefined ? undefined : scaled.collarDiameter }),
@@ -2044,7 +2309,7 @@ export type ThreadGeometryOptions = ThreadShapeFields & {
  */
 export function threadBuildPlan(options: ThreadGeometryOptions) {
   const settings = threadSettings(options);
-  const height = Math.max(0.05, options.height);
+  const height = Math.max(0.05, finite(options.height, 0.05));
   const spec = threadSizeSpec(settings.diameter, settings.pitch);
   const allowance = radialAllowance(settings);
   const baseProfile = settings.profile === "custom" ? customThreadProfile(settings.pitch, settings.depth, settings.flankAngle) : threadProfileSpec(settings.profile);
@@ -2053,8 +2318,8 @@ export function threadBuildPlan(options: ThreadGeometryOptions) {
   const profile = axialPlay
     ? { depthPerPitch: baseProfile.depthPerPitch, points: widenThreadProfile(baseProfile.points, settings.axialClearance / settings.pitch) }
     : baseProfile;
-  const major = settings.diameter / 2 + allowance;
-  const minor = Math.max(0.02, major - settings.pitch * profile.depthPerPitch);
+  const major = Math.max(0.05, settings.diameter / 2 + allowance);
+  const minor = Math.max(0.02, Math.min(major - 0.01, major - settings.pitch * profile.depthPerPitch));
   // Mit +1 steigt die Wendel, wenn der Winkel von +x nach +z waechst - um die
   // Hochachse +y ist das linksherum. Ein Rechtsgewinde laeuft also mit -1.
   const handSign = settings.hand === "left" ? 1 : -1;
@@ -2139,8 +2404,8 @@ export function threadBuildPlan(options: ThreadGeometryOptions) {
     socketDepth,
     hasSocket: driveOutline !== null,
     driveOutline,
-    scaleX: storedFrame ? 1 : Math.max(0.01, options.width) / Math.max(Number.EPSILON, natural.width),
-    scaleZ: storedFrame ? 1 : Math.max(0.01, options.depth) / Math.max(Number.EPSILON, natural.depth),
+    scaleX: storedFrame ? 1 : Math.max(0.01, finite(options.width, natural.width)) / Math.max(Number.EPSILON, natural.width),
+    scaleZ: storedFrame ? 1 : Math.max(0.01, finite(options.depth, natural.depth)) / Math.max(Number.EPSILON, natural.depth),
   };
 }
 

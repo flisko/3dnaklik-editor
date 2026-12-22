@@ -36,14 +36,15 @@ export type PrintEstimate = {
 };
 
 export function printEstimate(volumeMm3: number, material: PrintMaterial = DEFAULT_PRINT_MATERIAL): PrintEstimate {
+  const safeMaterial = normalizePrintMaterial(material);
   const volume = Math.max(0, Number.isFinite(volumeMm3) ? volumeMm3 : 0);
   const volumeCm3 = volume / 1000;
   const radius = FILAMENT_DIAMETER_MM / 2;
   return {
-    material,
+    material: safeMaterial,
     volumeMm3: volume,
     volumeCm3,
-    grams: volumeCm3 * PRINT_MATERIAL_DENSITY[material],
+    grams: volumeCm3 * PRINT_MATERIAL_DENSITY[safeMaterial],
     filamentMeters: volume / (Math.PI * radius * radius) / 1000,
   };
 }
@@ -58,7 +59,7 @@ export const LINE_WIDTH_MM = 0.42;
 export const TOP_BOTTOM_SKIN_MM = 0.8;
 
 export function normalizeInfillPercent(value: unknown): number {
-  const number = typeof value === "string" ? Number(value) : value;
+  const number = typeof value === "string" ? (value.trim() === "" ? Number.NaN : Number(value)) : value;
   return typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 100 ? Math.round(number) : DEFAULT_INFILL_PERCENT;
 }
 
@@ -91,7 +92,7 @@ export function meshSurfaceAreas(
     const ny = uz * vx - ux * vz;
     const nz = ux * vy - uy * vx;
     const twice = Math.hypot(nx, ny, nz);
-    if (twice < 1e-12) continue;
+    if (!Number.isFinite(twice) || twice < 1e-12) continue;
     const area = twice / 2;
     const up = Math.abs(ny) / twice;
     flat += area * up;
@@ -107,8 +108,10 @@ export function meshSurfaceAreas(
  */
 export function printedVolume(volumeMm3: number, areas: SurfaceAreas, infillPercent: number, walls: number): number {
   const volume = Math.max(0, Number.isFinite(volumeMm3) ? volumeMm3 : 0);
+  const side = Math.max(0, Number.isFinite(areas.sideMm2) ? areas.sideMm2 : 0);
+  const flat = Math.max(0, Number.isFinite(areas.flatMm2) ? areas.flatMm2 : 0);
   const wall = normalizeWalls(walls) * LINE_WIDTH_MM;
-  const skin = Math.min(volume, areas.sideMm2 * wall + areas.flatMm2 * Math.max(wall, TOP_BOTTOM_SKIN_MM));
+  const skin = Math.min(volume, side * wall + flat * Math.max(wall, TOP_BOTTOM_SKIN_MM));
   return skin + (normalizeInfillPercent(infillPercent) / 100) * (volume - skin);
 }
 
@@ -128,11 +131,12 @@ export function printEstimateWithInfill(
   infillPercent = DEFAULT_INFILL_PERCENT,
   walls = DEFAULT_WALLS,
 ): PrintEstimateWithInfill {
+  const safeMaterial = normalizePrintMaterial(material);
   const infill = normalizeInfillPercent(infillPercent);
   const wallCount = normalizeWalls(walls);
   return {
-    solid: printEstimate(volumeMm3, material),
-    printed: printEstimate(printedVolume(volumeMm3, areas, infill, wallCount), material),
+    solid: printEstimate(volumeMm3, safeMaterial),
+    printed: printEstimate(printedVolume(volumeMm3, areas, infill, wallCount), safeMaterial),
     infillPercent: infill,
     walls: wallCount,
   };

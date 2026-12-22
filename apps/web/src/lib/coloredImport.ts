@@ -36,7 +36,7 @@ function bounds(...lists: ReadonlyArray<readonly number[]>) {
   let maxX = -Infinity;
   let maxZ = -Infinity;
   for (const positions of lists) {
-    for (let index = 0; index < positions.length; index += 3) {
+    for (let index = 0; index + 2 < positions.length; index += 3) {
       minX = Math.min(minX, positions[index]);
       maxX = Math.max(maxX, positions[index]);
       minY = Math.min(minY, positions[index + 1]);
@@ -44,6 +44,7 @@ function bounds(...lists: ReadonlyArray<readonly number[]>) {
       maxZ = Math.max(maxZ, positions[index + 2]);
     }
   }
+  if (!Number.isFinite(minX)) return { centerX: 0, centerZ: 0, minY: 0 };
   return { centerX: (minX + maxX) / 2, centerZ: (minZ + maxZ) / 2, minY };
 }
 
@@ -63,8 +64,8 @@ export function placeColoredParts(
   const file = bounds(...parts.map((part) => part.positions));
   let fallback = 0;
   return parts.map((part, index): WorkplaneShape => {
-    const shape = build(part.positions, part.normals);
     const own = bounds(part.positions);
+    const shape = build(part.positions, part.normals);
     // Kept where the file puts it (Issue #1939), every part stands at its own place in the file's frame.
     const position = placement.keepPosition
       ? { x: own.centerX, z: own.centerZ, elevation: own.minY }

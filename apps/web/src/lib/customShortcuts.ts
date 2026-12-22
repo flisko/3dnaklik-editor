@@ -5,6 +5,7 @@
  */
 
 import { pressedKey } from "@/lib/keyPressed";
+import { mergedLibraryId } from "@/lib/favoriteTools";
 
 export const CUSTOM_SHORTCUTS_STORAGE_KEY = "layerling.customShortcuts";
 /** Far more than anyone puts on keys; a stored value beyond it is not one of ours. */
@@ -122,9 +123,9 @@ export function expandShortcutCombo(combo: string): string[] {
  */
 const EDITOR_KEYS: readonly string[] = [
   // Q with Shift too: Shift+Q shows and hides the handles (shortcuts.toggleHandles).
-  ..."BDEFHLMNOQRSTW".split("").flatMap((letter) => [letter, `Shift+${letter}`]),
-  // V held shows every detail of the view (shortcuts.showAllDetails).
-  ..."CPV".split(""),
+  ..."BDEFHLMNQRSTW".split("").flatMap((letter) => [letter, `Shift+${letter}`]),
+  // V held shows every detail of the view (shortcuts.showAllDetails). O switches the projection only without Shift.
+  ..."COPV".split(""),
   ..."ABCDEGHILOSVXYZ".split("").flatMap((letter) => [`Ctrl+${letter}`, `Ctrl+Shift+${letter}`]),
   "Alt+W",
   // J held moves along the shape's own axes: a key of your own on J would take the press and the hold never starts.
@@ -190,23 +191,36 @@ export function keyRefusal(
 
 /** Commands whose id changes from design to design (a body of the design) cannot keep a key. */
 export function isBindableCommandId(id: string) {
-  return id.length > 0 && id.length <= 200 && !id.startsWith("object-");
+  return id.length > 0 && id.length <= 200 && !id.startsWith("object-") && id !== "__proto__" && id !== "constructor" && id !== "prototype";
 }
 
 /**
- * A stored or imported value brought into shape: only commands that can keep a key, only keys that can carry one,
- * each key once (the first wins), each name a short text.
+ * The keys the shortcut list names in its own lines and the two lists above do not hold. The list loads with its window,
+ * so an import checks against these; a test keeps them in step with the list.
+ */
+const LISTED_ONLY_KEYS: readonly string[] = ["Alt+C", "Alt+D", "Alt+V", "Alt+X", "Ctrl+Shift+F", "Ctrl+Alt+P", "Ctrl+Alt+F", "X", "Y", "Z"];
+
+let refusedKeys: ReadonlySet<string> | null = null;
+
+/**
+ * A stored or imported value brought into shape: only commands that can keep a key, only keys that can carry one and
+ * that the shortcut list would take when the key is pressed there (not one of the editor or the browser: a settings file
+ * put Ctrl+S, Ctrl+Z, F or F5 on a command of its own, and the key ran ahead of everything; Antigravity, round 28),
+ * each key once (the first wins), each name a short text. A key that does not pass is left out.
  */
 export function normalizeCustomShortcuts(value: unknown): CustomShortcuts {
   const result: CustomShortcuts = {};
   if (!value || typeof value !== "object" || Array.isArray(value)) return result;
+  refusedKeys ??= new Set([...takenKeys([]).keys(), ...LISTED_ONLY_KEYS.map((combo) => canonicalCombo(combo) ?? combo)]);
   const used = new Set<string>();
-  for (const [id, entry] of Object.entries(value as Record<string, unknown>)) {
+  for (const [storedId, entry] of Object.entries(value as Record<string, unknown>)) {
     if (Object.keys(result).length >= MAX_CUSTOM_SHORTCUTS) break;
+    const id = mergedLibraryId(storedId);
+    if (id !== storedId && Object.prototype.hasOwnProperty.call(value, id)) continue;
     if (!isBindableCommandId(id) || !entry || typeof entry !== "object") continue;
     const { combo, label } = entry as Record<string, unknown>;
     const canonical = typeof combo === "string" ? canonicalCombo(combo) : null;
-    if (!canonical || !isAssignableCombo(canonical) || used.has(canonical)) continue;
+    if (!canonical || !isAssignableCombo(canonical) || used.has(canonical) || refusedKeys.has(canonical)) continue;
     used.add(canonical);
     result[id] = { combo: canonical, label: typeof label === "string" ? label.slice(0, 200) : id };
   }
@@ -238,10 +252,10 @@ function isTextEntry(target: EventTarget | null) {
  * the other mode, a shape that is gone). Otherwise the key is stopped, so nothing else answers it as well, and the
  * command runs; one that cannot run right now says so through `unavailable`. True when the key was taken.
  */
-export function runCustomShortcutKey(
+export function runCustomShortcutKey<T extends RunnableCommand>(
   event: KeyboardEvent,
-  commands: () => readonly RunnableCommand[],
-  options: { blocked?: boolean; unavailable?: (command: RunnableCommand) => void } = {},
+  commands: () => readonly T[],
+  options: { blocked?: boolean; unavailable?: (command: T) => void; allowed?: (id: string) => boolean } = {},
 ): boolean {
   if (event.repeat || event.isComposing || recording || options.blocked) return false;
   if (isTextEntry(event.target)) return false;
@@ -252,7 +266,7 @@ export function runCustomShortcutKey(
   }
   const combo = comboFromKeyPress(event);
   const id = combo ? commandForCombo(readCustomShortcuts(), combo) : null;
-  if (!id) return false;
+  if (!id || (options.allowed && !options.allowed(id))) return false;
   const command = commands().find((entry) => entry.id === id);
   if (!command) return false;
   event.preventDefault();

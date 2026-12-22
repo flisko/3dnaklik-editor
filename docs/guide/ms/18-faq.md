@@ -16,7 +16,7 @@ Lagi: [Tempat reka bentuk anda disimpan](chapter:files-and-saving#where-your-des
 
 ### Reka bentuk saya telah hilang. Apa yang berlaku?
 
-Reka bentuk disimpan dalam satu pelayar pada satu komputer. Ia akan hilang apabila data pelayar untuk halaman tersebut dibersihkan, dan ia tidak dipaparkan dalam pelayar lain atau pada komputer lain. Safari pada Mac, iPhone dan iPad memadamkan data halaman selepas tujuh hari tanpa lawatan, melainkan layerling dipasang sebagai aplikasi. Jika anda mempunyai sandaran, {{ui:dashboard.restoreBackup}} pada halaman mula mengembalikan reka bentuk bersama folder dan gambarnya. Jika kad reka bentuk masih ada tetapi kandungannya tiada, layerling tidak membukanya secara kosong, jadi tiada apa yang disimpan menindihnya; kembalikannya dengan {{ui:dashboard.restoreBackup}} atau {{ui:backups.title}}. Jika reka bentuk kehilangan kandungannya, {{ui:dashboard.backupAll}} menamakannya sebelum membuat backup, dan folder backup dibiarkan seperti sedia ada, supaya backup lebih lama yang masih memegangnya tidak ditulis ganti.
+Reka bentuk disimpan dalam satu pelayar pada satu komputer. Ia akan hilang apabila data pelayar untuk halaman tersebut dibersihkan, dan ia tidak dipaparkan dalam pelayar lain atau pada komputer lain. Chrome berbuat begitu setiap kali semua tetingkapnya ditutup, termasuk aplikasi yang dipasang, jika ia ditetapkan untuk memadam data tapak semasa ditutup; matikannya di `chrome://settings/content/siteData`. Tema dan tetapan lain juga kembali kepada lalai. Safari pada Mac, iPhone dan iPad memadamkan data halaman selepas tujuh hari tanpa lawatan, melainkan layerling dipasang sebagai aplikasi. Jika anda mempunyai sandaran, {{ui:dashboard.restoreBackup}} pada halaman mula mengembalikan reka bentuk bersama folder dan gambarnya. Jika kad reka bentuk masih ada tetapi kandungannya tiada, layerling tidak membukanya secara kosong, jadi tiada apa yang disimpan menindihnya; kembalikannya dengan {{ui:dashboard.restoreBackup}} atau {{ui:backups.title}}. Jika reka bentuk kehilangan kandungannya, {{ui:dashboard.backupAll}} menamakannya sebelum membuat backup, dan folder backup dibiarkan seperti sedia ada, supaya backup lebih lama yang masih memegangnya tidak ditulis ganti.
 
 Lagi: [Reka bentuk anda, sandaran anda](chapter:files-and-saving#your-designs-your-backup)
 
@@ -62,6 +62,12 @@ Perubahan dalam tetingkap tetapan terpakai pada reka bentuk yang terbuka. Supaya
 
 Lagi: [Tetingkap tetapan](chapter:view-and-workplane#tetingkap-tetapan)
 
+### Bagaimana saya guna semula bahagian dalam reka bentuk lain?
+
+Bahagian yang mahu dimasukkan ke dalam banyak reka bentuk disimpan dalam {{ui:myShapes.title}}: pilih bahagian itu, buka pustaka bentuk dan klik {{ui:myShapes.saveSelection}}. Selepas itu, masukkannya ke mana-mana reka bentuk dengan satu klik atau seretan. Jika bahagian yang dipilih patut menjadi reka bentuk tersendiri sebagai permulaan sesuatu yang baharu, gunakan {{ui:newFromSelection.command}}; reka bentuk yang terbuka kekal seperti sedia ada.
+
+Lagi: [Bentuk tersuai](chapter:shapes#bentuk-tersuai), [Reka bentuk baharu daripada pilihan](chapter:shapes#reka-bentuk-baharu-daripada-pilihan)
+
 ### Bagaimanakah cara kembali ke keadaan yang lebih awal?
 
 Buat asal mengundurkan langkah demi langkah. Paparan sejarah menunjukkan setiap langkah dengan peluncur tanpa mengubah reka bentuk, dan boleh mencipta reka bentuk baharu daripada mana-mana langkah tersebut. Untuk keadaan daripada awal hari ini atau minggu lepas, senarai versi terdahulu membuka versi lama sebagai reka bentuk baharu dan membiarkan reka bentuk semasa seperti sedia ada.
@@ -90,7 +96,7 @@ Lagi: [Memasang sebagai aplikasi](chapter:offline-and-install#installing-as-an-a
 
 ### Adakah layerling berfungsi tanpa internet?
 
-Ya, selepas lawatan pertama ia boleh dimulakan tanpa rangkaian, dan paling baik dipasang sebagai aplikasi. Satu sahaja perkara yang dimuatkan hanya apabila ia diperlukan buat kali pertama: kernel CAD untuk eksport STEP pertama, sekitar 22 MB.
+Ya, selepas lawatan pertama ia boleh dimulakan tanpa rangkaian, dan paling baik dipasang sebagai aplikasi — sebaik sahaja salinan luar talian disimpan di latar belakang, kernel CAD turut disimpan pada komputer anda. Hanya set aksara Jepun dan Cina serta gambar panduan diambil apabila diperlukan.
 
 Lagi: [Memasang sebagai aplikasi](chapter:offline-and-install#installing-as-an-app)
 
@@ -114,7 +120,7 @@ Lagi: [Bar paparan](chapter:view-and-workplane#the-view-bar)
 
 ### Tetikus 3D saya tidak dikesan atau berpusing ke arah yang salah. Apa yang boleh saya lakukan?
 
-Dalam Chrome atau Edge, buka tetapan dan di bawah {{ui:workspace.controls}} klik {{ui:workspace.spaceMouseConnect}}, kemudian pilih peranti tersebut; ini hanya perlu dilakukan sekali. Pelayar juga mengesan sesetengah tetikus 3D sebagai pengawal permainan: layerling akan mengambil tetikus tersebut sebaik sahaja anda menggerakkan tudungnya, tanpa klik itu. Arah yang terasa terbalik boleh anda tandakan di bawah butang tersebut; kedua-dua cara itu menyimpan tanda arahnya secara berasingan. Butang tambahan pada tetikus tidak digunakan.
+Dalam Chrome atau Edge, buka tetapan dan di bawah {{ui:workspace.controls}} klik {{ui:workspace.spaceMouseConnect}}, kemudian pilih peranti tersebut; ini hanya perlu dilakukan sekali. Pelayar juga mengesan sesetengah tetikus 3D sebagai pengawal permainan: layerling akan mengambil tetikus tersebut sebaik sahaja anda menggerakkan tudungnya, tanpa klik itu. Arah yang terasa terbalik boleh anda tandakan di bawah butang tersebut; kedua-dua cara itu menyimpan tanda arahnya secara berasingan. Butang tambahan pada tetikus tidak digunakan. Dalam Firefox dan Safari, atau dengan 3DxWare, pemacu 3Dconnexion, tandakan {{ui:workspace.spaceMouse3dx}} sebagai gantinya: 3DxWare kemudian menggerakkan paparan dalam setiap pelayar, dan butang tetikus boleh menjalankan arahan layerling yang ditetapkan dalam tetapan 3DxWare.
 
 Lagi: [Bergerak di sekitar paparan](chapter:view-and-workplane#moving-around)
 
@@ -123,6 +129,30 @@ Lagi: [Bergerak di sekitar paparan](chapter:view-and-workplane#moving-around)
 Top sentiasa memutarkan paparan supaya bahagian hadapan plat berada di bahagian bawah. Jika anda melihat dari belakang atau sisi, reka bentuk akan berpusing untuk mencapai kedudukan itu. Untuk mengekalkan paparan berpusing seperti sedia ada, buka tetapan dan di bawah {{ui:workspace.appearance}} hidupkan {{ui:workspace.viewCubeKeepsTurn}}: Top dan Bottom, serta kekunci [[5]] dan [[6]], kemudian melihat terus ke bawah atau ke atas sambil mengekalkan putaran, dibundarkan kepada suku pusingan terdekat.
 
 Lagi: [Penampilan: paparan](chapter:view-and-workplane#appearance-the-view)
+
+### Mengklik sisi kiub paparan mengunci paparan. Bagaimanakah saya memutarnya secara bebas?
+
+Dengan {{ui:workspace.viewCubeLocksSideView}} dihidupkan (secara lalai ia dimatikan), klik pada sisi kiub paparan atau kekunci [[1]] hingga [[6]] mengekalkan paparan rata pada sisi itu sehingga anda melepaskannya dengan [[Esc]], ikon kunci pada kiub atau sisi yang sama lagi. Untuk memutar paparan secara bebas serta-merta, buka tetapan dan di bawah {{ui:workspace.appearance}} matikan {{ui:workspace.viewCubeLocksSideView}}. Terpakai untuk semua reka bentuk dalam pelayar ini.
+
+Lagi: [Penampilan: paparan](chapter:view-and-workplane#appearance-the-view)
+
+### Mengapakah dua permukaan sejajar berkelip, atau bagaimanakah cara melihat dua permukaan sejajar?
+
+Buka tetapan dan cari {{ui:workspace.flushFaces}} di bawah {{ui:workspace.appearance}}. Secara lalai ia ditetapkan kepada {{ui:workspace.flushFacesHatch}}, yang menghalang permukaan sejajar daripada berkelip dan menandakan permukaan rata bertindih bagi jasad dipilih berbanding semua jasad kelihatan lain dengan lorekan pepenjuru yang tenang (jaringan sangat halus melebihi 20,000 segi tiga dilangkau). Pilih {{ui:workspace.flushFacesCalm}} jika anda lebih suka paparan tenang tanpa sebarang tanda, atau {{ui:workspace.flushFacesFlicker}} untuk mengembalikan kelipan dahulu (berbeza mengikut kad grafik dan pelayar).
+
+Lagi: [Penampilan: anak panah paksi dan garisan tepi](chapter:view-and-workplane#appearance-axis-arrows-and-edge-lines)
+
+### Ukuran atau pemegang menutup bahagian kecil saya. Bagaimana menyembunyikannya?
+
+[[Q]] menyembunyikan ukuran dan [[Shift+Q]] pemegang di sekeliling pilihan; kekunci yang sama memaparkannya semula. Kekunci anak panah dan seretan masih berfungsi, dan menahan [[V]] menunjukkan semuanya seketika. Untuk menyembunyikan lebih banyak, seperti grid atau garis panduan, gunakan {{ui:detail.title}} pada bar paparan.
+
+Lagi: [Tahap perincian](chapter:view-and-workplane#tahap-perincian)
+
+### Bolehkah saya memindahkan panel alat atau menu ke monitor kedua?
+
+Tidak. Oleh sebab layerling berjalan di dalam pelayar dan bukannya sebagai aplikasi desktop asli, pelayar tidak membenarkan panel diseret keluar dari tetingkap pelayar ke skrin lain, serta mengehadkan tetingkap timbul dan tetingkap berasingan kerana sering disalahgunakan — dan setiap pelayar mengendalikannya secara berbeza. Memisahkan menu interaktif ke tetingkap pelayar lain juga akan mengganggu seretan bentuk ke satah kerja, mengalihkan fokus papan kekunci daripada pintasan dan menimbulkan pepijat khusus pelayar. Untuk dua monitor, gunakan {{ui:camera.secondView}} pada bar paparan untuk membuka paparan 3D kedua reka bentuk anda dalam tetingkapnya sendiri; di dalam tetingkap utama, panel alat boleh digerakkan secara bebas atau dilipat untuk memberi ruang kepada satah kerja.
+
+Lagi: [Paparan kedua dalam tetingkapnya sendiri](chapter:view-and-workplane#paparan-kedua-dalam-tetingkapnya-sendiri)
 
 ## AI
 
@@ -184,19 +214,19 @@ Lagi: [Sejarah tersimpan](chapter:view-and-workplane#saved-history)
 
 ### Apa yang perlu saya lakukan apabila storan pelayar penuh?
 
-Jangan tutup atau muat semula tab: perubahan terbaharu anda hanya berada di situ. Simpan salinan dahulu dengan eksport sebagai .lyl. Kemudian buat ruang: padamkan langkah dalam paparan sejarah, buang reka bentuk yang tidak lagi diperlukan, atau buat sandaran dan padamkannya.
+Jangan tutup atau muat semula tab: perubahan terbaharu anda hanya berada di situ. Simpan salinan dahulu dengan eksport sebagai .lyl. Notis merah dalam editor mempunyai butang {{ui:notice.designNotSavedSaveCopy}} untuk ini: ia memuat turun reka bentuk seperti sekarang, tanpa sejarahnya, dan ia berfungsi walaupun storan penuh. Kemudian buat ruang: padamkan langkah dalam paparan sejarah, buang reka bentuk yang tidak lagi diperlukan, atau buat sandaran dan padamkannya.
 
 Lagi: [Reka bentuk anda, sandaran anda](chapter:files-and-saving#your-designs-your-backup)
 
 ### Reka bentuk tidak disimpan, walaupun storan hampir kosong. Apa sekarang?
 
-Jika begitu, storan pelayar untuk layerling.com telah rosak: ia menolak setiap penulisan walaupun masih ada ruang, dan memadamkan reka bentuk mahupun kemas kini tidak membantu. Simpan reka bentuk anda dahulu: yang ini dengan eksport sebagai .lyl, dan yang lain dengan {{ui:dashboard.backupAll}} pada halaman mula. Kemudian padamkan data tapak layerling.com dalam tetapan pelayar (dalam Chrome di bawah `chrome://settings/content/all`; itu turut merangkumi aplikasi yang dipasang), buka layerling semula dan kembalikan semua dengan {{ui:dashboard.restoreBackup}}. Jika mesej itu muncul semula, semak baki ruang kosong pada cakera. Nota merah boleh dilipat menjadi jalur kecil dengan anak panah di bahagian atas kanan, dan dialihkan melalui bar tajuknya.
+Jika begitu, storan pelayar untuk layerling.com mungkin telah rosak: ia menolak setiap penulisan walaupun masih ada ruang, dan memadamkan reka bentuk mahupun kemas kini tidak membantu. Simpan reka bentuk anda dahulu: yang ini dengan eksport sebagai .lyl, dan yang lain dengan {{ui:dashboard.backupAll}} pada halaman mula. Kemudian padamkan data tapak layerling.com dalam tetapan pelayar (dalam Chrome di bawah `chrome://settings/content/all`; itu turut merangkumi aplikasi yang dipasang), buka layerling semula dan kembalikan semua dengan {{ui:dashboard.restoreBackup}}. Jika mesej itu muncul semula, semak baki ruang kosong pada cakera. Nota merah boleh dilipat menjadi jalur kecil dengan anak panah di bahagian atas kanan, dan dialihkan melalui bar tajuknya.
 
 Lagi: [Reka bentuk anda, sandaran anda](chapter:files-and-saving#your-designs-your-backup)
 
 ### Berapa besarkah sesuatu reka bentuk boleh jadi?
 
-Tiada satu angka tunggal; ia bergantung kepada tempat reka bentuk disimpan. Dalam pelayar, pelayar yang menetapkan hadnya, bukan layerling: Chrome dan Edge membenarkan sesuatu laman menggunakan sehingga 60 % daripada cakera, biasanya berbilang gigabait untuk semua reka bentuk anda bersama. Satu reka bentuk, sebagai .lyl atau disimpan sekaligus, boleh bersaiz sehingga 512 MB dalam keadaan mampat dan 1 GB dalam keadaan tidak mampat, dan satu mesh yang diimport sehingga kira-kira 3.3 juta segi tiga. Dengan storan pelayan pada pelayan anda sendiri, hadnya ialah 512 MB bagi setiap reka bentuk. Perkara yang menjadikan reka bentuk besar kebanyakannya ialah sejarahnya, kerana setiap langkah menyimpan meshnya.
+Tiada satu angka tunggal; ia bergantung kepada tempat reka bentuk disimpan. Dalam pelayar, pelayar yang menetapkan hadnya, bukan layerling: Chrome dan Edge membenarkan sesuatu laman menggunakan sehingga 60 % daripada cakera, biasanya berbilang gigabait untuk semua reka bentuk anda bersama. Satu reka bentuk, sebagai .lyl atau disimpan sekaligus, boleh bersaiz sehingga 512 MB dalam keadaan mampat dan 1 GB dalam keadaan tidak mampat, dan satu mesh yang diimport sehingga kira-kira 3.3 juta segi tiga. Dengan storan pelayan pada pelayan anda sendiri, hadnya ialah 512 MB bagi setiap reka bentuk. Perkara yang menjadikan reka bentuk besar kebanyakannya ialah sejarahnya, kerana setiap langkah menyimpan meshnya. Bar kecil di bahagian bawah tengah tetingkap menunjukkan sejauh mana reka bentuk anda menghampirinya: ia terisi daripada hijau melalui kuning dan jingga hingga merah, menunjuk kepadanya memaparkan saiz sejarah dan sepenuh mana storan pelayar, dan klik membuka langkah sejarah bersama saiznya.
 
 Lagi: [Membuat sandaran dan memindahkan fail](chapter:files-and-saving#backing-up-and-passing-on)
 
@@ -252,7 +282,7 @@ Lagi: [Memeriksa cetakan](chapter:printing#checking-the-print)
 
 ### Bagaimanakah cara mengimport SVG dengan betul?
 
-SVG masuk sebagai badan lakaran setinggi 4 mm, dan titik-titiknya boleh diubah dalam mod lakaran. Taipkan lebar dalam milimeter ke dalam tetingkap import sebelum mengimport; tanpa nombor, ia mengekalkan saiznya sendiri. Garis luar yang bersilang dengan dirinya sendiri tidak boleh menjadi pepejal lalu dikecualikan dan dikira: cantumkan bahagian yang bertindih dan tutup garis luar dalam program lukisan, kemudian import semula. Garis luar yang tidak dapat dibina menjadi badan tepat akan memasukkan SVG sebagai mesh, dan editor akan memaklumkannya: mesh tidak mempunyai tetapan isi dan tiada {{ui:nameTag.makeLayers}}.
+SVG masuk sebagai badan lakaran setinggi 4 mm, dan titik-titiknya boleh diubah dalam mod lakaran. Taipkan lebar dalam milimeter ke dalam tetingkap import sebelum mengimport; tanpa nombor, ia mengekalkan saiznya sendiri. Garis luar yang bersilang dengan dirinya sendiri tidak boleh menjadi pepejal lalu dikecualikan dan dikira: cantumkan bahagian yang bertindih dan tutup garis luar dalam program lukisan, kemudian import semula. Garis luar yang tidak dapat dibina menjadi badan tepat akan memasukkan SVG sebagai mesh, dan editor akan memaklumkannya: mesh tidak mempunyai tetapan isi dan tiada {{ui:nameTag.makeLayers}}. Tukar teks kepada laluan dalam program lukisan dahulu: huruf yang kekal sebagai teks tidak dibaca.
 
 Lagi: [Mengimport](chapter:files-and-saving#importing)
 
@@ -296,6 +326,12 @@ STL, OBJ dan 3MF hanya membawa segi tiga, dan alat tepi berfungsi pada mesh sehi
 
 Lagi: [Menjadikan mesh yang diimport tepat](chapter:files-and-saving#making-an-imported-mesh-exact)
 
+### Bagaimana saya membuat chamfer atau membulatkan bukaan pada jasad dengan tekstur permukaan atau mesh padat?
+
+{{ui:inspector.surfaceTexture}} menukar bentuk menjadi mesh segi tiga padat melebihi had 4,000 segi tiga bagi {{ui:editor.tool.chamfer}} dan {{ui:editor.tool.fillet}}, manakala {{ui:editor.tool.simplify}} sehingga 4,000 segi tiga akan merosakkan alur atau corak halus. Sebaliknya, letakkan tekstur pada langkah terakhir: nyahkumpul, klik {{ui:inspector.surfaceRemove}} ([[Alt+X]]) untuk mendapatkan semula bentuk tepat yang licin, kumpulkannya dengan lubang, jalankan {{ui:editor.tool.chamfer}} atau {{ui:editor.tool.fillet}} pada bibir bukaan, kemudian gunakan {{ui:inspector.surfaceTexture}} semula pada penghujung (biarkan {{ui:inspector.surfaceInside}} dimatikan atau gunakan {{ui:inspector.surfaceFacesPick}} supaya hanya dinding luar mendapat corak). Pada mesh STL yang diimport, letakkan {{ui:shape.cylinder}} sebagai lubang selari dengan permukaan atas bukaan pada ketinggian chamfer, hidupkan {{ui:inspector.keepProportions}} di bawah {{ui:inspector.taper}}, jadikan {{ui:prop.topWidth}} lebih lebar daripada {{ui:prop.bottomWidth}} sebanyak dua kali saiz chamfer, dan kumpulkan untuk memotong serongan 45° terus ke dalam mesh.
+
+Lagi: [Tekstur permukaan](chapter:shapes#tekstur-permukaan) dan [Membuat chamfer dan fillet pada tepi](chapter:edges-and-hollowing#chamfering-and-filleting-edges)
+
 ## Kumpulan, lubang dan saiz
 
 ### Mengapa lubang menjadi bujur apabila saya meregangkan kumpulan?
@@ -306,7 +342,7 @@ Lagi: [Mengubah saiz kumpulan: mengekalkan lubang dan bahagian kecil](chapter:so
 
 ### Mengapa silinder saya kekal bulat apabila saya menarik satu sisi?
 
-Silinder mempunyai satu diameter, jadi setiap pemegang mengubah kedua-dua sisi bersama-sama, sama ada {{ui:inspector.keepProportions}} dihidupkan atau dimatikan. Untuk bentuk bujur, pilih silinder dan klik {{ui:inspector.makeEllipse}} dalam sifatnya: ia menjadi {{ui:shape.ellipse}}, badan yang sama, yang panjang dan lebarnya kemudian boleh anda tetapkan satu demi satu. Silinder yang mempunyai chamfer, fillet atau dinding, atau yang telah diputar atau dikumpulkan, tidak boleh diubah dengan cara ini; gunakan {{ui:shape.ellipse}} dari awal untuk keadaan tersebut.
+Silinder mempunyai satu diameter, jadi setiap pemegang mengubah kedua-dua sisi bersama-sama, sama ada {{ui:inspector.keepProportions}} dihidupkan atau dimatikan. Untuk bentuk bujur, pilih silinder dan klik {{ui:inspector.makeEllipse}} dalam sifatnya: ia menjadi {{ui:shape.ellipse}}, badan yang sama, yang panjang dan lebarnya kemudian boleh anda tetapkan satu demi satu. Silinder yang mempunyai chamfer, fillet atau dinding, yang dibalut, dihiris atau dikumpulkan, atau yang telah ditukar menjadi jejaring, tidak boleh diubah dengan cara ini; gunakan {{ui:shape.ellipse}} dari awal untuk keadaan tersebut.
 
 Lagi: [Tetapan bentuk](chapter:shapes#the-shape-s-settings)
 
@@ -322,11 +358,31 @@ Dalam satu kumpulan, lubang memotong setiap pepejal di dalamnya yang disentuhnya
 
 Lagi: [Mengumpulkan](chapter:solids-and-holes#grouping)
 
+### Mengapa saya tidak dapat menyahkumpul kumpulan?
+
+Kumpulan atau berkas itu dikunci, atau bentuknya dikunci (mangga atau perisai di bahagian atas tetapannya menyala, dan mangga kelihatan di sebelah pemegang). Buka kuncinya dengan [[Ctrl]]+[[L]] (atau [[Ctrl]]+[[Shift]]+[[L]] untuk kunci bentuk), atau klik mangga atau perisai dalam tetapan atau senarai objek; selepas itu {{ui:editor.tool.ungroup}} ([[Ctrl]]+[[Shift]]+[[G]]) dan {{ui:inspector.separateParts}} berfungsi semula.
+
+Jika pembahagian, penskalaan atau penyuntingan kumpulan ditolak dengan mesej yang menamakan bahagian di dalamnya, bahagian itu dikunci bentuknya (perisainya kelihatan apabila anda mengembangkan kumpulan dalam senarai objek). Pilih kumpulan dan tekan [[Ctrl]]+[[Shift]]+[[L]] atau klik perisainya untuk membuka kunci kumpulan dan semua bahagian terkunci bentuk di dalamnya sekaligus.
+
+Lagi: [Mengumpulkan](chapter:solids-and-holes#grouping)
+
 ### Bagaimanakah cara mengubah satu bahagian di dalam kumpulan?
 
 Pilih kumpulan itu dan tekan [[E]], atau klik dua kali padanya. Bahagian-bahagiannya kemudian terletak secara berasingan dan boleh diubah; apabila selesai, kumpulan dibina semula. Fillet dan chamfer yang dikenakan pada keseluruhan kumpulan akan hilang apabila ia dibina semula.
 
 Lagi: [Mengedit kumpulan](chapter:solids-and-holes#editing-a-group)
+
+### Bolehkah saya memautkan salinan supaya menukar satu menukar semuanya?
+
+Tidak, dan itu disengajakan. layerling berfungsi seperti Tinkercad: apa yang anda lihat ialah apa yang anda ada, dan menukar satu bahagian tidak pernah menukar bahagian lain secara senyap. layerling bukan program CAD parametrik dan tidak mahu menjadi satu. Pautan antara bahagian akan menimbulkan persoalan dalam hampir setiap alat (lubang dalam kumpulan, cermin, membulatkan satu salinan sahaja, eksport), menjadikan layerling lebih sukar digunakan, terutamanya bagi pemula, dan memerlukan kerja yang sangat banyak untuk dibina dan diselenggara. Untuk menukar banyak salinan sekali gus, pilih kesemuanya: saiz yang anda taip dalam tetapannya terpakai pada setiap satu, dan setiap satu kekal di tempatnya.
+
+Lagi: [Mengubah beberapa bahagian serentak](chapter:select-and-arrange#mengubah-beberapa-bahagian-serentak)
+
+### Mengapa zon terlindung tidak berfungsi apabila saya mengubah saiz bahagian dengan pemegangnya?
+
+Zon terlindung hanya berfungsi dengan arahan yang menskala atau mengubah bentuk bahagian di sekelilingnya: {{ui:scalePercent.title}} (klik kanan pada bahagian), regangan dan {{ui:inspector.deformKeepingZones}} untuk tirus, pusingan atau condong. Jika anda menyeret pemegang atau menaip saiz, layerling menskala seluruh bahagian seperti biasa dan zon tidak mempunyai kesan. Semak juga bahawa zon bertindih dengan bahagian dan bahawa {{ui:inspector.keepShapeZone}} ditandakan dalam sifat zon.
+
+Lagi: [Menskala mengikut peratus](chapter:select-and-arrange#menskala-mengikut-peratus)
 
 ### Bagaimanakah cara mendapatkan semula satu bahagian daripada keadaan terdahulu?
 
@@ -336,9 +392,15 @@ Lagi: [Melihat semula: paparan sejarah](chapter:select-and-arrange#looking-back-
 
 ### Bagaimanakah cara meletakkan lubang di tengah-tengah segi tiga?
 
-{{ui:editor.tool.align}} memusatkan mengikut kotak di sekeliling bentuk. Pada segi tiga, titik tengah kotak tersebut bukanlah titik yang sama jaraknya dari ketiga-tiga bucu, iaitu tempat aci atau skru sepatutnya berada. Bagi {{ui:shape.polygon}} dengan tiga sisi yang sama panjang, pusatkan lubang dengan {{ui:editor.tool.align}} dari kiri ke kanan dan hadapan ke belakang, kemudian gerakkannya sebanyak {{ui:prop.length}} dibahagi dengan 6 ke arah sisi rata yang selari dengan {{ui:prop.width}}. Lakukan ini sebelum anda memutar segi tiga itu. Ketiga-tiga sisi adalah sama panjang apabila {{ui:prop.length}} bersamaan {{ui:prop.width}} darab 0.866: dengan lebar 30 mm, panjangnya ialah 25.98 mm, dan lubang digerakkan sejauh 4.33 mm.
+{{ui:editor.tool.align}} sudah memusatkan {{ui:shape.polygon}} tiga sisi pada pusat geometri semula jadinya, iaitu titik yang sama jaraknya dari ketiga-tiga bucu tempat aci atau skru sepatutnya berada. Pusatkan lubang dengan {{ui:editor.tool.align}} dari kiri ke kanan dan hadapan ke belakang, dan ia akan duduk tepat di tengah tanpa perlu anjakan tambahan. Ketiga-tiga sisi {{ui:shape.polygon}} adalah sama panjang apabila {{ui:prop.length}} bersamaan {{ui:prop.width}} darab 0.866: dengan lebar 30 mm, panjangnya ialah 25.98 mm.
 
 Lagi: [Meletakkan dan melaraskan bentuk](chapter:shapes#adding-a-shape)
+
+### Mengapa garisan lakaran saya nipis dan putus-putus, dan mengapa tiada badan terhasil?
+
+{{ui:sketch.construction}} dihidupkan dalam kumpulan {{ui:sketch.group.draw}}: garisan baharu ialah garisan binaan, dilukis nipis dan putus-putus serta tidak pernah menjadi sebahagian daripada badan. Matikannya dengan butangnya atau dengan [[6]] (semasa tiada garisan sedang dilukis). Garisan yang sudah dilukis menjadi biasa apabila anda mengklik padanya dan memilih {{ui:sketch.makeSolid}}; untuk beberapa garisan, tarik bingkai mengelilinginya dahulu dengan {{ui:sketch.select}}. Kemudian tutup garis luar dan klik {{ui:sketch.finishSketch}}.
+
+Lagi: [Garisan binaan](chapter:sketches#construction-lines)
 
 ### Berapakah ketinggian badan daripada lakaran, dan bagaimanakah cara mengubahnya?
 
@@ -370,6 +432,42 @@ Corak bulatan memutarkan salinan mengelilingi satu pusat, dan jarak dari bahagia
 
 Lagi: [Corak: baris dan bulatan](chapter:select-and-arrange#patterns-row-and-circle)
 
+### Bagaimanakah cara memilih separuh pembelahan mana yang mendapat pasak?
+
+Dengan {{ui:split.connectors.plugs}}, {{ui:split.connectors.lip}} dan {{ui:split.connectors.dovetail}}, pasak, bibir atau lidah sentiasa berada pada separuh di belakang anak panah satah potongan (separuh minus) dan lubang, lekuk atau alur berada pada separuh yang ditunjuk anak panah (separuh plus). Klik {{ui:split.swapSides}} dalam tetingkap {{ui:split.title}} untuk memusingkan satah 180° di tempatnya — kedua-dua separuh bertukar peranan tanpa mengalihkan potongan. Ekor merpati menukarnya sendiri bagi potongan yang separuh bertanda tolaknya ada ruang untuk lebih banyak alur berbanding separuh bertanda tambah, seperti pada bahagian yang ditebalkan di satu sisi potongan sahaja, supaya setiap potongan mengekalkan lidahnya.
+
+Lagi: [Pembelahan](chapter:solids-and-holes#pembelahan)
+
+### Bagaimana saya membuat corong atau kon berongga?
+
+Ambil {{ui:shape.loft}} daripada pustaka bentuk (di bawah {{ui:library.section.vessels}}). Tetapkan kedua-dua kontur kepada {{ui:loft.round}}, beri bahagian bawah dan atas lebar dan panjang masing-masing (dua diameter anda), tetapkan ketinggian dan {{ui:prop.loftWall}}, contohnya 3 mm: badan menjadi tiub yang terbuka di kedua-dua hujung. {{ui:prop.loftTopWall}} memberi bahagian atas dinding sendiri, anjakan dan kecondongan bahagian atas mencondongkannya ke tepi, seperti untuk muncung tuang, dan {{ui:prop.loftSegments}} menentukan betapa bulatnya.
+
+Lagi: [Loft](chapter:threads-and-mechanics#loft)
+
+### Bagaimana saya menukar teks selepas membalutnya mengelilingi silinder?
+
+Membalut menjadikan teks sebagai jejaring: tetapan teksnya hilang dan ia tidak boleh disunting lagi. Buat asal pembalutan dengan {{ui:editor.tool.undo}} ([[Ctrl]]+[[Z]]), ubah teks yang rata, dan balut semula dengan diameter yang sama; paparan sejarah boleh melihat lebih jauh ke belakang. Untuk selamat, gandakan teks rata sebelum membalut dan sembunyikan salinan itu: anda sentiasa boleh kembali kepadanya.
+
+Lagi: [Membalut mengelilingi silinder](chapter:shapes#membalut-mengelilingi-silinder)
+
+### Saya tidak jumpa satu bahagian lagi. Di mana ia?
+
+Mungkin ia berada jauh di luar plat. Buka senarai objek ({{ui:editor.tool.showOutliner}} atau [[Ctrl]]+[[Shift]]+[[O]]), klik bahagian itu dan tekan [[F]]: paparan pergi kepadanya, sejauh mana pun ia berada. Untuk membawanya kembali ke plat, taip 0 pada {{ui:prop.positionX}} dan {{ui:prop.positionY}} di bawah {{ui:inspector.position}} dalam tetapannya. Jika mata di sebelah namanya dipotong garis, bahagian itu hanya tersembunyi; klik pada mata untuk memaparkannya semula.
+
+Lagi: [Senarai objek](chapter:select-and-arrange#the-object-list)
+
+### Bagaimanakah cara menaip unit atau peratusan dalam medan saiz?
+
+Mana-mana medan panjang menerima unit selepas nombor (`mm`, `cm`, `m`, `in` atau `"`, `ft` atau `'`, `stud`) dan menukarnya kepada unit medan — termasuk pecahan inci (`1 5/8 in`), beberapa unit (`1 ft 2 in`) dan hasil tambah (`1 in + 3 mm`). Peratusan dikenakan pada nilai semasa: `50%` membahagi dua, `110%` menambah sepersepuluh, dan `(40+10)%` juga berfungsi. Hasil tambah dengan tanda peratus seperti `10+10%` diabaikan kerana ia boleh bermaksud 10.1 atau 11 — taip `110%` atau `10*1.1` sebaliknya.
+
+Lagi: [Bentuk](chapter:shapes#tetapan-bentuk)
+
+### Bagaimana saya membenamkan teks rata ke dalam bahagian lain?
+
+Letakkan teks supaya ia masuk ke dalam bahagian itu sedalam yang anda mahu, dengan permukaan atasnya sama aras dengan permukaan. Pilih teks dan bahagian itu, klik {{ui:editor.tool.cutOut}}, biarkan {{ui:cutOut.clearance}} pada 0 dan klik {{ui:cutOut.apply}}: bahagian itu mendapat poket berbentuk huruf, dan teks kekal di dalamnya sama aras sebagai jasad tersendiri yang boleh anda warnakan berbeza atau cetak dengan filamen lain. Logo atau pepejal lain berfungsi dengan cara yang sama.
+
+Lagi: [Memotong satu jasad keluar daripada jasad lain](chapter:solids-and-holes#cutting-one-body-out-of-another)
+
 ## Pencetakan dan eksport
 
 ### STL, 3MF, OBJ atau STEP: yang mana satu?
@@ -378,12 +476,25 @@ Untuk pencetak, pilih 3MF atau STL. 3MF mengekalkan setiap badan sebagai satu ba
 
 Lagi: [Mengeksport](chapter:files-and-saving#exporting)
 
+### Mengapa STL saya sepuluh kali terlalu besar atau terlalu kecil?
+
+Fail STL tidak membawa unit, hanya nombor. layerling menulisnya dalam milimeter. Program yang membacanya sebagai sentimeter memaparkan model sepuluh kali lebih besar. Pilih milimeter semasa mengimport di situ, atau eksport 3MF, yang menyatakan unitnya. Jika 3MF juga terlalu besar, semak unit dalam layerling: dengan {{ui:scale.centimeters}} di bawah {{ui:workspace.title}}, 10 bermaksud 100 mm. Jika program membaca nombor itu sebagai inci, model kelihatan 25.4 kali terlalu besar: bahagian setinggi 3.5 inci (88.9 mm) masuk sebagai kira-kira 90 inci. Pilih milimeter di sana juga.
+
+Lagi: [Mengeksport](chapter:files-and-saving#exporting)
+
+### 3MF saya dibuka pada satu plat sahaja dalam slicer. Bagaimana mendapatkan satu plat bagi setiap bahagian?
+
+3MF layerling tidak membawa plat sendiri: Bambu Studio dan OrcaSlicer hanya membaca plat daripada 3MF bersama tetapan projeknya, dan tetapan itu akan menggantikan profil pencetak, filamen dan proses anda sendiri, jadi eksport meninggalkannya. Selepas fail dibuka, tekan **Arrange** (A) dalam slicer: bahagian yang memenuhi hampir seluruh katil diletakkan satu pada setiap plat. Atau pilih {{ui:export.platesEach}} di bawah {{ui:export.plates}} semasa eksport: anda mendapat ZIP dengan satu 3MF bagi setiap plat.
+
+Lagi: [Mengeksport](chapter:files-and-saving#exporting)
+
 ### Bagaimanakah warna saya masuk ke dalam slicer?
 
 Eksport 3MF. Setiap badan mengekalkan warnanya, dan badan yang dicat dengan beberapa warna membawa cat itu pada mukanya. Bambu Studio dan OrcaSlicer akan bertanya semasa dibuka tentang cara warna dipetakan kepada filamen anda. Setiap badan masuk pada filamen warnanya, yang boleh anda tukar dalam slicer; badan berbilang warna juga mempunyai muka yang dicat dengan filamen masing-masing, jadi OrcaSlicer dan slicer yang dibina berasaskannya turut mengambil warna tersebut. Tetingkap eksport menyenaraikan warna di bawah {{ui:export.colors.title}}, bernombor mengikut susunan slicer menjadikannya filamen 1, 2, 3 …: jika warna tertukar dalam cetakan, semak filamen mana yang diterima oleh setiap nombor. Dua warna yang kelihatan hampir serupa masih menjadi dua filamen; {{ui:export.colors.merge}} menjadikannya satu.
 Mana-mana dua warna lain boleh disatukan di bawah {{ui:export.colors.combine}}: pilih warna yang mahu diganti dan warna yang menjadi gantinya. Ini juga membersihkan warna yang hampir seluruhnya telah anda cat semula, yang beberapa titik terakhirnya masih menghasilkan filamen tersendiri.
+Mengimport 3MF ke dalam projek Bambu Studio yang sudah dibuka? Maka Bambu Studio mengekalkan filamen projek dan mewarna permukaan yang diwarnakan dengan nombor dalam fail: merah jambu yang menjadi filamen 2 dalam fail masuk pada filamen 2 projek. Jadi dalam tetingkap eksport, pilih bagi setiap warna nombor filamen tempat warna itu berada dalam pencetak anda. Reka bentuk menyimpan nombor ini; nombor yang tidak diambil oleh mana-mana warna menjadi filamen yang tidak digunakan dalam fail, dan {{ui:export.colors.renumber}} mengembalikan warna mengikut tertibnya.
 
-Jika slicer anda, seperti Creality Print, tidak mengambil alih warna badan berasingan, pilih semua bahagian, klik {{ui:editor.tool.group}}, hidupkan {{ui:inspector.multicolor}} ([[Shift+M]]) dan eksport 3MF semula.
+Jika slicer anda, seperti Creality Print, tidak mengambil alih warna badan berasingan, pilih semua bahagian, klik {{ui:editor.tool.group}}, hidupkan {{ui:inspector.multicolor}} ([[Shift+M]]) dan eksport 3MF semula. Jika lapisan warna rata bertindan, lebih baik kekalkannya sebagai badan berasingan atau berkas: pada kumpulan, warna boleh meresap ke lapisan di bawah dalam slicer.
 
 Lagi: [Mengecat dalam beberapa warna](chapter:shapes#painting-in-several-colours)
 
@@ -423,8 +534,21 @@ Jika anda ingin menyokong projek ini, [sumbangan kecil](support:) membantu menam
 
 Lagi: [Menjalankannya sendiri](chapter:offline-and-install#running-it-yourself)
 
+### Bolehkah saya menggunakan layerling bersama kelas sekolah?
+
+Ya. Di layerling.com atau dipasang sebagai aplikasi luar talian, sesebuah kelas boleh bermula tanpa akaun atau daftar masuk; {{ui:workspace.simpleMode}} (`?mode=simple`) mengecilkan bar alat untuk pelajar yang lebih muda, {{ui:workspace.classicLook}} menyamai grid dan pencahayaan Tinkercad, manakala fail `.lyl` permulaan boleh membawa [nota](chapter:measuring-and-notes#notes) langkah demi langkah serta [{{ui:editor.attachments}}](chapter:files-and-saving#attachments). Jika anda mengehos sendiri layerling pada rangkaian sekolah atau pelayan awan, `LAYERLING_SHARED_PROJECTS_DIR` bersama `LAYERLING_NEW_DESIGNS_ON_SERVER=always` menyimpan semua reka bentuk pada pelayan, pelajar boleh membuka templat melalui {{ui:dashboard.openCopy}}, dan `LAYERLING_USER_HEADER` di belakang Basic Auth atau SSO sekolah mengasingkan setiap pelajar ke dalam `.users/<user>/` pada pelayan.
+Dengan `LAYERLING_TEACHERS`, guru yang dinamakan di situ turut melihat folder {{ui:shared.studentsFolder}} dan membuka reka bentuk setiap pelajar sebagai salinan, tanpa mengubah fail pelajar.
+
+Lagi: [Menggunakan layerling di sekolah dan bilik darjah](chapter:offline-and-install#using-layerling-in-schools-and-classes)
+
 ### Bagaimanakah cara melaporkan pepijat atau membuat permintaan?
 
 {{ui:editor.bugReport}} di bahagian footer menyimpan fail ZIP bersama reka bentuk serta teks ringkas mengenai versi dan pelayar; tiada maklumat peribadi di dalamnya. Lampirkannya di forum atau dalam perbincangan di GitHub. Soalan dan cadangan amat dialu-alukan di kedua-duanya.
 
 Lagi: [Melaporkan pepijat](chapter:files-and-saving#reporting-a-bug) dan [Bantuan dan maklum balas](chapter:offline-and-install#help-and-feedback)
+
+### Di manakah saya boleh memuat turun logo layerling?
+
+Tanda ikon, tanda nama untuk latar cerah dan gelap serta ikon aplikasi tersedia sebagai SVG, PNG lutsinar dan satu arkib ZIP di [halaman logo](/logos.html?lang=ms). Anda dialu-alukan menggunakannya dalam video, tutorial, artikel atau hantaran forum tentang layerling.
+
+Lagi: [Bantuan dan maklum balas](chapter:offline-and-install#help-and-feedback)

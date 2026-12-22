@@ -46,6 +46,8 @@ export type VaseSettings = Record<VaseNumberKey, number> & Record<VaseChoiceKey,
   leafPoints: number[][] | null;
   /** One's own picture for the relief (effect "bild"), see vase-own-picture.mjs; null: none yet. */
   patternImage: VaseOwnPicture | null;
+  /** Version gate for vases created since 1.209.0 (slit chord clamp, aligned segment cap, wavy spoke-window refinement); missing on older saved designs so released vases stay bit-identical. */
+  vaseV2?: true;
 };
 
 export const DEFAULTS: Readonly<VaseSettings>;
@@ -111,6 +113,8 @@ export function floorLayout(input?: unknown): {
   floor: number;
   slope: number;
   drains: unknown[];
+  /** Why drain holes are left out, in German as the other notes (vaseNote translates them); also in `notes`. */
+  drainNotes: string[];
   blind: unknown[];
   legs: unknown[];
   cutoutZone: unknown;
@@ -147,7 +151,7 @@ export type VaseMesh = {
 /** The screw lid's thread: its pitch and how deep it is, in mm (the lid tool's screw lid takes the same, lidThread). */
 export function threadSize(p: { threadPitch: number }): { pitch: number; depth: number };
 
-export function buildVase(input?: unknown): VaseMesh;
+export function buildVase(input?: unknown, options?: { part?: 'body' | 'lid'; positions?: boolean }): VaseMesh;
 export function vaseChecks(input?: unknown): string[];
 export function describeVase(input?: unknown): { name: string; slug: string };
 export function printVolume(input: unknown, positions: Float32Array): { mm3: number; mode: string };

@@ -44,10 +44,57 @@ export function isReferenceImageOpacity(value: unknown) {
 /** The size in bytes of the picture a data URL holds. */
 export function dataUrlByteLength(dataUrl: string) {
   const comma = dataUrl.indexOf(",");
-  const body = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
-  if (!dataUrl.slice(0, comma).includes(";base64")) return decodeURIComponent(body).length;
-  const padding = body.endsWith("==") ? 2 : body.endsWith("=") ? 1 : 0;
-  return Math.max(0, Math.floor((body.length * 3) / 4) - padding);
+  if (comma < 0) return 0;
+  const header = dataUrl.slice(0, comma);
+  const body = dataUrl.slice(comma + 1);
+  if (!/;base64$/i.test(header)) {
+    let text = body;
+    try {
+      text = decodeURIComponent(body);
+    } catch {
+      // Inline non-base64 data URLs (e.g. SVG with width="100%") may contain unescaped '%'.
+    }
+    return new TextEncoder().encode(text).byteLength;
+  }
+  const trimmed = body.replace(/\s/g, "");
+  const padding = trimmed.endsWith("==") ? 2 : trimmed.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor((trimmed.length * 3) / 4) - padding);
+}
+
+function clampedImageSides(wide: number, deep: number, fallbackRatio: number) {
+  if (!Number.isFinite(wide) || !Number.isFinite(deep) || wide <= 0 || deep <= 0) {
+    const ratio = Number.isFinite(fallbackRatio) && fallbackRatio > 0 ? fallbackRatio : 1;
+    const hitMax = !Number.isFinite(wide) || !Number.isFinite(deep) || wide > MAX_IMAGE_SIDE || deep > MAX_IMAGE_SIDE;
+    const targetW = hitMax
+      ? (ratio >= 1 ? MAX_IMAGE_SIDE : MAX_IMAGE_SIDE * ratio)
+      : (ratio >= 1 ? MIN_IMAGE_SIDE * ratio : MIN_IMAGE_SIDE);
+    const targetD = hitMax
+      ? (ratio >= 1 ? MAX_IMAGE_SIDE / ratio : MAX_IMAGE_SIDE)
+      : (ratio >= 1 ? MIN_IMAGE_SIDE : MIN_IMAGE_SIDE / ratio);
+    const side = (value: number) => Math.round(Math.min(MAX_IMAGE_SIDE, Math.max(MIN_IMAGE_SIDE, value)) * 1000) / 1000;
+    return { width: side(targetW), depth: side(targetD) };
+  }
+  // Both sides grow or shrink together, so a very long, thin picture keeps its shape.
+  let factor = Math.max(1, MIN_IMAGE_SIDE / Math.min(wide, deep));
+  if (Math.max(wide, deep) * factor > MAX_IMAGE_SIDE) factor = MAX_IMAGE_SIDE / Math.max(wide, deep);
+  if (!Number.isFinite(factor) || factor === 0) {
+    return clampedImageSides(factor === 0 ? Infinity : 0, factor === 0 ? Infinity : 0, fallbackRatio);
+  }
+  const side = (value: number) => Math.round(Math.min(MAX_IMAGE_SIDE, Math.max(MIN_IMAGE_SIDE, value * factor)) * 1000) / 1000;
+  return { width: side(wide), depth: side(deep) };
+}
+
+/**
+ * The size in mm a new picture starts with, on the plate and in the sketch alike: `width` mm wide
+ * (or its longer side 100 mm), with the picture's proportions.
+ */
+export function newImageSides(pixelWidth: number, pixelHeight: number, width?: number) {
+  const across = Number.isFinite(pixelWidth) ? Math.max(1, pixelWidth) : 1;
+  const down = Number.isFinite(pixelHeight) ? Math.max(1, pixelHeight) : 1;
+  const aspect = across / down;
+  const validWidth = typeof width === "number" && Number.isFinite(width) && width > 0 ? width : undefined;
+  const wide = validWidth ?? (aspect >= 1 ? NEW_IMAGE_SIZE : NEW_IMAGE_SIZE * aspect);
+  return clampedImageSides(wide, wide / aspect, aspect);
 }
 
 /**
@@ -55,11 +102,7 @@ export function dataUrlByteLength(dataUrl: string) {
  * with the picture's proportions, half see-through. It is put on the workplane by the caller.
  */
 export function referenceImageShape(image: PreparedImage, name: string, id: string, width?: number): WorkplaneShape {
-  const aspect = image.pixelWidth / Math.max(1, image.pixelHeight);
-  const wide = width ?? (aspect >= 1 ? NEW_IMAGE_SIZE : NEW_IMAGE_SIZE * aspect);
-  const side = (value: number) => Math.round(Math.min(MAX_IMAGE_SIDE, Math.max(MIN_IMAGE_SIDE, value)) * 1000) / 1000;
-  const imageWidth = side(wide);
-  const imageDepth = side(wide / aspect);
+  const { width: imageWidth, depth: imageDepth } = newImageSides(image.pixelWidth, image.pixelHeight, width);
   return canonicalizeShape({
     id,
     name: name || "Reference image",
@@ -86,10 +129,11 @@ export function referenceImageShape(image: PreparedImage, name: string, id: stri
  */
 export function calibratedReferenceImage(shape: WorkplaneShape, measured: number, distance: number): Pick<WorkplaneShape, "width" | "depth" | "size"> | null {
   if (!(measured > 1e-6) || !(distance > 0) || !Number.isFinite(measured) || !Number.isFinite(distance)) return null;
+  const baseWidth = shapeWidth(shape);
+  const baseDepth = shapeDepth(shape);
+  if (!(baseWidth > 0) || !(baseDepth > 0) || !Number.isFinite(baseWidth) || !Number.isFinite(baseDepth)) return null;
   const factor = distance / measured;
-  const side = (value: number) => Math.round(Math.min(MAX_IMAGE_SIDE, Math.max(MIN_IMAGE_SIDE, value * factor)) * 1000) / 1000;
-  const width = side(shapeWidth(shape));
-  const depth = side(shapeDepth(shape));
+  const { width, depth } = clampedImageSides(baseWidth * factor, baseDepth * factor, baseWidth / baseDepth);
   return { width, depth, size: Math.max(width, depth) };
 }
 
@@ -98,8 +142,10 @@ export function calibratedReferenceImage(shape: WorkplaneShape, measured: number
  * the picture's own pixels (0 at its left and top edge), as the AI bridge names them.
  */
 export function referenceImagePixelDistance(shape: WorkplaneShape & { imagePlate: NonNullable<WorkplaneShape["imagePlate"]> }, from: { x: number; y: number }, to: { x: number; y: number }) {
-  const perPixelX = shapeWidth(shape) / Math.max(1, shape.imagePlate.pixelWidth);
-  const perPixelY = shapeDepth(shape) / Math.max(1, shape.imagePlate.pixelHeight);
+  const across = Number.isFinite(shape.imagePlate.pixelWidth) ? Math.max(1, shape.imagePlate.pixelWidth) : 1;
+  const down = Number.isFinite(shape.imagePlate.pixelHeight) ? Math.max(1, shape.imagePlate.pixelHeight) : 1;
+  const perPixelX = shapeWidth(shape) / across;
+  const perPixelY = shapeDepth(shape) / down;
   return Math.hypot((to.x - from.x) * perPixelX, (to.y - from.y) * perPixelY);
 }
 

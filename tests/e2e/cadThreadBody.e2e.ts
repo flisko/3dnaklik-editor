@@ -62,6 +62,8 @@ describe("the thread's exact body", () => {
     ["a screw with a square head", { threadRole: "screw", threadHead: "square" }],
     ["a screw with a flange head", { threadRole: "screw", threadHead: "flange" }],
     ["a screw with a wing head", { threadRole: "screw", threadHead: "wing" }],
+    ["a screw with a hammer head", { threadRole: "screw", threadHead: "hammer" }],
+    ["a hammer head with a collar", { threadRole: "screw", threadHead: "hammer", threadCollarHeight: 2, height: 26 }],
     ["a screw with a star knob", { threadRole: "screw", threadHead: "knob" }],
     ["a star knob with a hex socket", { threadRole: "screw", threadHead: "knob", threadDrive: "hex" }],
     // A collar between head and thread (#1152): a cylinder on the head, or a round tier on an outline head.
@@ -78,6 +80,18 @@ describe("the thread's exact body", () => {
     ["a flange nut with a collar", { threadRole: "nut", threadHead: "flange", threadCollarHeight: 3, height: 10 }],
     ["a wing nut with a collar", { threadRole: "nut", threadHead: "wing", threadCollarHeight: 3, height: 10 }],
     ["a star knob nut with a collar, left hand", { threadRole: "nut", threadHead: "knob", threadHand: "left", threadCollarHeight: 4, threadCollarDiameter: 16, height: 11 }],
+    // Wings and star knob with measures of their own (Discussion #2498), at the ends of their ranges.
+    ["a small wing nut with narrow wings", { threadRole: "nut", threadHead: "wing", threadNutSize: 12.5, threadWingWidth: 2.4 }],
+    ["a wing nut with wings as wide as its hub", { threadRole: "nut", threadHead: "wing", threadWingWidth: 10 }],
+    ["a wide wing nut with a collar", { threadRole: "nut", threadHead: "wing", threadNutSize: 48, threadWingWidth: 18, threadCollarHeight: 3, height: 10 }],
+    ["a small three-point knob nut", { threadRole: "nut", threadHead: "knob", threadNutSize: 12, threadKnobLobes: 3 }],
+    ["a twelve-point knob nut with the largest notches", { threadRole: "nut", threadHead: "knob", threadKnobLobes: 12, threadKnobNotch: 100 }],
+    ["a five-point knob nut with the smallest notches and a collar", { threadRole: "nut", threadHead: "knob", threadKnobLobes: 5, threadKnobNotch: 0.1, threadCollarHeight: 3, height: 10 }],
+    ["a wing head of twice and a bit the thread, wings as wide as its hub", { threadRole: "screw", threadHead: "wing", threadHeadDiameter: 15, threadWingWidth: 12 }],
+    ["a small star knob head with a hex socket", { threadRole: "screw", threadHead: "knob", threadHeadDiameter: 12, threadDrive: "hex" }],
+    ["an eight-point knob head with a Torx drive and a collar", { threadRole: "screw", threadHead: "knob", threadKnobLobes: 8, threadKnobNotch: 100, threadDrive: "torx", threadCollarHeight: 3, height: 30 }],
+    ["a knob nut with the largest notches and a wide chamfer at the bottom only", { threadRole: "nut", threadHead: "knob", threadNutSize: 0.1, threadKnobNotch: 100, threadChamfer: 0, threadChamferBottom: 1.5 }],
+    ["a tiny knob screw with deep notches and a collar", { threadRole: "screw", threadHead: "knob", threadDiameter: 1.4, threadPitch: 0.3, threadHeadDiameter: 0.1, threadKnobLobes: 3, threadKnobNotch: 100, threadCollarHeight: 2, height: 12 }],
   ];
 
   it.each(cases)("matches the drawn %s", (_name, extra) => {

@@ -3,7 +3,12 @@ import manifoldModule from "manifold-3d";
 import { rememberManifoldRuntime } from "@/lib/manifoldHandle";
 import {
   ARCH_PART_LIBRARY_ENTRIES,
+  ARCH_PART_LIMITS,
   ARCH_PART_MODELS,
+  archPartAutoBarWidth,
+  archPartBarWidthMax,
+  archPartBuild,
+  archPartEntryPartCount,
   archPartModelText,
   archPartNaturalSize,
   archPartOffers,
@@ -126,7 +131,7 @@ function bayWindow(panes: number, windowEmpty: boolean) {
 
 describe("building parts (archPart)", () => {
   it("builds every part of the catalogue in both poses, the mount pose glued on at y = 0", () => {
-    expect(ARCH_PART_MODELS).toHaveLength(60);
+    expect(ARCH_PART_MODELS).toHaveLength(62);
     for (const model of ARCH_PART_MODELS) {
       for (const pose of ["mount", "print"] as const) {
         const shape = part({ archPartModel: model.id, archPartPose: pose === "print" ? "print" : undefined });
@@ -282,6 +287,7 @@ describe("building parts (archPart)", () => {
     const shape = part({
       archPartWidth: 40, archPartHeight: 60, archPartRelief: 2, archPartPanes: 3, archPartArch: 40, archPartOpenPanes: false,
       archPartLightHole: false, archPartClearance: 0.4, archPartBevel: false, archPartSmoothTexture: false, archPartText: "Bakery",
+      archPartTextBothSides: true, archPartBarWidth: 1,
     });
     const cutout = { ...part({ id: "cutout", archPartCutout: true, hole: true }) };
     const shapes = [shape, cutout];
@@ -294,7 +300,7 @@ describe("building parts (archPart)", () => {
   });
 
   it("refuses a project in which an arch part switch is not true or false (Antigravity on #2426)", async () => {
-    for (const key of ["archPartOpenPanes", "archPartLightHole", "archPartHollow", "archPartBevel", "archPartCutout", "archPartSmoothTexture"]) {
+    for (const key of ["archPartOpenPanes", "archPartLightHole", "archPartHollow", "archPartBevel", "archPartCutout", "archPartSmoothTexture", "archPartTextBothSides"]) {
       const bad = { ...part(), [key]: "yes" } as never;
       const shapes = [bad];
       await expect((async () => {
@@ -310,14 +316,15 @@ describe("building parts (archPart)", () => {
   it("tells parts with other settings apart", () => {
     const shape = canonicalizeShape(part());
     expect(workplaneShapesEqual(shape, canonicalizeShape(part()))).toBe(true);
-    for (const patch of [{ archPartModel: "spitzbogenfenster" }, { archPartPanes: 2 }, { archPartText: "Inn" }, { archPartPose: "print" as const }, { archPartSmoothTexture: false }]) {
+    for (const patch of [{ archPartModel: "spitzbogenfenster" }, { archPartPanes: 2 }, { archPartText: "Inn" }, { archPartPose: "print" as const }, { archPartSmoothTexture: false }, { archPartTextBothSides: true }, { archPartBarWidth: 1 }]) {
       expect(workplaneShapesEqual(shape, canonicalizeShape(part(patch))), JSON.stringify(patch)).toBe(false);
     }
   });
 
   it("has one library tile per style, each starting as its own part at its own size", () => {
     const section = SHAPE_LIBRARY_SECTIONS.find((entry) => entry.id === "architecture")!;
-    expect([...section.shapes].sort()).toEqual(ARCH_PART_LIBRARY_ENTRIES.map((entry) => entry.id).sort());
+    // The window frame (Discussion #2490), the caged ladder (Discussion #2571), the entry stairs (Discussion #2602) and the grating platform (Discussion #2637) share the section as shapes of their own.
+    expect(section.shapes.filter((id) => id !== "windowFrame" && id !== "cagedLadder" && id !== "entryStairs" && id !== "gratingPlatform").sort()).toEqual(ARCH_PART_LIBRARY_ENTRIES.map((entry) => entry.id).sort());
     for (const entry of ARCH_PART_LIBRARY_ENTRIES) {
       const asset = libraryShapeAssets.find((candidate) => candidate.id === entry.id);
       expect(asset, entry.id).toBeDefined();
@@ -330,6 +337,16 @@ describe("building parts (archPart)", () => {
     }
   });
 
+  it("counts the parts behind each style's tile, together all of the catalogue (Issue #2510)", () => {
+    const counts = ARCH_PART_LIBRARY_ENTRIES.map((entry) => archPartEntryPartCount(entry.id));
+    for (const count of counts) expect(count).toBeGreaterThan(0);
+    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(ARCH_PART_MODELS.length);
+    expect(ARCH_PART_MODELS.length).toBe(62);
+    expect(archPartEntryPartCount("archPart-cottage")).toBe(ARCH_PART_MODELS.filter((model) => model.cat === "cottage").length);
+    expect(archPartEntryPartCount("windowFrame")).toBe(0);
+    expect(archPartEntryPartCount("")).toBe(0);
+  });
+
   it("is called after the part it is, not after its style's tile", () => {
     const brick = libraryShapeAssets.find((asset) => asset.id === "archPart-brick")!;
     const shape = part({ archPartModel: "klinker_stichbogen_t_fenster", name: shapeAssetLabel(brick) });
@@ -339,6 +356,57 @@ describe("building parts (archPart)", () => {
     expect(displayShapeName(part({ name: "Front door" }))).toBe("Front door");
   });
 
+  it("builds a small window's muntins at the width set, so they print (Facebook group, 7 December 2026)", () => {
+    // A 12 x 8 mm window for a 1:160 house: the bars follow its size unless a width of their own is set. The middle
+    // muntin of this window stands on x = 0, so its sides lie at half the bar width either side.
+    const model = ARCH_PART_MODELS.find((entry) => entry.id === "sprossenfenster_laeden")!;
+    const sides = (fields: Partial<WorkplaneShape>) => {
+      const pos = buildScene(model, archPartParams({ archPartModel: model.id, archPartWidth: 12, archPartHeight: 8, ...fields }), true, false).part.pos;
+      return (half: number) => pos.some((value: number, index: number) => index % 3 === 0 && Math.abs(value - half) < 1e-9)
+        && pos.some((value: number, index: number) => index % 3 === 0 && Math.abs(value + half) < 1e-9);
+    };
+    const auto = archPartAutoBarWidth(archPartParams({ archPartModel: model.id, archPartWidth: 12, archPartHeight: 8 }));
+    expect(auto).toBeCloseTo(0.75);
+    expect(sides({})(auto / 2)).toBe(true);
+    expect(sides({ archPartBarWidth: 1 })(0.5)).toBe(true);
+    expect(sides({ archPartBarWidth: 1.2 })(0.6)).toBe(true);
+    // Out of range it is brought within the limits, and 0 gives the bars sized to the part back.
+    expect(archPartParams({ archPartModel: model.id, archPartBarWidth: 9 }).barWidth).toBe(3);
+    // A large part's own bars are already wider than 3 mm, so it takes up to twice their width, and no more.
+    const large = { archPartModel: model.id, archPartWidth: 200, archPartHeight: 150 };
+    expect(archPartAutoBarWidth(archPartParams(large))).toBeCloseTo(6.3);
+    expect(archPartParams({ ...large, archPartBarWidth: 8 }).barWidth).toBe(8);
+    expect(archPartParams({ ...large, archPartBarWidth: 30 }).barWidth).toBe(13);
+    expect(archPartBarWidthMax({ w: 400, h: 400 })).toBe(ARCH_PART_LIMITS.barWidth[1]);
+    // A tiny part takes less, so its bars stay inside the frame; 1 mm is always possible.
+    expect(archPartBarWidthMax({ w: 12, h: 8 })).toBeCloseTo(1.6);
+    expect(archPartBarWidthMax({ w: 2, h: 2 })).toBe(1);
+    expect(archPartBarWidthMax({ w: 15, h: 40 })).toBe(3);
+    expect(archPartParams({ archPartModel: model.id, archPartBarWidth: 0.1 }).barWidth).toBe(ARCH_PART_LIMITS.barWidth[0]);
+    expect(archPartParams({ archPartModel: model.id, archPartBarWidth: 0 }).barWidth).toBeUndefined();
+  });
+
+  it("offers the bar width to exactly the parts whose bars it changes", () => {
+    for (const model of ARCH_PART_MODELS) {
+      // Some parts have bars only from a certain number of divisions on, so every number is built.
+      const changes = [0, 1, 2, 3, 4, 5].some((panes) => {
+        const params = archPartParams({ archPartModel: model.id, archPartPanes: panes });
+        const thin = buildScene(model, { ...params, barWidth: 0.6 }, true, false).part.pos;
+        const wide = buildScene(model, { ...params, barWidth: 2 }, true, false).part.pos;
+        return thin.length !== wide.length || thin.some((value: number, index: number) => value !== wide[index]);
+      });
+      expect(archPartOffers(model).bars, model.id).toBe(changes);
+    }
+  });
+
+  it("keeps the bar width, chosen for the nozzle, when the part becomes another window", () => {
+    const shape = part({ archPartBarWidth: 1, archPartPanes: 3 });
+    const patch = archPartModelPatch(shape, "spitzbogenfenster");
+    // The patch leaves the bar width alone, so the shape keeps it, while the other settings start from the new part.
+    expect({ ...shape, ...patch }.archPartBarWidth).toBe(1);
+    expect("archPartPanes" in patch && patch.archPartPanes === undefined).toBe(true);
+  });
+
   it("checks an assistant's settings", () => {
     expect(mcpArchPartFields({ archPartModel: "spitzbogenfenster", archPartPanes: 2.6, archPartBevel: false, archPartPose: "mount" }))
       .toEqual({ archPartModel: "spitzbogenfenster", archPartPanes: 3, archPartBevel: false, archPartPose: undefined });
@@ -346,6 +414,9 @@ describe("building parts (archPart)", () => {
     expect(() => mcpArchPartFields({ archPartWidth: 1 })).toThrow(/archPartWidth/);
     expect(() => mcpArchPartFields({ archPartHollow: "yes" })).toThrow(/archPartHollow/);
     expect(() => mcpArchPartFields({ archPartText: "x".repeat(25) })).toThrow(/archPartText/);
+    expect(mcpArchPartFields({ archPartBarWidth: 0.8 })).toEqual({ archPartBarWidth: 0.8 });
+    expect(mcpArchPartFields({ archPartBarWidth: 0 })).toEqual({ archPartBarWidth: undefined });
+    expect(() => mcpArchPartFields({ archPartBarWidth: 0.2 })).toThrow(/archPartBarWidth/);
     expect(mcpNamesArchPartFields({ archPartRelief: 2 })).toBe(true);
     expect(mcpNamesArchPartFields({ width: 2 })).toBe(false);
   });
@@ -371,7 +442,7 @@ describe("building parts (archPart)", () => {
     expect(creatableShapeKinds).toContain("archPart");
     const schema = shapeSettingSchema as Record<string, { enum?: string[] }>;
     expect(schema.archPartModel.enum).toEqual(ARCH_PART_MODELS.map((model) => model.id));
-    for (const key of ["archPartModel", "archPartWidth", "archPartText", "archPartPose", "archPartSmoothTexture"]) {
+    for (const key of ["archPartModel", "archPartWidth", "archPartText", "archPartTextBothSides", "archPartPose", "archPartSmoothTexture", "archPartBarWidth"]) {
       expect(MCP_SHAPE_SETTING_KEYS as readonly string[]).toContain(key);
       expect(schema[key], key).toBeDefined();
     }
@@ -403,13 +474,66 @@ describe("building parts (archPart)", () => {
     }
   });
 
+  it("puts a hanging sign's text on both sides, readable from behind and still flat on its side to print (Discussion #2477)", () => {
+    const signs = ARCH_PART_MODELS.filter((model) => model.mount === "wallSign");
+    expect(signs.map((model) => model.id).sort()).toEqual(["nasenschild_wappen", "nasenschild_zunft", "western_haengeschild"]);
+    for (const model of signs) {
+      expect(archPartOffers(model).textBothSides, model.id).toBe(true);
+      const letterColor = model.id === "western_haengeschild" ? COL.frame : COL.gold;
+      // The letters' corners on one side of the board (x > 0 the front, x < 0 the back), from the generator's own frame.
+      const letters = (both: boolean, back: boolean) => {
+        const params = archPartParams({ archPartModel: model.id, archPartText: "INN", archPartTextBothSides: both });
+        const mb = buildScene(model, params, true, false).part;
+        const out: number[][] = [];
+        mb.stlTris.forEach((tri, index) => {
+          if (mb.stlColors[index] !== letterColor) return;
+          for (let k = 0; k < 9; k += 3) {
+            // Only the board's span: the gold screw heads sit on the wall plate, the lance tip at the arm's end.
+            const z = tri[k + 2];
+            if (z > params.w * 0.24 && z < params.w * 0.94 && (back ? tri[k] < -1.2 : tri[k] > 1.2)) out.push(tri.slice(k, k + 3));
+          }
+        });
+        return out;
+      };
+      expect(letters(false, true), `${model.id} front only`).toEqual([]);
+      const front = letters(true, false), back = letters(true, true);
+      expect(back.length, model.id).toBeGreaterThan(0);
+      // Walking round the sign turns it half way about the upright through the text's middle: the back's letters are the
+      // front's turned so, not mirrored, so they read the right way round.
+      // The text is centred on the board, which spans 24 % to 94 % of the reach.
+      const cz = archPartParams({ archPartModel: model.id }).w * 0.59;
+      const key = (p: number[]) => p.map((value) => value.toFixed(3)).join(",");
+      const turned = [...new Set(front.map(([x, y, z]) => key([-x, y, 2 * cz - z])))].sort();
+      expect([...new Set(back.map(key))].sort(), model.id).toEqual(turned);
+
+      // In the print pose it rests on the plate with its back: the wall plate, the arm and the lettering all reach down.
+      const shape = part({ archPartModel: model.id, archPartTextBothSides: true, archPartPose: "print" });
+      const triangles = archPartTriangles({ ...shape, ...archPartNaturalSize(shape) }, false);
+      const all = bounds(triangles);
+      expect(all.lo[1], model.id).toBeCloseTo(0, 3);
+      const onBed: number[] = [];
+      for (let t = 0; t < triangles.length; t += 9) {
+        if ([1, 4, 7].every((k) => triangles[t + k] < 1e-3)) onBed.push(...triangles.slice(t, t + 9));
+      }
+      const bed = bounds(onBed);
+      expect(bed.hi[0] - bed.lo[0], `${model.id} along the arm`).toBeGreaterThan((all.hi[0] - all.lo[0]) * 0.95);
+      expect(bed.hi[2] - bed.lo[2], `${model.id} across`).toBeGreaterThan((all.hi[2] - all.lo[2]) * 0.95);
+    }
+  });
+
+  it("keeps the text on both sides for hanging signs only", () => {
+    expect(archPartOffers(ARCH_PART_MODELS.find((model) => model.id === "fassadenschild_band")!).textBothSides).toBe(false);
+    expect(archPartParams({ archPartModel: "fassadenschild_band", archPartTextBothSides: true }).signBothSides).toBe(false);
+    expect(archPartParams({ archPartModel: "nasenschild_zunft" }).signBothSides).toBe(false);
+  });
+
   it("keeps a cutout in one piece", () => {
     const shape = part({ archPartModel: "rundbogenfenster", archPartLightHole: true, archPartCutout: true });
     expect(archPartPieceCount(shape)).toBe(1);
     expect(archPartPieces({ ...shape, ...archPartNaturalSize(shape) })).toEqual([]);
   });
   it("does not tear a closed shell open when it takes the chimney pot and the bay window glass apart (#2472)", () => {
-    for (const [id, extra] of [["cottage_aussenkamin", { archPartHollow: true }], ["cottage_aussenkamin", { archPartHollow: false }], ["erker", { archPartOpenPanes: false }]] as const) {
+    for (const [id, extra] of [["cottage_aussenkamin", { archPartHollow: true }], ["cottage_aussenkamin", { archPartHollow: false }], ["erker", { archPartOpenPanes: false }], ["gotik_portal_wimperg", {}]] as const) {
       const shape = part({ archPartModel: id, ...extra });
       const sized = { ...shape, ...archPartNaturalSize(shape) };
       for (const piece of archPartPieces(sized)) {
@@ -420,5 +544,186 @@ describe("building parts (archPart)", () => {
         expect(solid.volume(), `${id} ${piece.color}`).toBeGreaterThan(0);
       }
     }
+  });
+  it("builds every part of the catalogue from closed bodies only, so Separate Parts loses no piece (#2472)", () => {
+    for (const model of ARCH_PART_MODELS) {
+      for (const pose of ["mount", "print"] as const) {
+        const build = archPartBuild({ archPartModel: model.id, archPartPose: pose });
+        const joined = unionArchPartShells(manifold, build.positions, build.pieces);
+        expect(joined, `${model.id} ${pose}`).not.toBeNull();
+        expect(joined!.open, `${model.id} ${pose}`).toEqual([]);
+      }
+    }
+  }, 30_000);
+  it("keeps released v1.207.0 mesh triangle counts and volumes unchanged for saved designs", () => {
+    const meshVolume = (positions: Float32Array) => {
+      let vol6 = 0;
+      for (let i = 0; i < positions.length; i += 9) {
+        const x0 = positions[i], y0 = positions[i + 1], z0 = positions[i + 2];
+        const x1 = positions[i + 3], y1 = positions[i + 4], z1 = positions[i + 5];
+        const x2 = positions[i + 6], y2 = positions[i + 7], z2 = positions[i + 8];
+        vol6 += x0 * (y1 * z2 - z1 * y2) + y0 * (z1 * x2 - x1 * z2) + z0 * (x1 * y2 - y1 * x2);
+      }
+      return Math.abs(vol6) / 6;
+    };
+    const cases: readonly [string, Partial<WorkplaneShape>, number, number][] = [
+      ["erker", { archPartHeight: 20, archPartRelief: 3 }, 724, 2837.97],
+      ["cottage_reetgaube_eyebrow", { archPartWidth: 30, archPartHeight: 6 }, 1172, 514.44],
+      ["cottage_aussenkamin", { archPartHollow: true }, 1718, 9180.62],
+      ["cottage_aussenkamin", { archPartHollow: false }, 236, 8687.03],
+      ["blumenkastenfenster", { archPartHeight: 20 }, 414, 1163.61],
+    ];
+    for (const [model, extra, expectedTris, expectedVol] of cases) {
+      const shape = part({ archPartModel: model, ...extra });
+      const tris = archPartTriangles({ ...shape, ...archPartNaturalSize(shape) });
+      expect(tris.length / 9, `${model} ${JSON.stringify(extra)}`).toBe(expectedTris);
+      expect(meshVolume(tris), `${model} ${JSON.stringify(extra)}`).toBeCloseTo(expectedVol, 1);
+    }
+  });
+
+  it("builds the cottage chimney pot outward when archPartPotUpright is set, keeping old meshes unchanged", () => {
+    const signedVolume = (positions: Float32Array) => {
+      let vol6 = 0;
+      for (let i = 0; i < positions.length; i += 9) {
+        const x0 = positions[i], y0 = positions[i + 1], z0 = positions[i + 2];
+        const x1 = positions[i + 3], y1 = positions[i + 4], z1 = positions[i + 5];
+        const x2 = positions[i + 6], y2 = positions[i + 7], z2 = positions[i + 8];
+        vol6 += x0 * (y1 * z2 - z1 * y2) + y0 * (z1 * x2 - x1 * z2) + z0 * (x1 * y2 - y1 * x2);
+      }
+      return vol6 / 6;
+    };
+    const isClosedAndOriented = (positions: Float32Array) => {
+      const key = (x: number, y: number, z: number) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+      const index = new Map<string, number>();
+      const edges = new Map<string, number>();
+      const idxOf = (x: number, y: number, z: number) => {
+        const k = key(x, y, z);
+        let idx = index.get(k);
+        if (idx === undefined) {
+          idx = index.size;
+          index.set(k, idx);
+        }
+        return idx;
+      };
+      for (let i = 0; i < positions.length; i += 9) {
+        const vs = [
+          idxOf(positions[i], positions[i + 1], positions[i + 2]),
+          idxOf(positions[i + 3], positions[i + 4], positions[i + 5]),
+          idxOf(positions[i + 6], positions[i + 7], positions[i + 8]),
+        ];
+        for (let k = 0; k < 3; k += 1) {
+          const e = `${vs[k]}>${vs[(k + 1) % 3]}`;
+          edges.set(e, (edges.get(e) ?? 0) + 1);
+        }
+      }
+      if (edges.size === 0) return false;
+      for (const [edge, count] of edges) {
+        const [a, b] = edge.split(">");
+        if (count !== 1 || edges.get(`${b}>${a}`) !== 1) return false;
+      }
+      return true;
+    };
+
+    const model = ARCH_PART_MODELS.find((m) => m.id === "cottage_aussenkamin")!;
+    for (const hollow of [true, false]) {
+      const fields = { archPartModel: model.id, archPartHollow: hollow, archPartPotUpright: true as const };
+      const params = archPartParams(fields);
+      const scene = buildScene(model, params, true, false, true);
+      const H = params.h;
+      const minShaft = hollow ? params.smokeDia + 3.8 : 7.0;
+      const shaftD = Math.max(6.8, params.relief * 2.3, minShaft);
+      const zHole = shaftD * 0.5;
+      const potR = hollow ? Math.max(params.smokeDia * 0.5 + 1.1, shaftD * 0.30) : shaftD * 0.28;
+      const midR = hollow ? (potR + params.smokeDia * 0.5) * 0.5 : 0;
+
+      // Every raw pot triangle (piece === -1, sitting in [H - 1.2, H + 1.4] with COL.klinker) has an outward normal.
+      let potTriCount = 0;
+      scene.part.stlTris.forEach((t, ti) => {
+        if (scene.part.stlPieces[ti] !== -1) return;
+        const ax = t[0], ay = t[1], az = t[2];
+        const bx = t[3], by = t[4], bz = t[5];
+        const cx = t[6], cy = t[7], cz = t[8];
+        if (Math.min(ay, by, cy) < H - 1.2 - 1e-4 || Math.max(ay, by, cy) > H + 1.4 + 1e-4) return;
+        if (scene.part.stlColors[ti] !== COL.klinker) return;
+        potTriCount += 1;
+        const ux = bx - ax, uy = by - ay, uz = bz - az;
+        const vx = cx - ax, vy = cy - ay, vz = cz - az;
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        const mx = (ax + bx + cx) / 3, my = (ay + by + cy) / 3, mz = (az + bz + cz) / 3;
+        if (Math.abs(my - (H + 1.4)) < 1e-4) {
+          expect(ny, `hollow=${hollow} top cap`).toBeGreaterThan(0);
+        } else if (Math.abs(my - (H - 1.2)) < 1e-4) {
+          expect(ny, `hollow=${hollow} bottom cap`).toBeLessThan(0);
+        } else {
+          const rx = mx, rz = mz - zHole;
+          const r = Math.hypot(rx, rz);
+          const radialDot = nx * rx + nz * rz;
+          if (hollow && r < midR) {
+            expect(radialDot, `hollow=${hollow} inner wall ti=${ti} m=[${mx.toFixed(2)},${my.toFixed(2)},${mz.toFixed(2)}] n=[${nx.toFixed(3)},${ny.toFixed(3)},${nz.toFixed(3)}] H=${H} r=${r.toFixed(2)} midR=${midR.toFixed(2)}`).toBeLessThan(0);
+          } else {
+            expect(radialDot, `hollow=${hollow} outer wall ti=${ti} m=[${mx.toFixed(2)},${my.toFixed(2)},${mz.toFixed(2)}] n=[${nx.toFixed(3)},${ny.toFixed(3)},${nz.toFixed(3)}] H=${H} r=${r.toFixed(2)} midR=${midR.toFixed(2)}`).toBeGreaterThan(0);
+          }
+        }
+      });
+      expect(potTriCount, `hollow=${hollow}`).toBe(hollow ? 144 : 64);
+
+      // Unioned export mesh (withOpen = false, used for STL/3MF) is closed, consistently oriented, positive signed volume, and reaches full pot length.
+      const shape = part(fields);
+      const natural = archPartNaturalSize(fields);
+      const sized = { ...shape, ...natural };
+      const tris = archPartTriangles(sized, false);
+      expect(isClosedAndOriented(tris), `hollow=${hollow} closed/oriented`).toBe(true);
+      expect(signedVolume(tris), `hollow=${hollow} signed volume`).toBeGreaterThan(8700);
+      const b = bounds(tris);
+      // In mount pose the chimney lies on its back (z = engine y), so its full length including the pot is along z.
+      // Without archPartPotUpright, the solid pot's 64 triangles were open and dropped on export, making it 2.6 mm shorter.
+      expect(b.hi[2] - b.lo[2], `hollow=${hollow} full length with pot`).toBeCloseTo(natural.depth, 1);
+      if (!hollow) {
+        const legacy = part({ archPartModel: model.id, archPartHollow: false });
+        const legacyTris = archPartTriangles({ ...legacy, ...archPartNaturalSize(legacy) }, false);
+        const legacyBounds = bounds(legacyTris);
+        expect((b.hi[2] - b.lo[2]) - (legacyBounds.hi[2] - legacyBounds.lo[2])).toBeCloseTo(2.6, 1);
+      }
+    }
+  });
+
+  it("gives a part switched to another model the chimney pot the right way out", () => {
+    const oldWindow = part({ archPartModel: "spitzbogenfenster" });
+    expect(oldWindow.archPartPotUpright).toBeUndefined();
+    expect(archPartModelPatch(oldWindow, "cottage_aussenkamin").archPartPotUpright).toBe(true);
+  });
+
+  it("gates archPartPotUpright to new shapes and preserves it through save/open without changing old designs", async () => {
+    const legacy = part({ archPartModel: "cottage_aussenkamin", archPartHollow: false });
+    expect(legacy.archPartPotUpright).toBeUndefined();
+    const legacyBefore = archPartTriangles({ ...legacy, ...archPartNaturalSize(legacy) });
+    const legacyBytes = await exportLylProject({
+      projectId: "p-old", projectName: "Old", createdAt: 1, modifiedAt: 2, shapes: [legacy],
+      history: [editorHistoryEntry([legacy], [])], historyIndex: 0, assets: [],
+      workspace: DEFAULT_WORKPLANE_WORKSPACE, snapGrid: DEFAULT_SNAP_GRID, placementElevation: 0,
+    });
+    const legacyRestored = (await importLylProject(legacyBytes)).shapes[0];
+    expect(legacyRestored.archPartPotUpright).toBeUndefined();
+    expect(Array.from(archPartTriangles({ ...legacyRestored, ...archPartNaturalSize(legacyRestored) }))).toEqual(Array.from(legacyBefore));
+
+    const cottageAsset = libraryShapeAssets.find((a) => a.id === "archPart-cottage")!;
+    const fresh = makeShapeFromAsset(cottageAsset);
+    expect(fresh.archPartPotUpright).toBe(true);
+    const switched = canonicalizeShape({ ...fresh, ...archPartModelPatch(fresh, "cottage_aussenkamin") });
+    expect(switched.archPartPotUpright).toBe(true);
+    expect(workplaneShapesEqual(canonicalizeShape(legacy), canonicalizeShape({ ...legacy, archPartPotUpright: true }))).toBe(false);
+
+    const freshBytes = await exportLylProject({
+      projectId: "p-new", projectName: "New", createdAt: 1, modifiedAt: 2, shapes: [switched],
+      history: [editorHistoryEntry([switched], [])], historyIndex: 0, assets: [],
+      workspace: DEFAULT_WORKPLANE_WORKSPACE, snapGrid: DEFAULT_SNAP_GRID, placementElevation: 0,
+    });
+    const freshRestored = (await importLylProject(freshBytes)).shapes[0];
+    expect(freshRestored.archPartPotUpright).toBe(true);
+
+    // Not an MCP-settable field; canonicalize drops false / does not add it to old shapes.
+    expect(mcpNamesArchPartFields({ archPartPotUpright: true })).toBe(false);
+    expect(MCP_SHAPE_SETTING_KEYS as readonly string[]).not.toContain("archPartPotUpright");
+    expect(canonicalizeShape({ ...legacy, archPartPotUpright: false as unknown as true }).archPartPotUpright).toBeUndefined();
   });
 });

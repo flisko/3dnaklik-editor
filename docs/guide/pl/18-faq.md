@@ -16,7 +16,7 @@ Więcej: [Gdzie mieszkają Twoje projekty](chapter:files-and-saving#gdzie-mieszk
 
 ### Moje projekty zniknęły. Co się stało?
 
-Projekty są w jednej przeglądarce na jednym komputerze. Znikają, gdy wyczyszczono dane przeglądarki dla tej strony, i nie pojawiają się w innej przeglądarce ani na innym komputerze. Safari na Macu, iPhonie i iPadzie usuwa dane strony po siedmiu dniach bez odwiedzin, chyba że layerling jest zainstalowany jako aplikacja. Jeśli masz kopię zapasową, {{ui:dashboard.restoreBackup}} na stronie startowej przywraca projekty razem z folderami i obrazami. Jeśli karta projektu nadal jest, ale jego zawartość zniknęła, layerling nie otwiera go pustego, żeby nic go nie nadpisało; przywróć go przez {{ui:dashboard.restoreBackup}} lub {{ui:backups.title}}. Jeśli projekty straciły zawartość, {{ui:dashboard.backupAll}} wymienia je przed utworzeniem kopii, a folder kopii zapasowych zostaje bez zmian, aby starsza kopia, która je jeszcze zawiera, nie została nadpisana.
+Projekty są w jednej przeglądarce na jednym komputerze. Znikają, gdy wyczyszczono dane przeglądarki dla tej strony, i nie pojawiają się w innej przeglądarce ani na innym komputerze. Chrome robi to przy każdym zamknięciu wszystkich okien, także w zainstalowanej aplikacji, jeśli ma ustawione usuwanie danych witryn przy zamykaniu; wyłączysz to w `chrome://settings/content/siteData`. Wtedy motyw i pozostałe ustawienia również wracają do domyślnych. Safari na Macu, iPhonie i iPadzie usuwa dane strony po siedmiu dniach bez odwiedzin, chyba że layerling jest zainstalowany jako aplikacja. Jeśli masz kopię zapasową, {{ui:dashboard.restoreBackup}} na stronie startowej przywraca projekty razem z folderami i obrazami. Jeśli karta projektu nadal jest, ale jego zawartość zniknęła, layerling nie otwiera go pustego, żeby nic go nie nadpisało; przywróć go przez {{ui:dashboard.restoreBackup}} lub {{ui:backups.title}}. Jeśli projekty straciły zawartość, {{ui:dashboard.backupAll}} wymienia je przed utworzeniem kopii, a folder kopii zapasowych zostaje bez zmian, aby starsza kopia, która je jeszcze zawiera, nie została nadpisana.
 
 Więcej: [Twoje projekty, twoja kopia](chapter:files-and-saving#twoje-projekty-twoja-kopia)
 
@@ -62,6 +62,12 @@ Zmiany w oknie ustawień dotyczą otwartego projektu. Aby każdy nowy projekt i 
 
 Więcej: [Okno ustawień](chapter:view-and-workplane#okno-ustawien)
 
+### Jak użyć części ponownie w innych projektach?
+
+Część, która ma trafiać do wielu projektów, zapisz w sekcji {{ui:myShapes.title}}: zaznacz ją, otwórz bibliotekę kształtów i kliknij {{ui:myShapes.saveSelection}}. Potem wstawisz ją do dowolnego projektu kliknięciem lub przeciągnięciem. Jeśli zaznaczone części mają raczej stać się osobnym projektem, od którego zaczniesz coś nowego, użyj {{ui:newFromSelection.command}}; otwarty projekt zostaje bez zmian.
+
+Więcej: [Własne kształty](chapter:shapes#wlasne-ksztalty), [Nowy projekt z zaznaczenia](chapter:shapes#nowy-projekt-z-zaznaczenia)
+
 ### Jak wrócić do wcześniejszego stanu?
 
 Cofanie idzie krok po kroku. Widok historii pokazuje suwakiem każdy krok bez zmieniania projektu i z każdego z nich potrafi zrobić nowy projekt. Gdy potrzebujesz stanu z dzisiejszego poranka albo z zeszłego tygodnia, lista wcześniejszych wersji otwiera starą wersję jako nowy projekt, a obecny zostawia bez zmian.
@@ -90,7 +96,7 @@ Więcej: [Instalacja jako aplikacja](chapter:offline-and-install#instalacja-jako
 
 ### Czy layerling działa bez internetu?
 
-Tak, po pierwszej wizycie uruchamia się bez sieci, najlepiej zainstalowany jako aplikacja. Jedna rzecz jest wczytywana dopiero wtedy, gdy jest po raz pierwszy potrzebna: jądro CAD do pierwszego eksportu STEP, około 22 MB.
+Tak, po pierwszej wizycie uruchamia się bez sieci, najlepiej zainstalowany jako aplikacja — gdy kopia offline zapisze się w tle, na komputerze jest też jądro CAD. Dopiero w razie potrzeby pobierane są wyłącznie zestawy znaków japońskich i chińskich oraz ilustracje podręcznika.
 
 Więcej: [Instalacja jako aplikacja](chapter:offline-and-install#instalacja-jako-aplikacja)
 
@@ -114,7 +120,7 @@ Więcej: [Pasek widoku](chapter:view-and-workplane#the-view-bar)
 
 ### Moja mysz 3D nie jest wykrywana albo obraca w złą stronę. Co mogę zrobić?
 
-W Chrome lub Edge otwórz ustawienia, w sekcji {{ui:workspace.controls}} kliknij {{ui:workspace.spaceMouseConnect}} i wybierz urządzenie; wystarczy to zrobić raz. Niektóre myszy 3D przeglądarka znajduje także jako kontroler do gier: layerling używa wtedy takiej myszy, gdy tylko poruszysz kapslem, bez tego kliknięcia. Kierunek działający odwrotnie zaznacz pod przyciskiem; oba sposoby pamiętają zaznaczenia osobno. Dodatkowe przyciski myszy nie są używane.
+W Chrome lub Edge otwórz ustawienia, w sekcji {{ui:workspace.controls}} kliknij {{ui:workspace.spaceMouseConnect}} i wybierz urządzenie; wystarczy to zrobić raz. Niektóre myszy 3D przeglądarka znajduje także jako kontroler do gier: layerling używa wtedy takiej myszy, gdy tylko poruszysz kapslem, bez tego kliknięcia. Kierunek działający odwrotnie zaznacz pod przyciskiem; oba sposoby pamiętają zaznaczenia osobno. Dodatkowe przyciski myszy nie są używane. W Firefoksie i Safari albo z 3DxWare, sterownikiem firmy 3Dconnexion, zaznacz zamiast tego {{ui:workspace.spaceMouse3dx}}: wtedy 3DxWare porusza widokiem w każdej przeglądarce, a przyciski myszy mogą uruchamiać polecenia layerlinga, ustawione w ustawieniach 3DxWare.
 
 Więcej: [Poruszanie się](chapter:view-and-workplane#moving-around)
 
@@ -123,6 +129,30 @@ Więcej: [Poruszanie się](chapter:view-and-workplane#moving-around)
 Góra zawsze obraca widok tak, żeby przód płyty był na dole. Jeśli wcześniej patrzyłeś z tyłu albo z boku, projekt obraca się, żeby tam dojść. Aby widok został obrócony tak, jak stoi, otwórz ustawienia i w sekcji {{ui:workspace.appearance}} włącz {{ui:workspace.viewCubeKeepsTurn}}: Góra i Dół oraz klawisze [[5]] i [[6]] patrzą wtedy prosto w dół lub w górę i zachowują obrót, zaokrąglony do najbliższej ćwiartki obrotu.
 
 Więcej: [Wygląd: widok](chapter:view-and-workplane#appearance-the-view)
+
+### Kliknięcie ściany kostki widoku blokuje widok. Jak obracać go swobodnie?
+
+Przy włączonej opcji {{ui:workspace.viewCubeLocksSideView}} (domyślnie jest wyłączona) kliknięcie ściany kostki widoku lub naciśnięcie [[1]]–[[6]] utrzymuje widok na płasko z tej strony, dopóki nie zwolnisz go klawiszem [[Esc]], kłódką na kostce lub ponownym kliknięciem tej samej ściany. Aby od razu swobodnie obracać widok, otwórz ustawienia i w sekcji {{ui:workspace.appearance}} wyłącz {{ui:workspace.viewCubeLocksSideView}}. Obowiązuje dla wszystkich projektów w tej przeglądarce.
+
+Więcej: [Wygląd: widok](chapter:view-and-workplane#appearance-the-view)
+
+### Dlaczego dwie zlicowane ściany migoczą lub jak sprawdzić, czy leżą w jednej płaszczyźnie?
+
+Otwórz ustawienia i w sekcji {{ui:workspace.appearance}} znajdź {{ui:workspace.flushFaces}}. Domyślnie wybrane jest {{ui:workspace.flushFacesHatch}}, co zapobiega migotaniu zlicowanych ścian i spokojnym ukośnym kreskowaniem oznacza nakładające się płaskie ściany wybranych brył względem pozostałych widocznych brył (bardzo gęste siatki powyżej 20 000 trójkątów są pomijane). Wybierz {{ui:workspace.flushFacesCalm}}, jeśli wolisz spokojny widok bez żadnych oznaczeń, albo {{ui:workspace.flushFacesFlicker}}, aby przywrócić dawne migotanie (zależne od karty graficznej i przeglądarki).
+
+Więcej: [Wygląd: strzałki osi i krawędzie](chapter:view-and-workplane#appearance-axis-arrows-and-edge-lines)
+
+### Wymiary albo uchwyty zasłaniają mój mały element. Jak je ukryć?
+
+[[Q]] ukrywa wymiary, a [[Shift+Q]] uchwyty wokół zaznaczenia; ten sam klawisz je przywraca. Strzałki i przeciąganie nadal działają, a przytrzymanie [[V]] na chwilę pokazuje wszystko. Aby schować więcej, np. siatkę czy linie pomocnicze, użyj {{ui:detail.title}} na pasku widoku.
+
+Więcej: [Poziom szczegółów](chapter:view-and-workplane#poziom-szczegolow)
+
+### Czy mogę przenieść panele narzędzi lub menu na drugi monitor?
+
+Nie. Ponieważ layerling działa w przeglądarce, a nie jako natywna aplikacja komputerowa, przeglądarki nie pozwalają przeciągać paneli poza okno przeglądarki na inny ekran i ograniczają wyskakujące oraz osobne okna, bo bywają nadużywane — a każda przeglądarka obsługuje je inaczej. Przeniesienie interaktywnych menu do osobnych okien przeglądarki utrudniłoby też przeciąganie kształtów na płaszczyznę roboczą, odbierało fokus klawiatury skrótom i wprowadzało błędy zależne od przeglądarki. Przy dwóch monitorach użyj {{ui:camera.secondView}} na pasku widoku, aby otworzyć drugi widok 3D projektu we własnym oknie; w głównym oknie panele narzędzi można swobodnie przesuwać lub zwijać, aby zostawić miejsce na płaszczyznę roboczą.
+
+Więcej: [Drugi widok we własnym oknie](chapter:view-and-workplane#drugi-widok-we-wlasnym-oknie)
 
 ## AI
 
@@ -184,25 +214,25 @@ Więcej: [Zapisana historia](chapter:view-and-workplane#zapisana-historia)
 
 ### Co zrobić, gdy pamięć przeglądarki jest pełna?
 
-Nie zamykaj ani nie odświeżaj karty: Twoje najnowsze zmiany są tylko w niej. Najpierw zachowaj kopię, eksportując jako .lyl. Potem zrób miejsce: usuń kroki w widoku historii, usuń projekty, których już nie potrzebujesz, albo zrób ich kopię i usuń je.
+Nie zamykaj ani nie odświeżaj karty: Twoje najnowsze zmiany są tylko w niej. Najpierw zachowaj kopię, eksportując jako .lyl. Czerwony komunikat w edytorze ma do tego przycisk {{ui:notice.designNotSavedSaveCopy}}: pobiera projekt w obecnym stanie, bez historii, i działa nawet wtedy, gdy pamięć jest pełna. Potem zrób miejsce: usuń kroki w widoku historii, usuń projekty, których już nie potrzebujesz, albo zrób ich kopię i usuń je.
 
 Więcej: [Twoje projekty, twoja kopia](chapter:files-and-saving#twoje-projekty-twoja-kopia)
 
 ### Projekt się nie zapisuje, chociaż pamięć jest prawie pusta. Co teraz?
 
-Wtedy pamięć przeglądarki dla layerling.com jest uszkodzona: odrzuca każdy zapis, choć jest miejsce, i nie pomaga ani usuwanie projektów, ani aktualizacja. Najpierw zabezpiecz projekty: ten, eksportując go jako .lyl, pozostałe przyciskiem {{ui:dashboard.backupAll}} na stronie startowej. Potem usuń dane witryny layerling.com w ustawieniach przeglądarki (w Chrome w `chrome://settings/content/all`; dotyczy to też zainstalowanej aplikacji), otwórz layerling ponownie i przywróć wszystko przyciskiem {{ui:dashboard.restoreBackup}}. Jeśli komunikat wróci, sprawdź, ile wolnego miejsca zostało na dysku. Czerwony komunikat można zwinąć do małego paska strzałką w prawym górnym rogu i przesunąć za jego pasek tytułu.
+Wtedy pamięć przeglądarki dla layerling.com jest prawdopodobnie uszkodzona: odrzuca każdy zapis, choć jest miejsce, i nie pomaga ani usuwanie projektów, ani aktualizacja. Najpierw zabezpiecz projekty: ten, eksportując go jako .lyl, pozostałe przyciskiem {{ui:dashboard.backupAll}} na stronie startowej. Potem usuń dane witryny layerling.com w ustawieniach przeglądarki (w Chrome w `chrome://settings/content/all`; dotyczy to też zainstalowanej aplikacji), otwórz layerling ponownie i przywróć wszystko przyciskiem {{ui:dashboard.restoreBackup}}. Jeśli komunikat wróci, sprawdź, ile wolnego miejsca zostało na dysku. Czerwony komunikat można zwinąć do małego paska strzałką w prawym górnym rogu i przesunąć za jego pasek tytułu.
 
 Więcej: [Twoje projekty, twoja kopia](chapter:files-and-saving#twoje-projekty-twoja-kopia)
 
 ### Jak duży może być projekt?
 
-Nie ma jednej liczby; zależy to od tego, gdzie projekt jest przechowywany. W przeglądarce limit ustala przeglądarka, nie layerling: Chrome i Edge pozwalają stronie zająć do 60 % dysku, zwykle wiele gigabajtów na wszystkie projekty razem. Jeden projekt, jako .lyl lub zapisany w jednym kawałku, może mieć do 512 MB spakowany i 1 GB rozpakowany, a pojedyncza zaimportowana siatka do około 3,3 miliona trójkątów. Z pamięcią na własnym serwerze także 512 MB na projekt. Projekt rośnie głównie przez historię, bo każdy krok zachowuje swoje siatki.
+Nie ma jednej liczby; zależy to od tego, gdzie projekt jest przechowywany. W przeglądarce limit ustala przeglądarka, nie layerling: Chrome i Edge pozwalają stronie zająć do 60 % dysku, zwykle wiele gigabajtów na wszystkie projekty razem. Jeden projekt, jako .lyl lub zapisany w jednym kawałku, może mieć do 512 MB spakowany i 1 GB rozpakowany, a pojedyncza zaimportowana siatka do około 3,3 miliona trójkątów. Z pamięcią na własnym serwerze także 512 MB na projekt. Projekt rośnie głównie przez historię, bo każdy krok zachowuje swoje siatki. Mały pasek na dole, pośrodku okna, pokazuje, jak blisko tego jest projekt: wypełnia się od zieleni przez żółć i pomarańcz do czerwieni, po wskazaniu podaje rozmiar historii i zapełnienie pamięci przeglądarki, a kliknięcie otwiera kroki historii z ich rozmiarem.
 
 Więcej: [Kopie zapasowe i przekazywanie](chapter:files-and-saving#kopie-zapasowe-i-przekazywanie)
 
 ### Mój projekt jest za duży, żeby go zapisać. Co teraz?
 
-Jego historia i siatki razem zajmują za dużo miejsca. Zanim layerling o tym powie, próbował już z mniejszą liczbą kroków historii. Usuń historię w widoku historii, uprość najcięższe zaimportowane siatki albo zapisz .lyl tylko z obecnym stanem. Czerwona informacja w edytorze ma przycisk {{ui:historyView.delete}}, więc nie trzeba w tym celu otwierać widoku historii. Jeśli komunikat mówi, że jeden obiekt jest zbyt duży, to pojedyncza siatka lub zaimportowany plik jest większy, niż mieści plik projektu: wtedy to nie historia przeszkadza i pomaga tylko uproszczenie tej siatki albo usunięcie obiektu.
+Jego historia i siatki razem zajmują za dużo miejsca. Limit wynosi 64 MB dla danych projektu jako zwykłego tekstu, zanim zostaną spakowane; nie jest to rozmiar pliku na dysku, który spakowany może mieć do 512 MB. Tekst musi zostać wczytany do karty przeglądarki w jednym kawałku i zamieniony na obiekty, co zajmuje w pamięci wielokrotność jego rozmiaru, a karta dostaje tylko kilka GB bez względu na to, ile RAM-u ma komputer. Zanim layerling o tym powie, próbował już z mniejszą liczbą kroków historii. Usuń historię w widoku historii, uprość najcięższe zaimportowane siatki albo zapisz .lyl tylko z obecnym stanem. Czerwona informacja w edytorze ma przycisk {{ui:historyView.delete}}, więc nie trzeba w tym celu otwierać widoku historii. Jeśli komunikat mówi, że jeden obiekt jest zbyt duży, to pojedyncza siatka lub zaimportowany plik jest większy, niż mieści plik projektu: wtedy to nie historia przeszkadza i pomaga tylko uproszczenie tej siatki albo usunięcie obiektu.
 
 Więcej: [Kopie zapasowe i przekazywanie](chapter:files-and-saving#kopie-zapasowe-i-przekazywanie) i [Upraszczanie zaimportowanej siatki](chapter:files-and-saving#upraszczanie-zaimportowanej-siatki)
 
@@ -252,7 +282,7 @@ Więcej: [Sprawdzanie wydruku](chapter:printing#sprawdzanie-wydruku)
 
 ### Jak poprawnie zaimportować SVG?
 
-SVG trafia do projektu jako bryła ze szkicu o wysokości 4 mm, a jej punkty można zmieniać w trybie szkicu. Przed importem wpisz w oknie importu szerokość w milimetrach; bez liczby zachowa własny rozmiar. Kontury, które przecinają same siebie, nie mogą stać się bryłą, więc są pomijane i liczone: połącz nakładające się kawałki i zamknij kontury w programie graficznym, a potem zaimportuj ponownie. Jeśli z konturów nie da się zbudować dokładnej bryły, SVG wczytuje się jako siatka, a edytor o tym mówi: siatka nie ma ustawień wypełnienia ani opcji {{ui:nameTag.makeLayers}}.
+SVG trafia do projektu jako bryła ze szkicu o wysokości 4 mm, a jej punkty można zmieniać w trybie szkicu. Przed importem wpisz w oknie importu szerokość w milimetrach; bez liczby zachowa własny rozmiar. Kontury, które przecinają same siebie, nie mogą stać się bryłą, więc są pomijane i liczone: połącz nakładające się kawałki i zamknij kontury w programie graficznym, a potem zaimportuj ponownie. Jeśli z konturów nie da się zbudować dokładnej bryły, SVG wczytuje się jako siatka, a edytor o tym mówi: siatka nie ma ustawień wypełnienia ani opcji {{ui:nameTag.makeLayers}}. Najpierw zamień tekst na ścieżki w programie graficznym: litery, które pozostały tekstem, nie są odczytywane.
 
 Więcej: [Import](chapter:files-and-saving#import)
 
@@ -296,11 +326,11 @@ STL, OBJ i 3MF zawierają tylko trójkąty, a narzędzia krawędzi działają na
 
 Więcej: [Zamiana zaimportowanej siatki na dokładną bryłę](chapter:files-and-saving#zamiana-zaimportowanej-siatki-na-dokladna-bryle)
 
-### Dlaczego kopie szyku kołowego leżą tak daleko od siebie?
+### Jak sfazować lub zaokrąglić otwory w bryle z teksturą powierzchni lub gęstą siatką?
 
-Szyk kołowy obraca kopie wokół środka, a odległość elementu od tego środka to promień. Jeśli nie ustawisz punktu obrotu, środkiem jest środek płyty. Element stojący z dala od środka dostaje więc duży okrąg. Dla ciasnego pierścienia ustaw {{ui:array.centerX}} i {{ui:array.centerY}} w szyku na własne położenie elementu albo przed otwarciem szyku kliknij ścianę elementu narzędziem {{ui:editor.tool.rotationPivot}}.
+{{ui:inspector.surfaceTexture}} zamienia kształt w gęstą siatkę trójkątów powyżej limitu 4000 trójkątów narzędzi {{ui:editor.tool.chamfer}} i {{ui:editor.tool.fillet}}, a uproszczenie przez {{ui:editor.tool.simplify}} do 4000 trójkątów zniszczyłoby drobne rowki lub wzory. Nałóż teksturę dopiero na końcu: rozgrupuj, kliknij {{ui:inspector.surfaceRemove}} ([[Alt+X]]), aby odzyskać gładką dokładną bryłę, zgrupuj ją z otworami, użyj {{ui:editor.tool.chamfer}} lub {{ui:editor.tool.fillet}} na krawędziach i dopiero na sam koniec ponownie zastosuj {{ui:inspector.surfaceTexture}} (zostaw {{ui:inspector.surfaceInside}} wyłączone lub przez {{ui:inspector.surfaceFacesPick}} wskaż tylko ścianki zewnętrzne). Na zaimportowanej siatce STL ustaw {{ui:shape.cylinder}} jako otwór równo z górą otworu o wysokości fazy, pod {{ui:inspector.taper}} włącz {{ui:inspector.keepProportions}}, ustaw {{ui:prop.topWidth}} większe od {{ui:prop.bottomWidth}} o podwójną fazę i zgrupuj, aby wyciąć fazę 45° bezpośrednio w siatce.
 
-Więcej: [Szyki: rząd i okrąg](chapter:select-and-arrange#szyki-rzad-i-okrag)
+Więcej: [Tekstura powierzchni](chapter:shapes#tekstura-powierzchni) i [Fazowanie i zaokrąglanie krawędzi](chapter:edges-and-hollowing#fazowanie-i-zaokraglanie-krawedzi)
 
 ## Grupy, otwory i wymiary
 
@@ -312,7 +342,7 @@ Więcej: [Zmiana rozmiaru grupy: otwory i małe części zostają](chapter:solid
 
 ### Dlaczego mój walec zostaje okrągły, gdy ciągnę za jeden bok?
 
-Walec ma jedną średnicę, więc każdy uchwyt zmienia oba boki naraz, niezależnie od tego, czy {{ui:inspector.keepProportions}} jest włączone. Aby uzyskać owal, zaznacz walec i kliknij {{ui:inspector.makeEllipse}} w jego właściwościach: staje się {{ui:shape.ellipse}}, tą samą bryłą, której długość i szerokość ustawiasz potem osobno. Walca z fazą, zaokrągleniem lub ścianką ani obróconego czy zgrupowanego nie da się tak zmienić; w takim przypadku od razu użyj {{ui:shape.ellipse}}.
+Walec ma jedną średnicę, więc każdy uchwyt zmienia oba boki naraz, niezależnie od tego, czy {{ui:inspector.keepProportions}} jest włączone. Aby uzyskać owal, zaznacz walec i kliknij {{ui:inspector.makeEllipse}} w jego właściwościach: staje się {{ui:shape.ellipse}}, tą samą bryłą, której długość i szerokość ustawiasz potem osobno. Walca z fazą, zaokrągleniem lub ścianką, owiniętego, przyciętego lub zgrupowanego, a także zamienionego już w siatkę, nie da się tak zmienić; w takim przypadku od razu użyj {{ui:shape.ellipse}}.
 
 Więcej: [Ustawienia kształtu](chapter:shapes#ustawienia-ksztaltu)
 
@@ -328,11 +358,31 @@ W grupie otwory wycinają każdą pełną bryłę z tej grupy, której dotykają
 
 Więcej: [Grupowanie](chapter:solids-and-holes#grupowanie)
 
+### Dlaczego nie mogę rozgrupować grupy?
+
+Grupa lub pakiet jest zablokowany albo zablokowany jest jego kształt (kłódka lub tarcza na górze ustawień świeci, a przy uchwytach widać kłódkę). Odblokuj go skrótem [[Ctrl]]+[[L]] (albo [[Ctrl]]+[[Shift]]+[[L]] dla blokady kształtu) lub kliknij kłódkę bądź tarczę w ustawieniach lub na liście obiektów; wtedy {{ui:editor.tool.ungroup}} ([[Ctrl]]+[[Shift]]+[[G]]) i {{ui:inspector.separateParts}} znów działają.
+
+Jeśli dzielenie, skalowanie lub edycja grupy zostaje odrzucona z komunikatem podającym nazwę części w środku, ta część ma zablokowany kształt (jej tarcza jest widoczna po rozwinięciu grupy na liście obiektów). Zaznacz grupę i naciśnij [[Ctrl]]+[[Shift]]+[[L]] lub kliknij jej tarczę, aby naraz odblokować grupę i wszystkie zablokowane w niej części.
+
+Więcej: [Grupowanie](chapter:solids-and-holes#grupowanie)
+
 ### Jak zmienić jedną część wewnątrz grupy?
 
 Zaznacz grupę i naciśnij [[E]] albo kliknij ją dwukrotnie. Części leżą wtedy osobno i można je zmieniać; po zakończeniu grupa jest budowana od nowa. Zaokrąglenia i fazki nałożone na całą grupę przepadają przy jej ponownym budowaniu.
 
 Więcej: [Edycja grupy](chapter:solids-and-holes#edycja-grupy)
+
+### Czy mogę połączyć kopie tak, żeby zmiana jednej zmieniała wszystkie?
+
+Nie, i to celowo. layerling działa jak Tinkercad: masz to, co widzisz, a zmiana jednej części nigdy nie zmienia po cichu innej. layerling nie jest programem CAD parametrycznym i nie chce się nim stać. Powiązania między częściami rodziłyby pytania niemal w każdym narzędziu (otwory w grupach, odbicie lustrzane, zaokrąglenie tylko jednej kopii, eksport), utrudniłyby korzystanie z layerlinga, zwłaszcza początkującym, a ich zbudowanie i utrzymanie wymagałoby ogromnej pracy. Aby zmienić wiele kopii naraz, zaznacz je wszystkie: rozmiar wpisany w ich ustawieniach dotyczy każdej z nich, a każda zostaje na swoim miejscu.
+
+Więcej: [Zmiana kilku części naraz](chapter:select-and-arrange#zmiana-kilku-czesci-naraz)
+
+### Dlaczego strefa ochronna nie działa, gdy zmieniam rozmiar części uchwytami?
+
+Strefa ochronna działa tylko z poleceniami, które skalują lub odkształcają część wokół niej: {{ui:scalePercent.title}} (kliknij część prawym przyciskiem), rozciąganie oraz {{ui:inspector.deformKeepingZones}} dla zwężenia, skręcenia lub pochylenia. Jeśli przeciągasz uchwyt albo wpisujesz rozmiar, layerling jak zwykle skaluje całą część, a strefa nie ma wpływu. Sprawdź też, czy strefa zachodzi na część i czy w jej właściwościach zaznaczono {{ui:inspector.keepShapeZone}}.
+
+Więcej: [Skalowanie o procent](chapter:select-and-arrange#skalowanie-o-procent)
 
 ### Jak odzyskać jedną część z wcześniejszego stanu?
 
@@ -342,9 +392,15 @@ Więcej: [Spojrzenie wstecz: widok historii](chapter:select-and-arrange#spojrzen
 
 ### Jak umieścić otwór na środku trójkąta?
 
-{{ui:editor.tool.align}} centruje według ramki otaczającej kształt. W trójkącie środek tej ramki nie jest punktem równo oddalonym od wszystkich trzech rogów, a właśnie tam powinien trafić wałek lub śruba. Dla kształtu {{ui:shape.polygon}} o trzech równych bokach: wyśrodkuj otwór za pomocą {{ui:editor.tool.align}} od lewej do prawej i od przodu do tyłu, a potem przesuń go o {{ui:prop.length}} podzielone przez 6 w stronę płaskiego boku biegnącego wzdłuż wymiaru {{ui:prop.width}}. Zrób to, zanim obrócisz trójkąt. Boki są równe, gdy {{ui:prop.length}} to {{ui:prop.width}} razy 0,866: przy szerokości 30 mm długość wynosi 25,98 mm, a otwór przesuwa się o 4,33 mm.
+{{ui:editor.tool.align}} już wyśrodkowuje trzyboczny kształt {{ui:shape.polygon}} względem jego naturalnego środka geometrycznego — punktu równo oddalonego od wszystkich trzech rogów, gdzie powinien trafić wałek lub śruba. Wyśrodkuj otwór za pomocą {{ui:editor.tool.align}} od lewej do prawej i od przodu do tyłu, a znajdzie się dokładnie na środku bez dodatkowego przesuwania. Boki kształtu {{ui:shape.polygon}} są równe, gdy {{ui:prop.length}} to {{ui:prop.width}} razy 0,866: przy szerokości 30 mm długość wynosi 25,98 mm.
 
 Więcej: [Umieszczanie i dopasowywanie kształtów](chapter:shapes#dodawanie-ksztaltu)
+
+### Dlaczego linie w moim szkicu są cienkie i przerywane i dlaczego nie powstaje z nich bryła?
+
+W grupie {{ui:sketch.group.draw}} włączone jest {{ui:sketch.construction}}: nowe linie są wtedy liniami konstrukcyjnymi, rysowanymi cienko i przerywaną kreską, i nigdy nie należą do bryły. Wyłącz to przyciskiem lub klawiszem [[6]] (gdy nie rysujesz akurat linii). Narysowana już linia znów będzie zwykła, gdy ją klikniesz i wybierzesz {{ui:sketch.makeSolid}}; dla kilku linii najpierw obrysuj je ramką narzędziem {{ui:sketch.select}}. Potem zamknij kontur i kliknij {{ui:sketch.finishSketch}}.
+
+Więcej: [Linie konstrukcyjne](chapter:sketches#linie-konstrukcyjne)
 
 ### Jak wysoka jest bryła ze szkicu i jak to zmienić?
 
@@ -370,6 +426,48 @@ Więcej: [Równe odstępy](chapter:select-and-arrange#rowne-odstepy)
 
 Więcej: [Wypychanie ściany na zewnątrz lub do środka](chapter:select-and-arrange#wypychanie-sciany-na-zewnatrz-lub-do-srodka)
 
+### Dlaczego kopie szyku kołowego leżą tak daleko od siebie?
+
+Szyk kołowy obraca kopie wokół środka, a odległość elementu od tego środka to promień. Jeśli nie ustawisz punktu obrotu, środkiem jest środek płyty. Element stojący z dala od środka dostaje więc duży okrąg. Dla ciasnego pierścienia ustaw {{ui:array.centerX}} i {{ui:array.centerY}} w szyku na własne położenie elementu albo przed otwarciem szyku kliknij ścianę elementu narzędziem {{ui:editor.tool.rotationPivot}}.
+
+Więcej: [Szyki: rząd i okrąg](chapter:select-and-arrange#szyki-rzad-i-okrag)
+
+### Jak wybrać, która połowa po podziale dostanie kołki?
+
+Przy {{ui:split.connectors.plugs}}, {{ui:split.connectors.lip}} i {{ui:split.connectors.dovetail}} kołki, kołnierz lub pióro zawsze znajdują się na połowie za strzałką płaszczyzny cięcia (połowie minus), a otwory, wycięcie lub wpust w połowie, na którą wskazuje strzałka (połowie plus). Kliknij {{ui:split.swapSides}} w oknie {{ui:split.title}}, aby obrócić płaszczyznę o 180° w miejscu — połowy zamienią się rolami bez przesuwania cięcia. Jaskółczy ogon sam je zamienia przy cięciu, w którym połowa z minusem ma miejsce na więcej jego rowków niż połowa z plusem, jak w części pogrubionej tylko po jednej stronie cięcia; dzięki temu każde cięcie zachowuje swoje wpusty.
+
+Więcej: [Dzielenie](chapter:solids-and-holes#dzielenie)
+
+### Jak zrobić lejek lub pusty stożek?
+
+Weź {{ui:shape.loft}} z biblioteki kształtów (w {{ui:library.section.vessels}}). Ustaw oba kontury na {{ui:loft.round}}, nadaj dołowi i górze własną szerokość i długość (twoje dwie średnice), ustaw wysokość i {{ui:prop.loftWall}}, na przykład 3 mm: bryła stanie się rurą otwartą z obu stron. {{ui:prop.loftTopWall}} nadaje górze własną ściankę, przesunięcie i pochylenie góry odchylają ją na bok, jak przy dzióbku do nalewania, a {{ui:prop.loftSegments}} określa, jak okrągły będzie kształt.
+
+Więcej: [Przejście profili](chapter:threads-and-mechanics#przejscie-profili)
+
+### Jak zmienić tekst po owinięciu go wokół walca?
+
+Owijanie zamienia tekst w siatkę: jego ustawienia tekstu znikają i nie można go już edytować. Cofnij owijanie przyciskiem {{ui:editor.tool.undo}} ([[Ctrl]]+[[Z]]), zmień płaski tekst i owiń go ponownie z tą samą średnicą; widok historii pozwala sięgnąć dalej wstecz. Dla pewności zduplikuj płaski tekst przed owinięciem i ukryj kopię: zawsze będzie można do niego wrócić.
+
+Więcej: [Owijanie wokół walca](chapter:shapes#owijanie-wokol-walca)
+
+### Nie mogę znaleźć jednej części. Gdzie ona jest?
+
+Prawdopodobnie leży daleko obok płyty. Otwórz listę obiektów ({{ui:editor.tool.showOutliner}} lub [[Ctrl]]+[[Shift]]+[[O]]), kliknij część i naciśnij [[F]]: widok przejdzie do niej, bez względu na odległość. Aby przenieść ją z powrotem na płytę, w jej ustawieniach w sekcji {{ui:inspector.position}} wpisz 0 w polach {{ui:prop.positionX}} i {{ui:prop.positionY}}. Jeśli oko obok nazwy jest przekreślone, część jest tylko ukryta; kliknięcie oka pokaże ją ponownie.
+
+Więcej: [Lista obiektów](chapter:select-and-arrange#the-object-list)
+
+### Jak wpisać jednostkę lub procent w polu wymiaru?
+
+Każde pole długości rozpoznaje jednostkę po liczbie (`mm`, `cm`, `m`, `in` lub `"`, `ft` lub `'`, `stud`) i przelicza ją na jednostkę pola — także ułamki calowe (`1 5/8 in`), kilka jednostek (`1 ft 2 in`) i sumy (`1 in + 3 mm`). Procent odnosi się do bieżącej wartości: `50%` dzieli ją na pół, `110%` dodaje jedną dziesiątą, działa też `(40+10)%`. Suma ze znakiem procenta, jak `10+10%`, jest pomijana, bo mogłaby oznaczać 10,1 albo 11 — wpisz zamiast tego `110%` lub `10*1.1`.
+
+Więcej: [Kształty](chapter:shapes#ustawienia-ksztaltu)
+
+### Jak wpuścić tekst równo w inną część?
+
+Ustaw tekst tak, aby sięgał w głąb części tak głęboko, jak ma być wpuszczony, a jego górna powierzchnia leżała równo z powierzchnią. Zaznacz tekst i część, kliknij {{ui:editor.tool.cutOut}}, zostaw {{ui:cutOut.clearance}} na 0 i kliknij {{ui:cutOut.apply}}: część dostaje kieszeń w kształcie liter, a tekst zostaje w niej równo z powierzchnią jako osobna bryła, której możesz nadać inny kolor albo wydrukować z innego filamentu. Logo lub dowolna inna bryła pełna działa tak samo.
+
+Więcej: [Wycinanie jednej bryły z drugiej](chapter:solids-and-holes#cutting-one-body-out-of-another)
+
 ## Druk i eksport
 
 ### STL, 3MF, OBJ czy STEP: co wybrać?
@@ -378,12 +476,25 @@ Dla drukarki 3MF albo STL. 3MF zachowuje każdą bryłę jako część z nazwą 
 
 Więcej: [Eksport](chapter:files-and-saving#eksport)
 
+### Dlaczego mój STL jest dziesięć razy za duży lub za mały?
+
+Plik STL nie zawiera jednostki, tylko same liczby. layerling zapisuje je w milimetrach. Program, który odczytuje je jako centymetry, pokazuje model dziesięć razy za duży. Wybierz tam milimetry przy imporcie albo wyeksportuj 3MF, który podaje swoją jednostkę. Jeśli 3MF też jest za duży, sprawdź jednostkę w layerlingu: przy {{ui:scale.centimeters}} w {{ui:workspace.title}} liczba 10 oznacza 100 mm. Jeśli program odczytuje liczby jako cale, model wygląda na 25,4 razy za duży: część o wysokości 3,5 cala (88,9 mm) wchodzi jako około 90 cali. Wybierz tam również milimetry.
+
+Więcej: [Eksport](chapter:files-and-saving#eksport)
+
+### Moje 3MF otwiera się w slicerze na jednej płycie. Jak dostać osobną płytę dla każdej części?
+
+3MF z layerlinga nie niesie własnych płyt: Bambu Studio i OrcaSlicer czytają płyty z 3MF tylko razem z ustawieniami projektu, a te zastąpiłyby twoje profile drukarki, filamentu i procesu, dlatego eksport je pomija. Po otwarciu pliku naciśnij w slicerze **Arrange** (A): części zajmujące większość stołu trafią po jednej na płytę. Albo wybierz przy eksporcie w {{ui:export.plates}} opcję {{ui:export.platesEach}}: dostaniesz ZIP z jednym 3MF na płytę.
+
+Więcej: [Eksport](chapter:files-and-saving#eksport)
+
 ### Jak przenieść moje kolory do slicera?
 
 Wyeksportuj 3MF. Każda bryła zachowuje swój kolor, a bryła pomalowana w kilku kolorach ma te kolory na swoich powierzchniach. Bambu Studio i OrcaSlicer pytają przy otwieraniu, jak przypisać kolory do Twoich filamentów. Każda bryła trafia do slicera z filamentem swojego koloru, który możesz tam zmienić; bryła w kilku kolorach ma też ściany pomalowane ich filamentami, dzięki czemu te kolory przejmują także OrcaSlicer i slicery na nim oparte. Okno eksportu pokazuje kolory w sekcji {{ui:export.colors.title}}, ponumerowane w kolejności, w jakiej slicer zrobi z nich filamenty 1, 2, 3 …: jeśli na wydruku kolory wyjdą zamienione, sprawdź, jaki filament dostał każdy numer. Dwa prawie takie same kolory to nadal dwa filamenty; {{ui:export.colors.merge}} łączy je w jeden.
 Dowolne dwa inne połączysz w {{ui:export.colors.combine}}: wybierz kolor, który znika, i ten, którym się stanie. Tak znika też kolor zamalowany prawie wszędzie, którego ostatnie okruchy i tak stawały się osobnym filamentem.
+Importujesz 3MF do projektu Bambu Studio, który jest już otwarty? Wtedy Bambu Studio zachowuje filamenty projektu i maluje pomalowane ściany numerami z pliku: róż, który w pliku jest filamentem 2, trafia na filament 2 projektu. Dlatego w oknie eksportu wybierz dla każdego koloru numer filamentu, na którym jest w twojej drukarce. Projekt zapamiętuje te numery; numer, którego nie ma żaden kolor, staje się w pliku nieużywanym filamentem, a {{ui:export.colors.renumber}} przywraca kolory do ich kolejności.
 
-Jeśli twój slicer, na przykład Creality Print, nie przejmuje kolorów osobnych brył, zaznacz wszystkie części, kliknij {{ui:editor.tool.group}}, włącz {{ui:inspector.multicolor}} ([[Shift+M]]) i wyeksportuj ponownie do 3MF.
+Jeśli twój slicer, na przykład Creality Print, nie przejmuje kolorów osobnych brył, zaznacz wszystkie części, kliknij {{ui:editor.tool.group}}, włącz {{ui:inspector.multicolor}} ([[Shift+M]]) i wyeksportuj ponownie do 3MF. Jeśli płaskie warstwy kolorów leżą jedna na drugiej, lepiej zostaw je jako osobne bryły lub pakiet: w grupie kolor może w slicerze przenikać do warstw poniżej.
 
 Więcej: [Malowanie w wielu kolorach](chapter:shapes#malowanie-w-wielu-kolorach)
 
@@ -423,8 +534,21 @@ Jeśli chcesz wesprzeć projekt, [drobna wpłata](support:) pomaga pokryć koszt
 
 Więcej: [Własna instalacja](chapter:offline-and-install#wlasna-instalacja)
 
+### Czy mogę używać layerlinga z klasą szkolną?
+
+Tak. Na layerling.com lub po zainstalowaniu jako aplikacja offline klasa zaczyna pracę bez kont i bez logowania; {{ui:workspace.simpleMode}} (`?mode=simple`) zawęża pasek narzędzi dla młodszych uczniów, {{ui:workspace.classicLook}} odwzorowuje siatkę i oświetlenie Tinkercada, a startowe pliki `.lyl` mogą zawierać prowadzące krok po kroku [notatki](chapter:measuring-and-notes#notes) oraz [{{ui:editor.attachments}}](chapter:files-and-saving#attachments). Jeśli hostujesz layerling samodzielnie w sieci szkolnej lub na serwerze w chmurze, `LAYERLING_SHARED_PROJECTS_DIR` z `LAYERLING_NEW_DESIGNS_ON_SERVER=always` trzyma wszystkie projekty na serwerze, uczniowie mogą otwierać szablony przez {{ui:dashboard.openCopy}}, a `LAYERLING_USER_HEADER` za Basic Auth lub szkolnym SSO izoluje każdego ucznia w katalogu `.users/<user>/` na serwerze.
+Dzięki `LAYERLING_TEACHERS` wymienieni tam nauczyciele widzą dodatkowo folder {{ui:shared.studentsFolder}} i otwierają projekt każdego ucznia jako kopię, bez zmiany pliku ucznia.
+
+Więcej: [layerling w szkołach i na zajęciach](chapter:offline-and-install#using-layerling-in-schools-and-classes)
+
 ### Jak zgłosić błąd albo o coś poprosić?
 
 {{ui:editor.bugReport}} w stopce zapisuje plik ZIP z projektem i krótkim tekstem o wersji i przeglądarce; nie ma w nim nic osobistego. Dołącz go na forum albo w dyskusjach na GitHubie. Pytania i życzenia są mile widziane w obu miejscach.
 
 Więcej: [Zgłaszanie błędu](chapter:files-and-saving#zglaszanie-bledu) i [Pomoc i opinie](chapter:offline-and-install#pomoc-i-opinie)
+
+### Skąd mogę pobrać logo layerling?
+
+Sygnet, logotyp na jasne i ciemne tło oraz ikonę aplikacji znajdziesz na [stronie z logo](/logos.html?lang=pl) jako SVG, przezroczyste PNG i w jednym archiwum ZIP. Możesz ich swobodnie używać w filmach, poradnikach, artykułach i wpisach na forach o layerling.
+
+Więcej: [Pomoc i opinie](chapter:offline-and-install#pomoc-i-opinie)

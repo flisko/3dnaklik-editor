@@ -13,19 +13,19 @@ Otwórz [layerling.com](https://layerling.com/). Na stronie startowej kliknij {{
 
 Jeśli masz już plik, nad którym chcesz pracować dalej, użyj {{ui:dashboard.importGeometry}}. Działa to z projektami layerling (`.lyl`), a także z plikami STL, OBJ, 3MF, STEP i SVG.
 
-Wszystkie Twoje projekty pojawiają się potem na stronie startowej z obrazkiem podglądu. Są przechowywane w pamięci przeglądarki i zapisywane automatycznie po każdej zmianie, dlatego nie ma przycisku zapisu. **layerling nie ponosi odpowiedzialności za projekty przechowywane w przeglądarce.** Przeglądarka może zawieść, a jej aktualizacja może narobić kłopotów, więc co jakiś czas rób kopię zapasową projektów przyciskiem {{ui:dashboard.backupAll}} na stronie startowej albo zapisuj je jako pliki. Kopię przywraca {{ui:dashboard.restoreBackup}}. Jak spakować projekty do pliku i komuś je przekazać, opisuje rozdział [Pliki i zapis](chapter:files-and-saving). Jeśli chcesz mieć przypomnienie, włącz {{ui:workspace.confirmTabClose}} w ustawieniach (koło zębate na wstążce): przeglądarka zapyta wtedy przed zamknięciem lub odświeżeniem karty z otwartym projektem. To ustawienie obowiązuje dla każdego projektu w tej przeglądarce.
+Wszystkie Twoje projekty pojawiają się potem na stronie startowej z obrazkiem podglądu. Są przechowywane w pamięci przeglądarki i zapisywane automatycznie po każdej zmianie, dlatego nie ma przycisku zapisu. **layerling nie ponosi odpowiedzialności za projekty przechowywane w przeglądarce.** Przeglądarka może zawieść, a jej aktualizacja może narobić kłopotów, więc co jakiś czas rób kopię zapasową projektów przyciskiem {{ui:dashboard.backupAll}} na stronie startowej albo zapisuj je jako pliki. Kopię przywraca {{ui:dashboard.restoreBackup}}. Jak spakować projekty do pliku i komuś je przekazać, opisuje rozdział [Pliki i zapis](chapter:files-and-saving). Jeśli chcesz mieć przypomnienie, włącz {{ui:workspace.confirmTabClose}} w ustawieniach (koło zębate w wierszu tytułu): przeglądarka zapyta wtedy przed zamknięciem lub odświeżeniem karty z otwartym projektem. To ustawienie obowiązuje dla każdego projektu w tej przeglądarce.
 
 ## Edytor w skrócie
 
 ![Edytor z podpisanymi obszarami: na górze wstążka, po lewej kostka widoku, a pod nią pasek widoku, obok komunikat stanu i lista obiektów, po prawej właściwości zaznaczonego kształtu.](shot:editor-areas)
 
-- **Na górze** jest **wstążka**. Jest podzielona według zadań: {{ui:editor.group.clipboard}}, {{ui:editor.group.history}}, {{ui:editor.group.shapes}}, {{ui:editor.group.visibility}}, {{ui:editor.group.combine}}, {{ui:editor.section.mirrorPattern}}, {{ui:editor.section.splitShape}}, {{ui:editor.section.edgesWalls}}, {{ui:editor.section.surface}}, {{ui:editor.group.arrange}} i {{ui:editor.group.file}}. {{ui:editor.group.help}} jest nad nią w wierszu tytułu, a domek obok kart prowadzi z powrotem na stronę startową. Gdy okno jest za wąskie na wszystkie grupy, najrzadziej używane zwijają się do jednego przycisku pod swoją nazwą, z małą strzałką w kolorze grupy pod spodem: wskaż go albo stuknij, a jego narzędzia otworzą się pod nim. Wyjątkiem jest zwinięta grupa {{ui:editor.group.history}}: jej przyciskiem jest samo {{ui:editor.tool.undo}}, a dopiero strzałka pod nim otwiera {{ui:editor.tool.redo}} i resztę. Przycisk {{ui:editor.group.shapes}} ma tę samą strzałkę: zatrzymaj na niej mysz, a otworzy się biblioteka kształtów; zamknie się chwilę po tym, jak mysz ją opuści, chyba że klikniesz przycisk, zaczniesz pracę w bibliotece albo ją przypniesz. Pinezka w prawym górnym rogu, na lewo od lupy, trzyma zamiast tego wszystkie grupy otwarte. Najedź na ikonę, aby zobaczyć jej nazwę, także na wyszarzoną. {{ui:interactiveHelp.title}} (znak zapytania pod {{ui:editor.group.help}} albo Shift+F1) objaśnia każdą z nich jednym kliknięciem i prowadzi do jej części tej instrukcji. Gdziekolwiek widzisz mały znak zapytania, na przykład we właściwościach kształtu, w bibliotece kształtów albo w oknach narzędzi, prowadzi on prosto do pasującego rozdziału tej instrukcji. Szara ikona mówi też, na co czeka, na przykład {{ui:editor.needs.oneBody}} albo {{ui:editor.needs.locked}}. Nie możesz znaleźć narzędzia? Naciśnij [[Ctrl]]+[[K]] i wpisz jego nazwę; pusty projekt przypomina o tym na dole widoku.
+- **Na górze** jest **wstążka**. Jest podzielona według zadań: {{ui:editor.group.clipboard}}, {{ui:editor.group.history}}, {{ui:editor.group.shapes}}, {{ui:editor.group.visibility}}, {{ui:editor.group.combine}}, {{ui:editor.section.mirrorPattern}}, {{ui:editor.section.splitShape}}, {{ui:editor.section.edgesWalls}}, {{ui:editor.section.surface}}, {{ui:editor.group.arrange}}, {{ui:editor.group.print}} i {{ui:editor.group.file}}. {{ui:editor.group.help}} jest nad nią w wierszu tytułu, a domek obok kart prowadzi z powrotem na stronę startową. Gdy okno jest za wąskie na wszystkie grupy, najrzadziej używane zwijają się do jednego przycisku pod swoją nazwą, z małą strzałką w kolorze grupy pod spodem: wskaż go albo stuknij, a jego narzędzia otworzą się pod nim. Wyjątkiem jest zwinięta grupa {{ui:editor.group.history}}: jej przyciskiem jest samo {{ui:editor.tool.undo}}, a dopiero strzałka pod nim otwiera {{ui:editor.tool.redo}} i resztę. Przycisk {{ui:editor.group.shapes}} ma tę samą strzałkę: zatrzymaj na niej mysz, a otworzy się biblioteka kształtów; zamknie się chwilę po tym, jak mysz ją opuści, chyba że klikniesz przycisk, zaczniesz pracę w bibliotece albo ją przypniesz. Pinezka w prawym górnym rogu, na lewo od lupy, trzyma zamiast tego wszystkie grupy otwarte. Najedź na ikonę, aby zobaczyć jej nazwę, także na wyszarzoną. {{ui:interactiveHelp.title}} (znak zapytania pod {{ui:editor.group.help}} albo Shift+F1) objaśnia każdą z nich jednym kliknięciem i prowadzi do jej części tej instrukcji. Gdziekolwiek widzisz mały znak zapytania, na przykład we właściwościach kształtu, w bibliotece kształtów albo w oknach narzędzi, prowadzi on prosto do pasującego rozdziału tej instrukcji. Szara ikona mówi też, na co czeka, na przykład {{ui:editor.needs.oneBody}} albo {{ui:editor.needs.locked}}. Nie możesz znaleźć narzędzia? Naciśnij [[Ctrl]]+[[K]] i wpisz jego nazwę; pusty projekt przypomina o tym na dole widoku.
 - **Na środku** leży płaszczyzna robocza. Tu umieszczasz kształty, nadajesz im formę i oglądasz wynik.
 - **Po prawej** pojawiają się **właściwości** zaznaczonego kształtu: kolor, wymiary, pozycja i wszystko inne, co go tworzy. Wpisywanie liczb jest dokładniejsze niż przeciąganie.
 - **Po lewej** jest **pasek widoku**, a nad nim **kostka widoku**. Służą do poruszania się po scenie, więcej w rozdziale [Widok i płaszczyzna robocza](chapter:view-and-workplane).
 - **Obok paska widoku** otwiera się **lista obiektów** ([[Ctrl]]+[[Shift]]+[[O]]) ze wszystkimi kształtami projektu. Więcej w rozdziale [Zaznaczanie i rozmieszczanie](chapter:select-and-arrange).
-- **Na prawo od kostki widoku** pojawia się **komunikat stanu**, gdy layerling ma ci coś do powiedzenia, na przykład czego narzędzie od ciebie oczekuje. Gdy nie ma nic do powiedzenia, nie ma go. Po kroku takim jak połączenie krótko mówi, co zrobiono, i proponuje {{ui:shortcuts.undo}}; {{ui:workspace.showStepNotices}} w ustawieniach wyłącza te komunikaty.
-- **Okna narzędzi** otwierają się nad płaszczyzną roboczą, gdy uruchamiasz narzędzie takie jak {{ui:editor.tool.fillet}}, {{ui:editor.tool.array}} albo {{ui:editor.tool.hollow}}. Gdy coś zasłaniają, odsuń je za pasek tytułu.
+- **W lewym górnym rogu widoku** pojawia się **komunikat stanu**, gdy layerling ma ci coś do powiedzenia, na przykład czego narzędzie od ciebie oczekuje. Gdy nie ma nic do powiedzenia, nie ma go. Po kroku takim jak połączenie krótko mówi, co zrobiono, i proponuje {{ui:shortcuts.undo}}; {{ui:workspace.showStepNotices}} w ustawieniach wyłącza te komunikaty.
+- **Okna narzędzi** otwierają się nad płaszczyzną roboczą, gdy uruchamiasz narzędzie takie jak zaokrąglenie, szyk albo drążenie. Gdy coś zasłaniają, odsuń je za pasek tytułu.
 - **Na samej górze** przełączasz między {{ui:editor.modeGeometry}} a {{ui:editor.modeSketch}}, zmieniasz nazwę projektu oraz wybierasz język i motyw kolorów.
 
 ## Przyciski wokół obszaru roboczego
@@ -50,7 +50,7 @@ Najedź na przycisk, aby zobaczyć jego nazwę. Jeśli nie wiesz, co robi dany p
 
 ### Motyw
 
-{{ui:common.theme}} na samej górze wybiera wygląd layerling: jak w systemie, jasny, ciemny albo grafitowy.
+{{ui:common.theme}} na samej górze wybiera wygląd layerling: jak w systemie, jasny, srebrny, ciemny albo grafitowy.
 
 ### Zmiana nazwy projektu
 
@@ -80,9 +80,9 @@ Nazwa projektu ({{ui:confirm.projectName}}) stoi na samej górze. Kliknij ją, w
 
 {{ui:inspector.snapGrid}} na dole właściwości to krok, do którego przyciąga się przesuwanie i zmiana rozmiaru. Obok niej mały przełącznik **mm | in** zmienia jednostkę. Więcej w rozdziale [Widok i płaszczyzna robocza](chapter:view-and-workplane).
 
-### Jednostka: milimetry albo cale
+### Jednostka i skala
 
-Przełącznik **mm | in** obok {{ui:inspector.snapGrid}} zmienia dla tego projektu jednostkę, siatkę płyty i krok przyciągania.
+Przełącznik **mm | in** obok {{ui:inspector.snapGrid}} zmienia dla tego projektu jednostkę, siatkę płyty i krok przyciągania. Gdy projekt zawiera klocki lub używa jednostki **stud**, obok pojawia się trzeci przycisk **stud**. Przycisk wybranej jednostki pokazuje skalę ustawioną w ustawieniach (cm, m lub ft zamiast mm lub in), a jego podpowiedź podaje pełną skalę, na przykład 1:10 (centymetry).
 
 ### Stopka
 
@@ -92,6 +92,12 @@ Na dole okna: {{ui:dashboard.sponsor}} prowadzi do strony, na której możesz we
 
 Na małym ekranie {{ui:focusMode.enter}} oddaje pracy wiersz tytułu i stopkę: włącza go przycisk z dwiema strzałkami skierowanymi na zewnątrz w prawym górnym rogu, [[Ctrl]]+[[Shift]]+[[F]] lub wyszukiwanie poleceń. Wstążka przesuwa się w górę, a widok sięga do krawędzi okna. Mały pasek pod wstążką zachowuje domek do strony startowej, karty {{ui:editor.modeGeometry}} i {{ui:editor.modeSketch}}, lupę, ustawienia i przycisk z dwiema strzałkami skierowanymi do środka, który kończy tryb; pasek można przeciągnąć za uchwyt w inne miejsce, a dwuklik na uchwycie przywraca go. layerling zapamiętuje wybór w tej przeglądarce, a gdy przeglądarka wypełnia cały ekran (F11), sam przechodzi w tryb skupienia.
 Pasek pokazuje też nazwę projektu; kliknij ją, aby zmienić nazwę bez wychodzenia z trybu skupienia.
+
+### Podgląd i prezentacja
+
+Aby obejrzeć model bez edytora dookoła, [[Ctrl]]+[[Alt]]+[[P]] włącza {{ui:viewMode.preview}}: znikają wstążka, wiersz tytułu, stopka, lista obiektów, właściwości i pasek kamery, a płaszczyzna robocza z siatką i kostka widoku zostają. [[Ctrl]]+[[Alt]]+[[F]] włącza {{ui:viewMode.presentation}}: zostaje sam model, bez płaszczyzny roboczej i zaznaczenia, a przeglądarka wypełnia ekran, by pokazać projekt albo zrobić czysty zrzut ekranu. Ten sam klawisz, [[Esc]] lub przycisk w prawym górnym rogu przywraca wszystko jak było; oba są też w wyszukiwarce poleceń. Działają też w otwartym szkicu: w podglądzie rysujesz dalej, a [[Esc]] kończy najpierw linię, narzędzie i zaznaczenie, a dopiero potem widok; prezentacja pokazuje sam rysunek, który można przesuwać i powiększać, bez obrotu. W prezentacji [[T]] lub przycisk {{ui:viewMode.turntable}} powoli obraca widok wokół modelu, do pokazania go lub krótkiego nagrania ekranu; przeciąganie myszą go zatrzymuje.
+
+![Tryb podglądu: zostaje tylko płaszczyzna robocza z siatką, kostka widoku i model, a w prawym górnym rogu przycisk Wyjdź z podglądu.](shot:preview-mode)
 
 ## Twoja pierwsza część
 

@@ -16,7 +16,7 @@ Bővebben: [Hol vannak a terveid](chapter:files-and-saving#hol-vannak-a-terveid)
 
 ### Eltűntek a terveim. Mi történt?
 
-A tervek egy számítógép egyetlen böngészőjében vannak. Eltűnnek, ha a böngészőben törölték az oldal adatait, és másik böngészőben vagy másik számítógépen nem jelennek meg. A Safari Macen, iPhone-on és iPaden hét látogatás nélküli nap után törli egy oldal adatait, kivéve, ha a layerling alkalmazásként van telepítve. Ha van biztonsági mentésed, a kezdőlapon a {{ui:dashboard.restoreBackup}} visszahozza a terveket a mappáikkal és képeikkel együtt. Ha egy terv kártyája még megvan, de a tartalma eltűnt, a layerling nem nyitja meg üresen, így semmi sem mentődik rá; hozza vissza a(z) {{ui:dashboard.restoreBackup}} vagy a(z) {{ui:backups.title}} segítségével. Ha tervek elvesztették a tartalmukat, a(z) {{ui:dashboard.backupAll}} mentés előtt felsorolja őket, a biztonsági mentések mappája pedig változatlan marad, hogy egy régebbi mentés, amely még tartalmazza őket, ne íródjon felül.
+A tervek egy számítógép egyetlen böngészőjében vannak. Eltűnnek, ha a böngészőben törölték az oldal adatait, és másik böngészőben vagy másik számítógépen nem jelennek meg. A Chrome ezt minden alkalommal megteszi, amikor az összes ablaka bezárul, a telepített alkalmazásban is, ha be van állítva, hogy bezáráskor törölje a webhelyadatokat; ezt a `chrome://settings/content/siteData` oldalon kapcsolhatod ki. Ilyenkor a téma és a többi beállítás is visszaáll az alapértékre. A Safari Macen, iPhone-on és iPaden hét látogatás nélküli nap után törli egy oldal adatait, kivéve, ha a layerling alkalmazásként van telepítve. Ha van biztonsági mentésed, a kezdőlapon a {{ui:dashboard.restoreBackup}} visszahozza a terveket a mappáikkal és képeikkel együtt. Ha egy terv kártyája még megvan, de a tartalma eltűnt, a layerling nem nyitja meg üresen, így semmi sem mentődik rá; hozza vissza a(z) {{ui:dashboard.restoreBackup}} vagy a(z) {{ui:backups.title}} segítségével. Ha tervek elvesztették a tartalmukat, a(z) {{ui:dashboard.backupAll}} mentés előtt felsorolja őket, a biztonsági mentések mappája pedig változatlan marad, hogy egy régebbi mentés, amely még tartalmazza őket, ne íródjon felül.
 
 Bővebben: [A terveid, a te biztonsági mentésed](chapter:files-and-saving#a-terveid-a-te-biztonsagi-mentesed)
 
@@ -62,6 +62,12 @@ A beállítások ablakában tett változtatások a nyitott tervre vonatkoznak. H
 
 Bővebben: [A beállítások ablaka](chapter:view-and-workplane#a-beallitasok-ablaka)
 
+### Hogyan használhatom újra az alkatrészeket más tervekben?
+
+Amit sok tervbe be szeretnél tenni, azt mentsd a {{ui:myShapes.title}} közé: jelöld ki, nyisd meg az alakzattárat, és kattints erre: {{ui:myShapes.saveSelection}}. Ezután bármelyik tervbe egy kattintással vagy húzással beteheted. Ha a kijelölt részekből inkább külön terv legyen, amelyből valami újat kezdesz, használd ezt: {{ui:newFromSelection.command}}; a megnyitott terv nem változik.
+
+Bővebben: [Saját alakzatok](chapter:shapes#sajat-alakzatok), [Új terv a kijelölésből](chapter:shapes#uj-terv-a-kijeloelesbol)
+
 ### Hogyan térhetek vissza egy korábbi állapothoz?
 
 A visszavonás lépésről lépésre halad visszafelé. Az előzménynézet egy csúszkával minden lépést megmutat anélkül, hogy a tervet módosítaná, és bármelyikből új tervet tud készíteni. Ha a ma reggeli vagy a múlt heti állapot kell, a korábbi változatok listája egy régi változatot új tervként nyit meg, a jelenlegit pedig úgy hagyja, ahogy van.
@@ -90,7 +96,7 @@ Bővebben: [Telepítés alkalmazásként](chapter:offline-and-install#telepites-
 
 ### Működik a layerling internet nélkül?
 
-Igen, az első látogatás után hálózat nélkül is elindul, legjobb alkalmazásként telepítve. Egy dolog csak akkor töltődik be, amikor először szükség van rá: a CAD-mag az első STEP-exporthoz, körülbelül 22 MB.
+Igen, az első látogatás után hálózat nélkül is elindul, legjobb alkalmazásként telepítve – amint az offline másolat a háttérben eltárolódott, a CAD-mag is a gépeden marad. Csak a japán és kínai karakterkészletek, valamint az útmutató képei töltődnek le szükség esetén.
 
 Bővebben: [Telepítés alkalmazásként](chapter:offline-and-install#telepites-alkalmazaskent)
 
@@ -114,7 +120,7 @@ Bővebben: [A nézetsáv](chapter:view-and-workplane#the-view-bar)
 
 ### A 3D egeremet nem ismeri fel, vagy fordítva forgat. Mit tehetek?
 
-Chrome-ban vagy Edge-ben nyisd meg a beállításokat, a(z) {{ui:workspace.controls}} alatt kattints a(z) {{ui:workspace.spaceMouseConnect}} gombra, és válaszd ki az eszközt; ezt csak egyszer kell megtenned. Egyes 3D-egereket a böngésző játékvezérlőként is megtalál: ilyenkor a layerling használatba veszi az egeret, amint megmozdítod a kupakot, kattintás nélkül. A fordítva működő irányt a gomb alatt jelöld be; a két mód külön jegyzi meg a bejelöléseket. Az egér további gombjait a program nem használja.
+Chrome-ban vagy Edge-ben nyisd meg a beállításokat, a(z) {{ui:workspace.controls}} alatt kattints a(z) {{ui:workspace.spaceMouseConnect}} gombra, és válaszd ki az eszközt; ezt csak egyszer kell megtenned. Egyes 3D-egereket a böngésző játékvezérlőként is megtalál: ilyenkor a layerling használatba veszi az egeret, amint megmozdítod a kupakot, kattintás nélkül. A fordítva működő irányt a gomb alatt jelöld be; a két mód külön jegyzi meg a bejelöléseket. Az egér további gombjait a program nem használja. Firefoxban és Safariban, vagy a 3Dconnexion illesztőprogramjával, a 3DxWare-rel inkább ezt jelöld be: {{ui:workspace.spaceMouse3dx}}. Ekkor a 3DxWare mozgatja a nézetet minden böngészőben, az egér gombjai pedig layerling-parancsokat futtathatnak, amelyeket a 3DxWare beállításaiban adhatsz meg.
 
 Bővebben: [Mozgás a jelenetben](chapter:view-and-workplane#moving-around)
 
@@ -123,6 +129,30 @@ Bővebben: [Mozgás a jelenetben](chapter:view-and-workplane#moving-around)
 A Felül mindig úgy fordítja a nézetet, hogy a tálca eleje legyen alul. Ha előtte hátulról vagy oldalról néztél, a terv ehhez körbefordul. Ha azt szeretnéd, hogy a nézet úgy maradjon elfordítva, ahogy áll, nyisd meg a beállításokat, és a(z) {{ui:workspace.appearance}} alatt kapcsold be: {{ui:workspace.viewCubeKeepsTurn}}. Ekkor a Felül és az Alul, valamint az [[5]] és [[6]] billentyű egyenesen lefelé vagy felfelé néz, és megtartja az elfordítást a legközelebbi negyed fordulatra kerekítve.
 
 Bővebben: [Megjelenés: a nézet](chapter:view-and-workplane#appearance-the-view)
+
+### A nézetkocka oldalára kattintva rögzül a nézet. Hogyan forgathatom szabadon?
+
+Ha a {{ui:workspace.viewCubeLocksSideView}} be van kapcsolva (alapból nincs), a nézetkocka egy oldalára kattintva vagy az [[1]]–[[6]] billentyűkkel a nézet laposan rögzítve marad azon az oldalon, amíg az [[Esc]] gombbal, a kockán lévő lakattal vagy ugyanazzal az oldallal fel nem oldod. Ha inkább rögtön szabadon forgatnád a nézetet, nyisd meg a beállításokat, és a {{ui:workspace.appearance}} alatt kapcsold ki a {{ui:workspace.viewCubeLocksSideView}} opciót. A böngésző minden tervére érvényes.
+
+Bővebben: [Megjelenés: a nézet](chapter:view-and-workplane#appearance-the-view)
+
+### Miért villódzik két egy síkban lévő felület, vagy hogyan látom, hogy két felület egy síkban van?
+
+Nyisd meg a beállításokat, és keresd meg a {{ui:workspace.appearance}} alatt a {{ui:workspace.flushFaces}} lehetőséget. Alapértelmezetten {{ui:workspace.flushFacesHatch}} álláson van, amely megakadályozza az egy síkban lévő felületek villódzását, és nyugodt átlós sraffozással jelöli a kijelölt testek átfedő sík felületeit a többi látható testhez képest (a 20 000 háromszög feletti nagyon finom hálók kimaradnak). Válaszd a {{ui:workspace.flushFacesCalm}} módot, ha jelölések nélküli nyugodt nézetet szeretnél, vagy a {{ui:workspace.flushFacesFlicker}} módot a korábbi villódzás visszakapcsolásához (amely videókártyától és böngészőtől függően eltérő).
+
+Bővebben: [Megjelenés: tengelynyilak és élvonalak](chapter:view-and-workplane#appearance-axis-arrows-and-edge-lines)
+
+### A méretek vagy a fogantyúk eltakarják a kis alkatrészemet. Hogyan rejthetem el őket?
+
+A [[Q]] elrejti a méreteket, a [[Shift+Q]] a kijelölés körüli fogantyúkat; ugyanaz a billentyű visszahozza őket. A nyílbillentyűk és a húzás közben is működnek, a [[V]] nyomva tartása pedig egy pillanatra mindent megmutat. Ha többet rejtenél el, például a rácsot vagy a segédvonalakat, használd a nézetsávon a(z) {{ui:detail.title}} menüt.
+
+Bővebben: [Részletesség](chapter:view-and-workplane#reszletesseg)
+
+### Áthelyezhetem az eszközpaneleket vagy a menüket egy második monitorra?
+
+Nem. Mivel a layerling böngészőben fut, nem pedig natív asztali alkalmazásként, a böngészők nem engedik a panelek kihúzását a böngészőablakon kívülre egy másik képernyőre, és a visszaélések miatt korlátozzák a felugró és külön ablakokat – ráadásul minden böngésző másképp kezeli ezeket. Az interaktív menük külön böngészőablakba helyezése megakadályozná az alakzatok munkasíkra húzását is, elvenné a billentyűzetfókuszt a gyorsbillentyűktől, és böngészőfüggő hibákat okozna. Két monitorhoz használd a nézetsávon a {{ui:camera.secondView}} gombot, amely a terv második 3D-s nézetét nyitja meg saját ablakban; a főablakon belül az eszközpanelek szabadon mozgathatók vagy összecsukhatók, hogy hely maradjon a munkasíknak.
+
+Bővebben: [Második nézet saját ablakban](chapter:view-and-workplane#masodik-nezet-sajat-ablakban)
 
 ## MI
 
@@ -158,7 +188,7 @@ Bővebben: [Antigravity](chapter:ai-with-mcp#antigravity)
 
 ### Hogyan frissül a saját példányom?
 
-Ha a „Start layerling” parancsikonnal indítod, minden indításkor letölti a legújabb verziót, az MCP-szerverrel együtt. Ha másképp indult, például az MI indította `npm run dev` paranccsal, akkor úgy marad, ahogy van: ezután a parancsikonnal indítsd, vagy kérd meg az MI-t, hogy frissítse a layerlinget (`git pull` és `npm install`), és indítsa újra. Utána az MI-klienst is indítsd újra, hogy lássa az új eszközöket. Amíg a layerling még fut, a parancsikon csak újra megnyitja: előbb zárd be a „layerling server” ablakot. A parancsikon által megnyitott ablak megmondja, frissített-e, vagy miért hagyta ki a frissítést, például mert a mappában fájlok változtak. A kiadási megjegyzések zip-fájljára nincs szükséged.
+Ha a „Start layerling” parancsikonnal indítod, minden indításkor letölti a legújabb verziót, az MCP-szerverrel együtt. Ha másképp indult, például az MI indította `npm run dev` paranccsal, akkor úgy marad, ahogy van: ezután a parancsikonnal indítsd, vagy kérd meg az MI-t, hogy frissítse a layerlinget (`git pull` és `npm install`), és indítsa újra. Utána az MI-klienst is indítsd újra, hogy lássa az új eszközöket. Amíg a layerling még fut, a parancsikon csak újra megnyitja: előbb zárd be a „layerling server” ablakot. A parancsikon által megnyitott ablak megmondja, frissített-e, vagy miért hagyta ki a frissítést, például mert a mappában fájlok változtak. Ha a verziót úgy tartanád meg, ahogy van, és kihagynád a frissítést, hozz létre egy üres no-update.txt fájlt a layerling mappában; töröld, ha újra frissítéseket szeretnél. A kiadási megjegyzések zip-fájljára nincs szükséged.
 
 Bővebben: [Beállítás](chapter:ai-with-mcp#beallitas)
 
@@ -184,25 +214,25 @@ Bővebben: [Mentett előzmények](chapter:view-and-workplane#mentett-elozmenyek)
 
 ### Mit tegyek, ha betelt a böngésző tárhelye?
 
-Ne zárd be és ne töltsd újra a lapot: a legújabb változtatásaid csak ott vannak meg. Először őrizz meg egy másolatot .lyl-exporttal. Aztán szabadíts fel helyet: törölj lépéseket az előzménynézetben, távolítsd el a már nem szükséges terveket, vagy mentsd el őket, és töröld.
+Ne zárd be és ne töltsd újra a lapot: a legújabb változtatásaid csak ott vannak meg. Először őrizz meg egy másolatot .lyl-exporttal. A szerkesztő piros üzenetében erre szolgál a(z) {{ui:notice.designNotSavedSaveCopy}} gomb: letölti a tervet úgy, ahogy most van, az előzmények nélkül, és akkor is működik, ha a tárhely betelt. Aztán szabadíts fel helyet: törölj lépéseket az előzménynézetben, távolítsd el a már nem szükséges terveket, vagy mentsd el őket, és töröld.
 
 Bővebben: [A terveid, a te biztonsági mentésed](chapter:files-and-saving#a-terveid-a-te-biztonsagi-mentesed)
 
 ### Nem mentődik a terv, pedig a tárhely szinte üres. Mit tegyek?
 
-Ilyenkor a böngésző tárhelye a layerling.com számára megsérült: minden írást elutasít, pedig van hely, és sem a tervek törlése, sem egy frissítés nem segít. Először mentsd el a terveidet: ezt .lyl-exporttal, a többit a kezdőlapon a(z) {{ui:dashboard.backupAll}} gombbal. Aztán töröld a layerling.com webhelyadatait a böngésző beállításaiban (Chrome-ban: `chrome://settings/content/all`; ez a telepített alkalmazásra is vonatkozik), nyisd meg újra a layerlinget, és hozz vissza mindent a(z) {{ui:dashboard.restoreBackup}} gombbal. Ha az üzenet visszatér, nézd meg, mennyi szabad hely maradt a lemezen. A piros üzenet a jobb felső nyíllal kis sávvá hajtható össze, és a címsoránál fogva áthelyezhető.
+Ilyenkor a böngésző tárhelye a layerling.com számára valószínűleg megsérült: minden írást elutasít, pedig van hely, és sem a tervek törlése, sem egy frissítés nem segít. Először mentsd el a terveidet: ezt .lyl-exporttal, a többit a kezdőlapon a(z) {{ui:dashboard.backupAll}} gombbal. Aztán töröld a layerling.com webhelyadatait a böngésző beállításaiban (Chrome-ban: `chrome://settings/content/all`; ez a telepített alkalmazásra is vonatkozik), nyisd meg újra a layerlinget, és hozz vissza mindent a(z) {{ui:dashboard.restoreBackup}} gombbal. Ha az üzenet visszatér, nézd meg, mennyi szabad hely maradt a lemezen. A piros üzenet a jobb felső nyíllal kis sávvá hajtható össze, és a címsoránál fogva áthelyezhető.
 
 Bővebben: [A terveid, a te biztonsági mentésed](chapter:files-and-saving#a-terveid-a-te-biztonsagi-mentesed)
 
 ### Mekkora lehet egy terv?
 
-Nincs egyetlen szám; attól függ, hol van a terv. A böngészőben a böngésző szabja meg a határt, nem a layerling: a Chrome és az Edge a lemez akár 60 %-át is engedi egy oldalnak, ez általában sok gigabájt az összes tervednek együtt. Egy terv .lyl-ként vagy egy darabban mentve tömörítve legfeljebb 512 MB, kicsomagolva 1 GB lehet, egy importált háló pedig nagyjából 3,3 millió háromszög. A saját szervereden futó szervertárolóval szintén 512 MB tervenként. Egy tervet főleg az előzményei tesznek naggyá, mert minden lépés megtartja a hálóit.
+Nincs egyetlen szám; attól függ, hol van a terv. A böngészőben a böngésző szabja meg a határt, nem a layerling: a Chrome és az Edge a lemez akár 60 %-át is engedi egy oldalnak, ez általában sok gigabájt az összes tervednek együtt. Egy terv .lyl-ként vagy egy darabban mentve tömörítve legfeljebb 512 MB, kicsomagolva 1 GB lehet, egy importált háló pedig nagyjából 3,3 millió háromszög. A saját szervereden futó szervertárolóval szintén 512 MB tervenként. Egy tervet főleg az előzményei tesznek naggyá, mert minden lépés megtartja a hálóit. Az ablak alján, középen lévő kis sáv mutatja, milyen közel van ehhez a terved: zöldből sárgán és narancson át pirosig telik, ha rámutatsz, megmondja az előzmények méretét és a böngésző tárhelyének telítettségét, egy kattintás pedig megnyitja az előzmények lépéseit a méretükkel.
 
 Bővebben: [Biztonsági mentés és továbbadás](chapter:files-and-saving#biztonsagi-mentes-es-tovabbadas)
 
 ### Túl nagy a tervem a mentéshez. Mit tegyek?
 
-Az előzményei és a hálói együtt túl sok helyet foglalnak. A layerling már kevesebb előzménylépéssel is megpróbálta, mielőtt ezt jelezte. Töröld az előzményeket az előzménynézetben, egyszerűsítsd a legnehezebb importált hálókat, vagy ments .lyl-t csak a jelenlegi állapottal. A szerkesztő piros üzenetében ott a {{ui:historyView.delete}} gomb, így ehhez nem kell megnyitnod az előzménynézetet. Ha az üzenet azt mondja, hogy egy objektum túl nagy, akkor egyetlen háló vagy egy importált fájl több, mint amennyi egy projektfájlba belefér: ilyenkor nem az előzmények vannak útban, és csak a háló egyszerűsítése vagy az objektum eltávolítása segít.
+Az előzményei és a hálói együtt túl sok helyet foglalnak. A korlát 64 MB a projekt egyszerű szöveges adataira, tömörítés előtt; nem a lemezen lévő fájl mérete, amely tömörítve legfeljebb 512 MB lehet. A szöveget egy darabban kell beolvasni a böngészőlapba és objektumokká alakítani, ami a méretének többszörösét foglalja el a memóriában, egy böngészőlap pedig csak néhány GB-ot kap, bármennyi RAM is van a számítógépben. A layerling már kevesebb előzménylépéssel is megpróbálta, mielőtt ezt jelezte. Töröld az előzményeket az előzménynézetben, egyszerűsítsd a legnehezebb importált hálókat, vagy ments .lyl-t csak a jelenlegi állapottal. A szerkesztő piros üzenetében ott a {{ui:historyView.delete}} gomb, így ehhez nem kell megnyitnod az előzménynézetet. Ha az üzenet azt mondja, hogy egy objektum túl nagy, akkor egyetlen háló vagy egy importált fájl több, mint amennyi egy projektfájlba belefér: ilyenkor nem az előzmények vannak útban, és csak a háló egyszerűsítése vagy az objektum eltávolítása segít.
 
 Bővebben: [Biztonsági mentés és továbbadás](chapter:files-and-saving#biztonsagi-mentes-es-tovabbadas) és [Importált háló egyszerűsítése](chapter:files-and-saving#importalt-halo-egyszerusitese)
 
@@ -252,7 +282,7 @@ Bővebben: [A nyomtatás ellenőrzése](chapter:printing#a-nyomtatas-ellenorzese
 
 ### Hogyan importáljak helyesen egy SVG-t?
 
-Az SVG 4 mm magas vázlattestként érkezik, és a pontjai vázlatmódban módosíthatók. Importálás előtt írd be az importablakba a szélességet milliméterben; szám nélkül megtartja a saját méretét. Az önmagukat keresztező körvonalakból nem lehet test, ezért kimaradnak, és a program megszámolja őket: a rajzprogramban egyesítsd az átfedő darabokat, zárd be a körvonalakat, majd importáld újra. Ha a körvonalakból nem épül pontos test, az SVG hálóként érkezik, és a szerkesztő ezt jelzi: a hálónak nincs kitöltési beállítása és nincs {{ui:nameTag.makeLayers}}.
+Az SVG 4 mm magas vázlattestként érkezik, és a pontjai vázlatmódban módosíthatók. Importálás előtt írd be az importablakba a szélességet milliméterben; szám nélkül megtartja a saját méretét. Az önmagukat keresztező körvonalakból nem lehet test, ezért kimaradnak, és a program megszámolja őket: a rajzprogramban egyesítsd az átfedő darabokat, zárd be a körvonalakat, majd importáld újra. Ha a körvonalakból nem épül pontos test, az SVG hálóként érkezik, és a szerkesztő ezt jelzi: a hálónak nincs kitöltési beállítása és nincs {{ui:nameTag.makeLayers}}. A szöveget előbb alakítsd görbékké a rajzprogramban: a szövegként maradt betűket a program nem olvassa be.
 
 Bővebben: [Importálás](chapter:files-and-saving#importalas)
 
@@ -260,11 +290,11 @@ Bővebben: [Importálás](chapter:files-and-saving#importalas)
 
 A többszínű SVG színenként egy testként érkezik, ezért a kitöltése nem állítható be egyszerre mindegyiknek. Jelöld ki az összes részét, és kattints a nézetsávon erre: {{ui:camera.sketchFromOutline}}. A felülről látott közös körvonaluk új vázlat lesz, és ez testet készít belőle: {{ui:sketch.finishSketch}}. A tulajdonságaiban a(z) {{ui:prop.sketchSilhouette}} kihagyja a lyukakat, a(z) {{ui:prop.sketchFill}} {{ui:prop.sketchFill.outside}} pedig külső vonallá teszi. A színes részek változatlanok maradnak.
 
-Bővebben: [Importálás](chapter:files-and-saving#importalas)
+Bővebben: [Kitöltés és sziluett](chapter:sketches#kitoeltes-es-sziluett)
 
 ### Hogyan tehetek tömörré egy üreges importált modellt?
 
-A fallal és üres belsővel exportált modell két felületből áll: a külső és a belső héjból. Jelöld ki, és kattints a(z) {{ui:inspector.separateParts}} gombra (a jobb gombos menüben is megtalálod): a belső héj önálló testté válik. Jelöld ki és told ki: a külső héj tömör testként marad meg. Vágásra nincs szükség.
+A fallal és üres belsővel exportált modell két felületből áll: a külső és a belső héjból. Jelöld ki, és kattints a(z) {{ui:inspector.separateParts}} gombra (a jobb gombos menüben is megtalálod): a belső héj önálló testté válik. Jelöld ki és töröld ki: a külső héj tömör testként marad meg. Vágásra nincs szükség.
 
 Bővebben: [Részek szétválasztása](chapter:solids-and-holes#reszek-szetvalasztasa)
 
@@ -296,11 +326,11 @@ Az STL, az OBJ és a 3MF csak háromszögeket hoz magával, az éleszközök ped
 
 Bővebben: [Importált háló pontossá tétele](chapter:files-and-saving#importalt-halo-pontossa-tetele)
 
-### Miért vannak a körminta másolatai ilyen messze egymástól?
+### Hogyan törhetem le vagy kerekíthetem le a nyílások peremét felületi textúrájú vagy sűrű hálójú testen?
 
-A körminta a másolatokat egy középpont körül forgatja, és a darab távolsága ettől a ponttól a sugár. Ha nem adsz meg forgatási pontot, a középpont a lap közepe. A középtől távol álló darab ezért nagy kört kap. Szoros gyűrűhöz állítsd a minta {{ui:array.centerX}} és {{ui:array.centerY}} mezőjét a darab saját helyére, vagy a minta megnyitása előtt kattints a darab egy lapjára a {{ui:editor.tool.rotationPivot}} paranccsal.
+A {{ui:inspector.surfaceTexture}} sűrű háromszöghálóvá alakítja az alakzatot a {{ui:editor.tool.chamfer}} és a {{ui:editor.tool.fillet}} 4 000 háromszöges határa fölött, a {{ui:editor.tool.simplify}} 4 000 háromszögre pedig tönkretenné a finom bordákat vagy mintákat. Vigye fel inkább a textúrát utoljára: bontsa fel a csoportot, a {{ui:inspector.surfaceRemove}} ([[Alt+X]]) gombbal állítsa vissza a sima pontos alakzatot, csoportosítsa a furatokkal, alkalmazza a peremekre a {{ui:editor.tool.chamfer}} vagy {{ui:editor.tool.fillet}} eszközt, majd a legvégén tegye vissza a {{ui:inspector.surfaceTexture}} mintát (hagyja kikapcsolva a {{ui:inspector.surfaceInside}} opciót, vagy a {{ui:inspector.surfaceFacesPick}} segítségével csak a külső falakat válassza ki). Importált STL-hálón helyezzen egy furatnak állított {{ui:shape.cylinder}} elemet a nyílás tetejével egy síkba a letörés magasságával, a {{ui:inspector.taper}} alatt kapcsolja be a {{ui:inspector.keepProportions}} lehetőséget, állítsa a {{ui:prop.topWidth}} értékét a letörés kétszeresével nagyobbra a {{ui:prop.bottomWidth}} értékénél, és csoportosítson a 45°-os élletörés közvetlen kivágásához.
 
-Továbbiak: [Ismétlés: sor és kör](chapter:select-and-arrange#ismetles-sor-es-koer)
+Bővebben: [Felületi textúra](chapter:shapes#felueleti-textura) és [Élek letörése és lekerekítése](chapter:edges-and-hollowing#elek-letoerese-es-lekerekitese)
 
 ## Csoportok, lyukak és méretek
 
@@ -312,7 +342,7 @@ Bővebben: [Csoport átméretezése: a lyukak és kis részek megmaradnak](chapt
 
 ### Miért marad kerek a hengerem, ha az egyik oldalát húzom?
 
-A hengernek egyetlen átmérője van, ezért minden fogantyú egyszerre változtatja mindkét oldalt, akár be van kapcsolva a(z) {{ui:inspector.keepProportions}}, akár nem. Oválishoz jelöld ki a hengert, és a tulajdonságai között kattints a(z) {{ui:inspector.makeEllipse}} gombra: {{ui:shape.ellipse}} lesz belőle, ugyanaz a test, amelynek hosszát és szélességét ezután külön állítod be. Letöréssel, lekerekítéssel vagy fallal ellátott, illetve elforgatott vagy csoportosított henger így nem alakítható át; ezekhez eleve a(z) {{ui:shape.ellipse}} alakzatot használd.
+A hengernek egyetlen átmérője van, ezért minden fogantyú egyszerre változtatja mindkét oldalt, akár be van kapcsolva a(z) {{ui:inspector.keepProportions}}, akár nem. Oválishoz jelöld ki a hengert, és a tulajdonságai között kattints a(z) {{ui:inspector.makeEllipse}} gombra: {{ui:shape.ellipse}} lesz belőle, ugyanaz a test, amelynek hosszát és szélességét ezután külön állítod be. Letöréssel, lekerekítéssel vagy fallal ellátott, rátekert, szeletelt vagy csoportosított, illetve már hálóvá alakított henger így nem alakítható át; ezekhez eleve a(z) {{ui:shape.ellipse}} alakzatot használd.
 
 Bővebben: [Az alakzat beállításai](chapter:shapes#az-alakzat-beallitasai)
 
@@ -328,11 +358,31 @@ Egy csoportban a furatok minden olyan tömör testet kivágnak a csoportból, am
 
 Bővebben: [Csoportosítás](chapter:solids-and-holes#csoportositas)
 
+### Miért nem tudok felbontani egy csoportot?
+
+A csoport vagy köteg zárolva van, vagy az alakja zárolva van (a beállítások tetején világít a lakat vagy a pajzs, és a fogantyúk mellett is látszik a lakat). Oldd fel a [[Ctrl]]+[[L]] billentyűvel (vagy az alak zárolását a [[Ctrl]]+[[Shift]]+[[L]] billentyűvel), illetve kattints a lakatra vagy pajzsra a beállításokban vagy az objektumlistában; ezután a {{ui:editor.tool.ungroup}} ([[Ctrl]]+[[Shift]]+[[G]]) és a {{ui:inspector.separateParts}} újra működik.
+
+Ha egy csoport darabolását, méretezését vagy szerkesztését elutasítja a program egy benne lévő elem nevével, akkor annak az elemnek zárolva van az alakja (a pajzsa látható, ha kibontod a csoportot az objektumlistában). Jelöld ki a csoportot, és nyomd meg a [[Ctrl]]+[[Shift]]+[[L]] kombinációt vagy kattints a pajzsára, így egyszerre oldod fel a csoportot és a benne lévő összes alakzárral védett elemet.
+
+Bővebben: [Csoportosítás](chapter:solids-and-holes#csoportositas)
+
 ### Hogyan módosíthatok egyetlen részt egy csoporton belül?
 
 Jelöld ki a csoportot, és nyomd meg az [[E]] billentyűt, vagy kattints rá duplán. A részek ekkor külön vannak, és módosíthatók; a befejezéskor a csoport újraépül. Az egész csoportra tett lekerekítések és letörések az újraépítéskor elvesznek.
 
 Bővebben: [Csoport szerkesztése](chapter:solids-and-holes#csoport-szerkesztese)
+
+### Összekapcsolhatom a másolatokat, hogy az egyik módosítása mindet módosítsa?
+
+Nem, és ez szándékos. A layerling úgy működik, mint a Tinkercad: amit látsz, az van, és egy alkatrész módosítása soha nem módosít titokban egy másikat. A layerling nem parametrikus CAD-program, és nem is akar az lenni. Az alkatrészek közötti kapcsolatok szinte minden eszközben kérdéseket vetnének fel (lyukak csoportokban, tükrözés, csak egy másolat lekerekítése, exportálás), nehezebbé tennék a layerling használatát, főleg kezdőknek, és megépítésük és karbantartásuk nagyon sok munka lenne. Ha sok másolatot akarsz egyszerre módosítani, jelöld ki mindet: a beállításaikban megadott méret mindegyikre érvényes, és mindegyik a helyén marad.
+
+Bővebben: [Több rész módosítása egyszerre](chapter:select-and-arrange#toebb-resz-modositasa-egyszerre)
+
+### Miért nem hat az védett zóna, ha a fogantyúkkal méretezek át egy alkatrészt?
+
+A védett zóna csak azokkal a parancsokkal hat, amelyek az alkatrészt a zóna körül méretezik át vagy alakítják: {{ui:scalePercent.title}} (kattints az alkatrészre jobb gombbal), nyújtás és {{ui:inspector.deformKeepingZones}} szűkítéshez, csavaráshoz vagy döntéshez. Ha egy fogantyút húzol vagy méretet gépelsz be, a layerling mint mindig az egész alkatrészt méretezi át, és a zónának nincs hatása. Ellenőrizd azt is, hogy a zóna átfedi-e az alkatrészt, és hogy a zóna tulajdonságaiban be van-e jelölve a(z) {{ui:inspector.keepShapeZone}}.
+
+Bővebben: [Méretezés százalékban](chapter:select-and-arrange#meretezes-szazalekban)
 
 ### Hogyan hozhatok vissza egy részt egy korábbi állapotból?
 
@@ -342,9 +392,15 @@ Bővebben: [Visszatekintés: az előzménynézet](chapter:select-and-arrange#vis
 
 ### Hogyan teszek lyukat egy háromszög közepére?
 
-Az {{ui:editor.tool.align}} az alakzatot körülvevő keret szerint igazít középre. Háromszögnél ennek a keretnek a közepe nem az a pont, amely mindhárom csúcstól egyforma messze van, pedig oda való a tengely vagy a csavar. Három egyenlő oldalú {{ui:shape.polygon}} esetén: igazítsd a lyukat az {{ui:editor.tool.align}} eszközzel balról jobbra és elölről hátra középre, majd told el a(z) {{ui:prop.length}} hatodával az egyenes oldal felé, amely a(z) {{ui:prop.width}} mentén fut. Ezt még a háromszög elforgatása előtt tedd meg. A három oldal akkor egyenlő, ha a(z) {{ui:prop.length}} a(z) {{ui:prop.width}} 0,866-szorosa: 30 mm szélességnél a hossz 25,98 mm, és a lyuk 4,33 mm-t mozdul.
+Az {{ui:editor.tool.align}} a háromoldalú {{ui:shape.polygon}} alakzatot már eleve a természetes geometriai középpontjára igazítja — arra a pontra, amely mindhárom csúcstól egyforma messze van, és ahová a tengely vagy a csavar való. Igazítsd a lyukat az {{ui:editor.tool.align}} eszközzel balról jobbra és elölről hátra középre, és extra eltolás nélkül pontosan középre kerül. A(z) {{ui:shape.polygon}} három oldala akkor egyenlő, ha a(z) {{ui:prop.length}} a(z) {{ui:prop.width}} 0,866-szorosa: 30 mm szélességnél a hossz 25,98 mm.
 
 Bővebben: [Alakzatok elhelyezése és beállítása](chapter:shapes#alakzat-hozzaadasa)
+
+### Miért vékonyak és szaggatottak a vázlatom vonalai, és miért nem lesz belőlük test?
+
+A {{ui:sketch.group.draw}} csoportban be van kapcsolva a {{ui:sketch.construction}}: az új vonalak ilyenkor segédvonalak, vékonyan és szaggatottan rajzolódnak, és soha nem részei a testnek. Kapcsold ki a gombjával vagy a [[6]] billentyűvel (amíg nem rajzolsz vonalat). Egy már megrajzolt vonal újra normál lesz, ha rákattintasz, és a {{ui:sketch.makeSolid}} lehetőséget választod; több vonalnál előbb húzz köréjük keretet a {{ui:sketch.select}} eszközzel. Ezután zárd be a körvonalat, és kattints a {{ui:sketch.finishSketch}} gombra.
+
+Bővebben: [Segédvonalak](chapter:sketches#segedvonalak)
 
 ### Milyen magas a vázlatból készült test, és hogyan változtathatom meg?
 
@@ -370,6 +426,48 @@ A {{ui:editor.tool.hollow}} a falaknak és az aljnak ugyanazt a vastagságot adj
 
 Bővebben: [Lap kitolása vagy benyomása](chapter:select-and-arrange#lap-kitolasa-vagy-benyomasa)
 
+### Miért vannak a körminta másolatai ilyen messze egymástól?
+
+A körminta a másolatokat egy középpont körül forgatja, és a darab távolsága ettől a ponttól a sugár. Ha nem adsz meg forgatási pontot, a középpont a lap közepe. A középtől távol álló darab ezért nagy kört kap. Szoros gyűrűhöz állítsd a minta {{ui:array.centerX}} és {{ui:array.centerY}} mezőjét a darab saját helyére, vagy a minta megnyitása előtt kattints a darab egy lapjára a {{ui:editor.tool.rotationPivot}} paranccsal.
+
+Továbbiak: [Ismétlés: sor és kör](chapter:select-and-arrange#ismetles-sor-es-koer)
+
+### Hogyan választhatom ki, hogy kettévágáskor melyik fél kapja a csapokat?
+
+A {{ui:split.connectors.plugs}}, {{ui:split.connectors.lip}} és {{ui:split.connectors.dovetail}} kötéseknél a csapok, a perem vagy a csapnyelv mindig a vágósík nyila mögötti félre (a mínusz félre) kerülnek, a furatok, a mélyedés vagy a horony pedig arra a félre, amerre a nyíl mutat (a plusz félre). Kattints a {{ui:split.swapSides}} gombra a {{ui:split.title}} ablakban a sík 180°-os helybeni megfordításához — a két fél szerepet cserél anélkül, hogy a vágás elmozdulna. A fecskefark magától felcseréli őket annál a vágásnál, ahol a mínuszos félben több hornyának van hely, mint a pluszos félben, például egy, a vágás csak egyik oldalán megvastagított alkatrésznél; így minden vágás megtartja a nyelveit.
+
+Bővebben: [Kettévágás](chapter:solids-and-holes#kettevagas)
+
+### Hogyan készítsek tölcsért vagy üreges kúpot?
+
+Vedd elő a(z) {{ui:shape.loft}} alakzatot az alakzatkönyvtárból (itt: {{ui:library.section.vessels}}). Állítsd mindkét körvonalat {{ui:loft.round}} értékre, adj az alsó és a felső végnek saját szélességet és hosszat (a két átmérőd), állítsd be a magasságot és a(z) {{ui:prop.loftWall}} értékét, például 3 mm: a test mindkét végén nyitott csővé válik. A(z) {{ui:prop.loftTopWall}} a felső végnek saját falat ad, a felső vég eltolása és dőlése oldalra dönti, például egy kiöntőcsőrhöz, a(z) {{ui:prop.loftSegments}} pedig azt szabja meg, mennyire lesz kerek.
+
+Bővebben: [Átmenet](chapter:threads-and-mechanics#atmenet)
+
+### Hogyan módosítom a szöveget, miután hengerre tekertem?
+
+A tekerés a szöveget hálóvá égeti, így a szövegbeállításai megszűnnek, és már nem szerkeszthető. Vonja vissza a tekerést a {{ui:editor.tool.undo}} ([[Ctrl]]+[[Z]]) gombbal, módosítsa a lapos szöveget, és tekerje fel újra ugyanazzal az átmérővel; az előzménynézet messzebbre is visszanéz. Biztonság kedvéért tekerés előtt duplikálja a lapos szöveget, és rejtse el a másolatot: így mindig visszatérhet hozzá.
+
+Bővebben: [Hengerre tekerés](chapter:shapes#hengerre-tekeres)
+
+### Nem találok egy alkatrészt. Hol van?
+
+Valószínűleg messze a lemez mellett fekszik. Nyisd meg az objektumlistát ({{ui:editor.tool.showOutliner}} vagy [[Ctrl]]+[[Shift]]+[[O]]), kattints az alkatrészre, és nyomd meg az [[F]] billentyűt: a nézet odaugrik, bármilyen messze van. Ha vissza akarod hozni a lemezre, a beállításaiban a(z) {{ui:inspector.position}} résznél írj 0-t a(z) {{ui:prop.positionX}} és {{ui:prop.positionY}} mezőbe. Ha a neve melletti szem át van húzva, az alkatrész csak rejtett; a szemre kattintva újra megjelenik.
+
+Bővebben: [Az objektumlista](chapter:select-and-arrange#the-object-list)
+
+### Hogyan írjak be mértékegységet vagy százalékot egy méretmezőbe?
+
+Minden hosszúságmező elfogad mértékegységet a szám után (`mm`, `cm`, `m`, `in` vagy `"`, `ft` vagy `'`, `stud`), és átváltja a mező egységére – hüvelyktörtekkel (`1 5/8 in`), több egységgel (`1 ft 2 in`) és összegekkel (`1 in + 3 mm`) együtt. A százalék az aktuális értékre vonatkozik: a `50%` megfelezi, a `110%` egytizeddel növeli, és a `(40+10)%` is működik. A százalékjelet tartalmazó összeg (például `10+10%`) változatlan marad, mert jelenthet 10,1-et vagy 11-et – írj helyette `110%`-ot vagy `10*1.1`-et.
+
+Bővebben: [Formák](chapter:shapes#az-alakzat-beallitasai)
+
+### Hogyan süllyesztek egy szöveget síkba egy másik alkatrészbe?
+
+Helyezd el a szöveget úgy, hogy olyan mélyen nyúljon az alkatrészbe, amilyen mélyen be akarod süllyeszteni, a teteje pedig a felülettel egy síkban legyen. Jelöld ki a szöveget és az alkatrészt, kattints a {{ui:editor.tool.cutOut}} gombra, hagyd a {{ui:cutOut.clearance}} értékét 0-n, és kattints a {{ui:cutOut.apply}} gombra: az alkatrész a betűk alakú zsebet kap, a szöveg pedig síkban marad benne, önálló testként, amelyet más színűre festhetsz vagy más filamentből nyomtathatsz. Egy logó vagy bármely más tömör test ugyanígy működik.
+
+Bővebben: [Egy test kivágása egy másikból](chapter:solids-and-holes#cutting-one-body-out-of-another)
+
 ## Nyomtatás és exportálás
 
 ### STL, 3MF, OBJ vagy STEP: melyiket válasszam?
@@ -378,12 +476,25 @@ A nyomtatóhoz 3MF vagy STL. A 3MF minden testet névvel és színnel ellátott 
 
 Bővebben: [Exportálás](chapter:files-and-saving#exportalas)
 
+### Miért tízszer nagyobb vagy kisebb az STL-em?
+
+Az STL fájlban nincs mértékegység, csak számok. A layerling milliméterben írja őket. Az a program, amely centiméternek olvassa, tízszer nagyobbnak mutatja a modellt. Importáláskor ott válaszd a millimétert, vagy exportálj 3MF-et, amely megadja az egységét. Ha a 3MF is túl nagy, ellenőrizd a mértékegységet a layerlingben: {{ui:scale.centimeters}} beállítással a {{ui:workspace.title}} alatt a 10 valójában 100 mm. Ha egy program a számokat hüvelykként olvassa, a modell 25,4-szer túl nagy lesz: egy 3,5 hüvelyk (88,9 mm) magas alkatrész kb. 90 hüvelykesként érkezik. Ott is millimétert válassz.
+
+Bővebben: [Exportálás](chapter:files-and-saving#exportalas)
+
+### A 3MF-em a szeletelőben egy lapon nyílik meg. Hogyan kapok minden darabnak külön lapot?
+
+A layerling 3MF-je nem hordoz saját lapokat: a Bambu Studio és az OrcaSlicer a lapokat csak a projektbeállításokkal együtt olvassa be egy 3MF-ből, ezek viszont felülírnák a saját nyomtató-, filament- és folyamatprofilodat, ezért az export kihagyja őket. A fájl megnyitása után nyomd meg a szeletelőben az **Arrange** (A) gombot: a nyomtatótér nagy részét kitöltő darabok egyenként kerülnek egy lapra. Vagy válaszd exportáláskor a {{ui:export.plates}} alatt a {{ui:export.platesEach}} lehetőséget: kapsz egy ZIP-et lapónként egy 3MF-fel.
+
+Bővebben: [Exportálás](chapter:files-and-saving#exportalas)
+
 ### Hogyan jutnak el a színeim a szeletelőbe?
 
 Exportálj 3MF-et. Minden test megtartja a színét, a több színnel festett testnél pedig a festés a lapokon marad. A Bambu Studio és az OrcaSlicer megnyitáskor megkérdezi, hogyan rendelje a színeket a filamentjeidhez. Minden test a színe filamentjével érkezik, amelyet a szeletelőben módosíthatsz; a több színű test lapjai a filamentjeikkel is ki vannak festve, így az OrcaSlicer és a rá épülő szeletelők is átveszik ezeket a színeket. Az exportablak a {{ui:export.colors.title}} alatt mutatja a színeket, abban a sorrendben számozva, ahogy a szeletelő 1., 2., 3. … filamentet csinál belőlük: ha a nyomatban felcserélődnek a színek, nézd meg, melyik szám melyik filamentet kapta. Két majdnem egyforma szín mégis két filament lesz; a {{ui:export.colors.merge}} eggyé teszi őket.
 Bármely két másik színt a {{ui:export.colors.combine}} alatt vonhatsz össze: válaszd ki a megszűnő színt és azt, amivé válik. Így eltűnik az a szín is, amelyet szinte mindenhol átfestettél, de az utolsó morzsái mégis külön filamentet kaptak.
+Egy már megnyitott Bambu Studio projektbe importálod a 3MF-et? Ekkor a Bambu Studio megtartja a projekt filamentjeit, és a festett felületeket a fájl számaival festi: a fájlban 2-es filamentként szereplő rózsaszín a projekt 2-es filamentjére kerül. Ezért az exportálás ablakában minden színhez válaszd ki annak a filamentnek a számát, amelyen a nyomtatódban van. A terv megjegyzi ezeket a számokat; az a szám, amelyet egyik szín sem kap, a fájlban nem használt filament lesz, és a(z) {{ui:export.colors.renumber}} visszaállítja a színek sorrendjét.
 
-Ha a szeletelője, például a Creality Print, nem veszi át a különálló testek színeit, jelölje ki az összes alkatrészt, kattintson a {{ui:editor.tool.group}} gombra, kapcsolja be a {{ui:inspector.multicolor}} beállítást ([[Shift+M]]), és exportálja újra 3MF-ként.
+Ha a szeletelője, például a Creality Print, nem veszi át a különálló testek színeit, jelölje ki az összes alkatrészt, kattintson a {{ui:editor.tool.group}} gombra, kapcsolja be a {{ui:inspector.multicolor}} beállítást ([[Shift+M]]), és exportálja újra 3MF-ként. Ha lapos színrétegek vannak egymáson, inkább hagyja őket külön testekként vagy kötegként: csoportnál a szín a szeletelőben átütheti az alatta lévő rétegeket.
 
 Bővebben: [Festés több színben](chapter:shapes#festes-toebb-szinben)
 
@@ -423,8 +534,21 @@ Ha szeretnéd támogatni a projektet, egy [kis adomány](support:) segít a szer
 
 Bővebben: [Saját üzemeltetés](chapter:offline-and-install#sajat-uezemeltetes)
 
+### Használhatom a layerlinget egy iskolai osztállyal?
+
+Igen. A layerling.com oldalon vagy offline alkalmazásként telepítve az osztály fiókok és bejelentkezés nélkül kezdheti a munkát; a(z) {{ui:workspace.simpleMode}} (`?mode=simple`) szűkíti az eszköztárat a fiatalabb tanulóknak, a(z) {{ui:workspace.classicLook}} a Tinkercad rácsát és megvilágítását adja, a kiinduló `.lyl` fájlok pedig lépésről lépésre követhető [jegyzeteket](chapter:measuring-and-notes#notes) és [{{ui:editor.attachments}}](chapter:files-and-saving#attachments) elemeit vihetik magukkal. Ha iskolai hálózaton vagy felhőszerveren saját magad üzemelteted a layerlinget, a `LAYERLING_SHARED_PROJECTS_DIR` a `LAYERLING_NEW_DESIGNS_ON_SERVER=always` beállítással minden tervet a szerveren tart, a diákok a sablonokat a(z) {{ui:dashboard.openCopy}} paranccsal nyithatják meg, a Basic Auth vagy iskolai SSO mögötti `LAYERLING_USER_HEADER` pedig minden tanulót külön `.users/<user>/` mappába választ el a szerveren.
+A `LAYERLING_TEACHERS` beállításban megnevezett tanárok ezen felül egy {{ui:shared.studentsFolder}} mappát is látnak, és minden tanuló tervét másolatként nyitják meg, a tanuló fájljának módosítása nélkül.
+
+Bővebben: [A layerling használata iskolákban és tanórákon](chapter:offline-and-install#using-layerling-in-schools-and-classes)
+
 ### Hogyan jelenthetek hibát, vagy kérhetek valamit?
 
 A láblécben lévő {{ui:editor.bugReport}} egy ZIP-et ment a tervvel és egy rövid szöveggel a verzióról és a böngészőről; személyes adat nincs benne. Csatold a fórumon vagy a GitHub beszélgetéseiben. Mindkét helyen szívesen látják a kérdéseket és kéréseket.
 
 Bővebben: [Hiba jelentése](chapter:files-and-saving#hiba-jelentese) és [Segítség és visszajelzés](chapter:offline-and-install#segitseg-es-visszajelzes)
+
+### Honnan tölthetem le a layerling logóját?
+
+A képjel, a szóvédjegy világos és sötét háttérre, valamint az alkalmazásikon SVG-ként, átlátszó PNG-ként és egyetlen ZIP-archívumban is letölthető a [logók oldaláról](/logos.html?lang=hu). Nyugodtan használd őket a layerlingről szóló videókban, útmutatókban, cikkekben vagy fórumbejegyzésekben.
+
+Bővebben: [Segítség és visszajelzés](chapter:offline-and-install#segitseg-es-visszajelzes)

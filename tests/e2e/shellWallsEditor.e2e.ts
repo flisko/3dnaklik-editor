@@ -134,6 +134,15 @@ describe("hollow, dividers set by hand", () => {
     expect(scoops[0].x).toBeLessThan(47);
     expect(all(panel, "shell-scoop-left")[0].getAttribute("aria-pressed")).toBe("true");
     expect(all(panel, "shell-walls-plan-scoop")).toHaveLength(1);
+    // A second side switches on beside the first (#2737), and off again.
+    click(all(panel, "shell-scoop-right")[0]);
+    expect(scoops.map((scoop) => scoop.side).sort()).toEqual(["left", "right"]);
+    expect(all(panel, "shell-scoop-left")[0].getAttribute("aria-pressed")).toBe("true");
+    expect(all(panel, "shell-scoop-right")[0].getAttribute("aria-pressed")).toBe("true");
+    expect(all(panel, "shell-scoop-none")[0].getAttribute("aria-pressed")).toBe("false");
+    expect(all(panel, "shell-walls-plan-scoop")).toHaveLength(2);
+    click(all(panel, "shell-scoop-right")[0]);
+    expect(scoops.map((scoop) => scoop.side)).toEqual(["left"]);
     // Every compartment: the one that has a scoop keeps its side, the other gets one at the front.
     click(all(panel, "shell-scoops-all")[0]);
     expect(scoops.map((scoop) => scoop.side).sort()).toEqual(["front", "left"]);
@@ -151,5 +160,25 @@ describe("hollow, dividers set by hand", () => {
     // Without a pocket the filling's height means nothing and is dropped.
     expect(normalizeShellDividers({ x: 1, z: 0, pocketFill: 20 })).toEqual({ x: 1, z: 0 });
     expect(normalizeShellDividers({ x: 0, z: 0, pockets: [] })).toBeNull();
+  });
+});
+
+describe("finger scoops set before, the inside now too small for the plan (Discussion #2232)", () => {
+  it("can still be taken away, as their error asks for", () => {
+    let scoops: ShellScoop[] = [{ x: 18, z: 13, side: "front" }];
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const render = () => root!.render(createElement(ShellScoopsEditor, {
+      width: 3, depth: 26, across: 0, along: 0, walls: null, scoops, thickness: 1.2, workspace: DEFAULT_WORKPLANE_WORKSPACE,
+      onChange: (next: ShellScoop[]) => {
+        scoops = next;
+        render();
+      },
+    }));
+    act(render);
+    click(all(container, "shell-scoops-none")[0]);
+    expect(scoops).toEqual([]);
+    expect(container.childElementCount).toBe(0);
   });
 });

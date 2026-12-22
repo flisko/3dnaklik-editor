@@ -1,4 +1,4 @@
-import { cloneSketchProfile } from "@/lib/sketchSmoothHandles";
+import { cloneSketchProfile, tidyFreedSketchPoints, withoutSmoothSidesAt } from "@/lib/sketchSmoothHandles";
 import type { SketchProfile, SketchSegment } from "@/types/layerling";
 
 /** How far a freshly curved side bows out, as a part of its length. */
@@ -22,9 +22,11 @@ export function isSegmentCurved(profile: SketchProfile, segment: SketchSegment) 
 export function curveSketchSegment(profile: SketchProfile, segmentId: string, bulge = CURVE_BULGE): SketchProfile | null {
   const next = cloneSketchProfile(profile);
   const segment = next.segments.find((entry) => entry.id === segmentId);
-  const start = segment && next.points.find((point) => point.id === segment.startId);
-  const end = segment && next.points.find((point) => point.id === segment.endId);
-  if (!segment || !start || !end || start.id === end.id) return null;
+  if (!segment || segment.startId === segment.endId) return null;
+  const pointById = new Map(next.points.map((point) => [point.id, point]));
+  const start = pointById.get(segment.startId);
+  const end = pointById.get(segment.endId);
+  if (!start || !end) return null;
   const dx = end.x - start.x;
   const dz = end.z - start.z;
   const length = Math.hypot(dx, dz);
@@ -33,13 +35,21 @@ export function curveSketchSegment(profile: SketchProfile, segmentId: string, bu
   let normal = { x: dz / length, z: -dx / length };
   const middle = { x: (start.x + end.x) / 2, z: (start.z + end.z) / 2 };
   const centre = next.points.reduce((sum, point) => ({ x: sum.x + point.x / next.points.length, z: sum.z + point.z / next.points.length }), { x: 0, z: 0 });
-  const closed = next.points.length >= 3 && next.points.every((point) => next.segments.filter((entry) => entry.startId === point.id || entry.endId === point.id).length >= 2);
+  let closed = false;
+  if (next.points.length >= 3) {
+    const incident = new Map<string, number>();
+    for (const entry of next.segments) {
+      incident.set(entry.startId, (incident.get(entry.startId) ?? 0) + 1);
+      if (entry.endId !== entry.startId) incident.set(entry.endId, (incident.get(entry.endId) ?? 0) + 1);
+    }
+    closed = next.points.every((point) => (incident.get(point.id) ?? 0) >= 2);
+  }
   // Where the joined sides lead to, measured across this side: both on one side of it means a corner cut off.
   const across = (point: { x: number; z: number }) => (point.x - middle.x) * normal.x + (point.z - middle.z) * normal.z;
   const neighbourPull = next.segments.reduce((sum, entry) => {
     if (entry.id === segment.id) return sum;
     const farId = entry.startId === start.id || entry.startId === end.id ? entry.endId : entry.endId === start.id || entry.endId === end.id ? entry.startId : null;
-    const far = farId && farId !== start.id && farId !== end.id ? next.points.find((point) => point.id === farId) : null;
+    const far = farId && farId !== start.id && farId !== end.id ? pointById.get(farId) : null;
     return far ? sum + across(far) : sum;
   }, 0);
   if (Math.abs(neighbourPull) > length * 1e-3) {
@@ -75,6 +85,51 @@ export function curveSketchSegment(profile: SketchProfile, segmentId: string, bu
     const inLine = Math.abs(inX * outZ - inZ * outX) <= 1e-6 * Math.max(1, Math.hypot(inX, inZ) * Math.hypot(outX, outZ)) && inX * outX + inZ * outZ <= 0;
     if (!inLine) point.mode = "split";
   }
+  // The two handles just laid belong to this curve whatever the points were before.
+  withoutSmoothSidesAt(next, new Set([from.id, to.id]));
+  return next;
+}
+
+/**
+ * Lays a curved side's bow on the other side of the line between its ends (Discussion #2566): both handles are
+ * mirrored across that line, so the shape stays the same, turned over. A smooth end point whose other handle
+ * stays where it is becomes a split corner, as when a curve is first laid. Null when the side is not curved.
+ */
+export function flipSketchSegmentCurve(profile: SketchProfile, segmentId: string): SketchProfile | null {
+  const next = cloneSketchProfile(profile);
+  const segment = next.segments.find((entry) => entry.id === segmentId);
+  if (!segment || !isSegmentCurved(next, segment)) return null;
+  const start = next.points.find((point) => point.id === segment.startId);
+  const end = next.points.find((point) => point.id === segment.endId);
+  if (!start?.handleOut || !end?.handleIn || start.id === end.id) return null;
+  const dx = end.x - start.x;
+  const dz = end.z - start.z;
+  const length = Math.hypot(dx, dz);
+  if (length < 1e-6) return null;
+  const ux = dx / length;
+  const uz = dz / length;
+  // A handle that lies on the line between the ends mirrors onto itself: with both there, nothing would change.
+  const offChord = (handle: { x: number; z: number }) => Math.abs((handle.x - start.x) * uz - (handle.z - start.z) * ux) > 1e-9;
+  if (!offChord(start.handleOut) && !offChord(end.handleIn)) return null;
+  const mirror = (handle: { x: number; z: number }) => {
+    const vx = handle.x - start.x;
+    const vz = handle.z - start.z;
+    const along = vx * ux + vz * uz;
+    return { x: start.x + 2 * along * ux - vx, z: start.z + 2 * along * uz - vz };
+  };
+  start.handleOut = mirror(start.handleOut);
+  end.handleIn = mirror(end.handleIn);
+  // A smooth point keeps its two handles in one line; the one that was turned over may no longer lie in it.
+  for (const point of [start, end]) {
+    if (point.mode !== "smooth" || !point.handleIn || !point.handleOut) continue;
+    const inX = point.handleIn.x - point.x;
+    const inZ = point.handleIn.z - point.z;
+    const outX = point.handleOut.x - point.x;
+    const outZ = point.handleOut.z - point.z;
+    const inLine = Math.abs(inX * outZ - inZ * outX) <= 1e-6 * Math.max(1, Math.hypot(inX, inZ) * Math.hypot(outX, outZ)) && inX * outX + inZ * outZ <= 0;
+    if (!inLine) point.mode = "split";
+  }
+  withoutSmoothSidesAt(next, new Set([start.id, end.id]));
   return next;
 }
 
@@ -84,11 +139,27 @@ export function straightenSketchSegment(profile: SketchProfile, segmentId: strin
   const segment = next.segments.find((entry) => entry.id === segmentId);
   if (!segment || (segment.kind ?? "line") === "line") return null;
   segment.kind = "line";
-  const stillCurved = (pointId: string, role: "start" | "end") => next.segments.some((entry) =>
-    entry.id !== segment.id && (entry.kind ?? "line") !== "line" && (role === "start" ? entry.startId === pointId : entry.endId === pointId));
-  const start = next.points.find((point) => point.id === segment.startId);
-  const end = next.points.find((point) => point.id === segment.endId);
-  if (start && !stillCurved(start.id, "start")) start.handleOut = undefined;
-  if (end && !stillCurved(end.id, "end")) end.handleIn = undefined;
+  tidyFreedSketchPoints(next, new Set([segment.startId, segment.endId]));
+  return next;
+}
+
+/**
+ * The sketch without these sides. Their former ends are tidied as when a side is straightened: handles only the
+ * removed curves used go, smooth sides there become plain curves, and the points show their kind again
+ * (Antigravity round 36).
+ */
+export function removeSketchSegments(profile: SketchProfile, segmentIds: Iterable<string>): SketchProfile {
+  const ids = new Set(segmentIds);
+  const next = cloneSketchProfile(profile);
+  const ends = new Set<string>();
+  next.segments = next.segments.filter((segment) => {
+    if (!ids.has(segment.id)) return true;
+    if ((segment.kind ?? "line") !== "line") {
+      ends.add(segment.startId);
+      ends.add(segment.endId);
+    }
+    return false;
+  });
+  tidyFreedSketchPoints(next, ends);
   return next;
 }

@@ -26,6 +26,7 @@ describe("settings file (Discussion #1407)", () => {
       "layerling.printerPlays": JSON.stringify({ "some-printer": 0.15, broken: "x" }),
       "layerling.customShortcuts": JSON.stringify({ center: { combo: "Shift+C", label: "Center on workplane" }, "object-1": { combo: "J", label: "a body" } }),
       "layerling.ribbonHidden": JSON.stringify(["cookieCutter", "group:visibility", 7]),
+      "layerling.viewBarHidden": JSON.stringify(["tape", "section", "bogus", 7]),
       "layerling.ribbonOrder": JSON.stringify(["arrange", "combine", "clipboard", "history", "visibility", "modify", "manage", "bogus"]),
       "layerling.ribbonToolOrder": JSON.stringify({ combine: ["bundle", "group"], bogus: ["x"] }),
       "layerling.ribbonFold": JSON.stringify({ surface: "always", shapes: "keep", bogus: "always", arrange: "sometimes" }),
@@ -37,13 +38,23 @@ describe("settings file (Discussion #1407)", () => {
       viewCubePosition: "bottom-left",
       shapeColors: false,
       printerPlays: { "some-printer": 0.15 },
+      printerPlay: null,
       customShortcuts: { center: { combo: "Shift+C", label: "Center on workplane" } },
       ribbonHidden: ["cookieCutter", "group:visibility"],
-      ribbonOrder: ["arrange", "combine", "shapes", "clipboard", "history", "visibility", "mirrorPattern", "splitShape", "edgesWalls", "surface", "manage"],
+      viewBarHidden: ["section", "tape"],
+      ribbonOrder: ["arrange", "combine", "shapes", "clipboard", "history", "visibility", "mirrorPattern", "splitShape", "edgesWalls", "surface", "print", "manage"],
       ribbonToolOrder: { combine: ["bundle", "group"] },
       ribbonFold: { surface: "always" },
       viewBars: { viewBar: true, measureBar: false },
       favoriteTools: { ids: ["fillet", "shape-box"], floating: true, columns: 2, collapsed: false },
+      moveDimensionsEnabled: true,
+      originDimensionsEnabled: true,
+      startInPerspective: true,
+      startView: null,
+      startWithCornerRuler: false,
+      startCornerRulerPlace: "origin",
+      fileBackupSettings: { snapshotMinutes: 10, reminderDays: 7 },
+      surfaceTextureDefault: null,
     });
     const parsed = parseSettingsFile(settingsFileText(buildSettingsFile(workspace, "2.0 mm", browser, NOW)));
     expect(parsed).not.toBeNull();
@@ -60,13 +71,23 @@ describe("settings file (Discussion #1407)", () => {
       viewCubePosition: "top-left",
       shapeColors: true,
       printerPlays: {},
+      printerPlay: null,
       customShortcuts: {},
       ribbonHidden: [],
-      ribbonOrder: ["clipboard", "history", "shapes", "visibility", "combine", "mirrorPattern", "splitShape", "edgesWalls", "surface", "arrange", "manage"],
+      viewBarHidden: [],
+      ribbonOrder: ["clipboard", "history", "shapes", "visibility", "combine", "mirrorPattern", "splitShape", "edgesWalls", "surface", "arrange", "print", "manage"],
       ribbonToolOrder: {},
       ribbonFold: {},
       viewBars: { viewBar: true, measureBar: false },
       favoriteTools: { ids: [], floating: false, columns: 0, collapsed: false },
+      moveDimensionsEnabled: true,
+      originDimensionsEnabled: true,
+      startInPerspective: true,
+      startView: null,
+      startWithCornerRuler: false,
+      startCornerRulerPlace: "origin",
+      fileBackupSettings: { snapshotMinutes: 10, reminderDays: 7 },
+      surfaceTextureDefault: null,
     });
     expect(readBrowserSettings(null).shapeColors).toBe(true);
   });
@@ -136,7 +157,7 @@ describe("settings file (Discussion #1407)", () => {
       workspace: {},
       browser: { ribbonOrder: ["arrange", "arrange", "nonsense", "combine", "clipboard", "history", "visibility", "modify", "manage"] },
     }));
-    expect(withOrder!.browser.ribbonOrder).toEqual(["arrange", "combine", "shapes", "clipboard", "history", "visibility", "mirrorPattern", "splitShape", "edgesWalls", "surface", "manage"]);
+    expect(withOrder!.browser.ribbonOrder).toEqual(["arrange", "combine", "shapes", "clipboard", "history", "visibility", "mirrorPattern", "splitShape", "edgesWalls", "surface", "print", "manage"]);
     const older = parseSettingsFile(JSON.stringify({ format: SETTINGS_FILE_FORMAT, version: 1, workspace: {}, browser: { theme: "dark" } }));
     expect(older!.browser.ribbonOrder).toBeUndefined();
   });

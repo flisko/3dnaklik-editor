@@ -1,6 +1,6 @@
 import type { ManifoldToplevel } from "manifold-3d";
 import { loadedManifoldRuntime, requestManifoldRuntime } from "@/lib/manifoldHandle";
-import { MAX_SHELL_DIVIDER_WALLS, MAX_SHELL_POCKET_POINTS, type ShellDividerWall, type ShellScoop } from "@/lib/shellGridLimits";
+import { MAX_SHELL_DIVIDER_WALLS, MAX_SHELL_POCKETS, MAX_SHELL_POCKET_POINTS, MIN_SHELL_POCKET_POINT_TARGET, SHELL_POCKET_POINT_BUDGET, type ShellDividerWall, type ShellScoop } from "@/lib/shellGridLimits";
 
 /*
  * The plan of a hollowed box seen from above, for the Hollow tool's panel and its grips on the body: the dividers set by
@@ -290,14 +290,26 @@ export function shellScoopOf(compartment: { outline: readonly Point[] }, scoops:
   return null;
 }
 
+const SCOOP_SIDES: readonly ShellScoop["side"][] = ["front", "back", "left", "right"];
+
+/** The sides of a compartment that have a scoop (a compartment can have several, #2737), in the order front, back, left, right. */
+export function shellScoopSidesOf(compartment: { outline: readonly Point[] }, scoops: readonly ShellScoop[]): ShellScoop["side"][] {
+  return SCOOP_SIDES.filter((side) => scoops.some((scoop) => scoop.side === side && pointInOutline(scoop, compartment.outline)));
+}
+
 /**
- * The scoops with one compartment's set to a side, or taken away (null): every scoop whose point lies in the compartment
- * goes, and the new one is put at the compartment's label point, well inside it.
+ * The scoops with one compartment's set to a side, to several sides, or taken away (null or none): every scoop whose
+ * point lies in the compartment goes, and a new one per side is put at the compartment's label point, well inside it.
  */
-export function shellScoopsWith(scoops: readonly ShellScoop[], compartment: { outline: readonly Point[]; label: Point }, side: ShellScoop["side"] | null): ShellScoop[] {
+export function shellScoopsWith(
+  scoops: readonly ShellScoop[],
+  compartment: { outline: readonly Point[]; label: Point },
+  sides: ShellScoop["side"] | readonly ShellScoop["side"][] | null,
+): ShellScoop[] {
   const rest = scoops.filter((scoop) => !pointInOutline(scoop, compartment.outline));
   const round = (value: number) => Math.round(value * 100) / 100;
-  return side ? [...rest, { x: round(compartment.label.x), z: round(compartment.label.z), side }] : rest;
+  const wanted = sides === null ? [] : typeof sides === "string" ? [sides] : SCOOP_SIDES.filter((side) => sides.includes(side));
+  return [...rest, ...wanted.map((side) => ({ x: round(compartment.label.x), z: round(compartment.label.z), side }))];
 }
 
 /** The two ends of a wall's middle line, in mm from the left and the back of the inside: its beginning and its end. */
@@ -368,13 +380,43 @@ export function shellMirroredWalls(walls: readonly ShellDividerWall[], room: { w
   return result;
 }
 
+/** Past this the budget gives way to the part's shape: a pocket is not widened further just to save corners. */
+const POCKET_BUDGET_TOLERANCE = 0.8;
+
+/**
+ * An outline with at most `target` points that still holds all of it. Each try starts from the outline itself, so the
+ * errors do not add up; beyond half the play the outline is first grown by the tolerance, so that thinning, which cuts
+ * across rounded and pointed parts, cannot take the pocket inside the part. Where the target is not reached by
+ * POCKET_BUDGET_TOLERANCE, the finest try a box can store is kept.
+ */
+function thinnedPocketOutline(runtime: ManifoldToplevel, keep: <T extends { delete(): void }>(value: T) => T, outline: Point[], clearance: number, target: number): Point[] {
+  const source = keep(new runtime.CrossSection([outline.map((point): [number, number] => [point.x, point.z])], "Positive"));
+  let storable: Point[] | null = null;
+  let points = outline;
+  for (let tolerance = 0.05; tolerance <= 7; tolerance *= 2) {
+    const base = tolerance > clearance / 2 ? keep(source.offset(tolerance, "Miter", 2)) : source;
+    // The outer outline, the largest area running its way: growing can close a slit and leave an inner loop of more points.
+    const outer = keep(base.simplify(tolerance)).toPolygons()
+      .map((polygon) => polygon.map(([x, z]) => ({ x, z })))
+      .filter((loop) => signedArea(loop) > 0)
+      .sort((a, b) => signedArea(b) - signedArea(a))[0];
+    if (!outer) continue;
+    points = outer;
+    if (points.length <= target) return points;
+    if (!storable && points.length <= MAX_SHELL_POCKET_POINTS) storable = points;
+    if (storable && tolerance >= POCKET_BUDGET_TOLERANCE) break;
+  }
+  return storable ?? points;
+}
+
 /**
  * The outlines of shaped pockets for a part: its outlines seen from above (in mm from the left and the back of the
  * inside of the box) joined, grown by the play all round with rounded corners, and thinned out to a number of points a
  * box stores. Holes in the part are left out, the pocket being cut from above. Only what lies at least partly in a room
- * `width` by `depth` is kept; an empty list when nothing does.
+ * `width` by `depth` is kept; an empty list when nothing does. `used` is the corners the box's pockets already have: what
+ * is left of the budget is shared between the new outlines.
  */
-export function shellPocketOutlines(runtime: ManifoldToplevel, loops: ReadonlyArray<ReadonlyArray<Point>>, clearance: number, room: { width: number; depth: number }): Point[][] {
+export function shellPocketOutlines(runtime: ManifoldToplevel, loops: ReadonlyArray<ReadonlyArray<Point>>, clearance: number, room: { width: number; depth: number }, used = 0): Point[][] {
   const made: { delete(): void }[] = [];
   const keep = <T extends { delete(): void }>(value: T) => {
     made.push(value);
@@ -384,20 +426,21 @@ export function shellPocketOutlines(runtime: ManifoldToplevel, loops: ReadonlyAr
     const joined = keep(new runtime.CrossSection(loops.filter((loop) => loop.length >= 3).map((loop) => loop.map((point): [number, number] => [point.x, point.z])), "NonZero"));
     const grown = clearance > 0 ? keep(joined.offset(clearance, "Round", 2, 32)) : joined;
     const outlines: Point[][] = [];
-    for (const polygon of grown.toPolygons()) {
-      let points = polygon.map(([x, z]) => ({ x, z }));
-      if (signedArea(points) <= 1) continue;
-      // Thinned out until it fits: first to a twentieth of a millimetre, then coarser for an outline with very many points.
-      for (let tolerance = 0.05; ; tolerance *= 2) {
-        const thinned = keep(keep(new runtime.CrossSection([points.map((point): [number, number] => [point.x, point.z])], "Positive")).simplify(tolerance)).toPolygons();
-        const largest = thinned.sort((a, b) => b.length - a.length)[0];
-        if (largest) points = largest.map(([x, z]) => ({ x, z }));
-        if (points.length <= MAX_SHELL_POCKET_POINTS || tolerance > 5) break;
-      }
+    // Only what becomes a pocket shares the budget: not the part's holes, nor what lies beside the box.
+    const polygons = grown.toPolygons().map((polygon) => polygon.map(([x, z]) => ({ x, z }))).filter((points) => {
+      if (signedArea(points) <= 1) return false;
       const box = bounds(points);
-      if (box.maxX <= 0 || box.maxZ <= 0 || box.minX >= room.width || box.minZ >= room.depth) continue;
+      return !(box.maxX <= 0 || box.maxZ <= 0 || box.minX >= room.width || box.minZ >= room.depth);
+    });
+    const share = Math.floor((SHELL_POCKET_POINT_BUDGET - used) / Math.max(1, Math.min(polygons.length, MAX_SHELL_POCKETS)));
+    const target = Math.min(MAX_SHELL_POCKET_POINTS, Math.max(MIN_SHELL_POCKET_POINT_TARGET, share));
+    for (const polygon of polygons) {
+      const points = thinnedPocketOutline(runtime, keep, polygon, clearance, target);
       const round = (value: number) => Math.round(value * 100) / 100;
-      outlines.push(points.slice(0, MAX_SHELL_POCKET_POINTS).map((point) => ({ x: round(point.x), z: round(point.z) })));
+      // Stored to 0.01 mm: points that fall together then are one, or the kernel is given an edge of no length.
+      const rounded = points.slice(0, MAX_SHELL_POCKET_POINTS).map((point) => ({ x: round(point.x), z: round(point.z) }))
+        .filter((point, index, all) => point.x !== all[(index + 1) % all.length].x || point.z !== all[(index + 1) % all.length].z);
+      if (rounded.length >= 3) outlines.push(rounded);
     }
     return outlines;
   } catch {

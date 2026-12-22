@@ -6,11 +6,15 @@ import { designSaveState, designsSettled, releaseLeaveGuard } from "@/lib/leaveG
 import {
   fetchVersionInfo,
   isNewBuild,
+  isNewerThanRunning,
   looksLikeMissingProgramFile,
+  PROGRAM_FILE_MISSING_EVENT,
   VERSION_CHECK_INTERVAL_MS,
   VERSION_LATER_MS,
   type VersionInfo,
 } from "@/lib/newVersionWatch";
+
+const RUNNING_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "";
 
 /** The editor listens for this and writes the design to the browser at once. */
 export const SAVE_NOW_EVENT = "layerling:save-now";
@@ -29,28 +33,42 @@ export function useNewVersionNotice() {
   const [offer, setOffer] = useState<{ latest: VersionInfo; reason: NewVersionReason } | null>(null);
   const [hiddenUntil, setHiddenUntil] = useState(0);
   const started = useRef<VersionInfo | null>(null);
-  const announced = useRef(false);
+  const announced = useRef<NewVersionReason | null>(null);
 
   const check = useCallback(async () => {
     if (announced.current) return;
     const info = await fetchVersionInfo();
-    if (!info) return;
+    if (!info || announced.current) return;
     if (!started.current) {
       started.current = info;
+      if (isNewerThanRunning(RUNNING_VERSION, info)) {
+        announced.current = "update";
+        setOffer({ latest: info, reason: "update" });
+      }
       return;
     }
     if (isNewBuild(started.current, info)) {
-      announced.current = true;
+      announced.current = "update";
       setOffer({ latest: info, reason: "update" });
     }
   }, []);
 
   useEffect(() => {
     const onMismatch = () => {
-      if (announced.current) return;
-      announced.current = true;
+      setHiddenUntil(0);
+      if (announced.current === "mismatch") return;
+      announced.current = "mismatch";
+      setOffer((previous) => ({
+        latest: previous?.latest ?? { version: "", build: "", highlights: [] },
+        reason: "mismatch",
+      }));
       // What the server has now makes the offer concrete; without an answer it is made all the same.
-      void fetchVersionInfo().then((info) => setOffer({ latest: info ?? { version: "", build: "", highlights: [] }, reason: "mismatch" }));
+      void fetchVersionInfo().then((info) =>
+        setOffer((previous) => ({
+          latest: info ?? previous?.latest ?? { version: "", build: "", highlights: [] },
+          reason: "mismatch",
+        })),
+      );
     };
     window.addEventListener(BUILD_MISMATCH_EVENT, onMismatch);
     return () => window.removeEventListener(BUILD_MISMATCH_EVENT, onMismatch);
@@ -67,24 +85,31 @@ export function useNewVersionNotice() {
     const whenBack = () => {
       if (document.visibilityState === "visible") void check();
     };
+    // A missing chunk or worker after "Later" cannot wait out the snooze: bring the reload offer back at once.
+    const onMissing = () => {
+      if (announced.current) setHiddenUntil(0);
+      else void check();
+    };
     const onError = (event: ErrorEvent) => {
-      if (looksLikeMissingProgramFile(`${event.message} ${event.error?.name ?? ""}`)) void check();
+      if (looksLikeMissingProgramFile(`${event.message} ${event.error?.name ?? ""}`)) onMissing();
     };
     const onRejection = (event: PromiseRejectionEvent) => {
       const reason = event.reason as { name?: string; message?: string } | string | undefined;
       const text = typeof reason === "string" ? reason : `${reason?.name ?? ""} ${reason?.message ?? ""}`;
-      if (looksLikeMissingProgramFile(text)) void check();
+      if (looksLikeMissingProgramFile(text)) onMissing();
     };
     document.addEventListener("visibilitychange", whenBack);
     window.addEventListener("online", whenBack);
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
+    window.addEventListener(PROGRAM_FILE_MISSING_EVENT, onMissing);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", whenBack);
       window.removeEventListener("online", whenBack);
       window.removeEventListener("error", onError);
       window.removeEventListener("unhandledrejection", onRejection);
+      window.removeEventListener(PROGRAM_FILE_MISSING_EVENT, onMissing);
     };
   }, [check]);
 

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { quaternionForShape } from "@/lib/geometryRotation";
 import { mirrorSign, normalizeDegrees, shapeDepth, shapeHasExtrudeDeform, shapeWidth } from "@/lib/workplaneShapes";
 import type { WorkplaneShape } from "@/types/layerling";
+import { triangleGraph } from "@/lib/roundFaceAxis";
 
 export type PivotPoint = { x: number; y: number; z: number };
 
@@ -77,6 +78,11 @@ export function pivotAfterJoin(drawn: PivotPoint, face: { point: PivotPoint; nor
 export function planarFaceCentroid(positions: ArrayLike<number>, hitTriangle: number): PivotPoint | null {
   const face = planarFaceTriangles(positions, hitTriangle);
   if (!face) return null;
+  return planarFaceCentroidOf(positions, face);
+}
+
+/** The centre of area of a face already found, so a caller that has it does not search the mesh for it again. */
+export function planarFaceCentroidOf(positions: ArrayLike<number>, face: { triangles: number[]; areas: ArrayLike<number> }): PivotPoint | null {
   let weight = 0;
   let cx = 0;
   let cy = 0;
@@ -107,46 +113,13 @@ export function planarFaceTriangles(positions: ArrayLike<number>, hitTriangle: n
     return null;
   }
 
-  const normals = new Float64Array(triangleCount * 3);
-  const areas = new Float64Array(triangleCount);
-  let minX = Number.POSITIVE_INFINITY;
-  let maxX = Number.NEGATIVE_INFINITY;
-  let minY = Number.POSITIVE_INFINITY;
-  let maxY = Number.NEGATIVE_INFINITY;
-  let minZ = Number.POSITIVE_INFINITY;
-  let maxZ = Number.NEGATIVE_INFINITY;
-  for (let triangle = 0; triangle < triangleCount; triangle += 1) {
-    const o = triangle * 9;
-    const ux = positions[o + 3] - positions[o];
-    const uy = positions[o + 4] - positions[o + 1];
-    const uz = positions[o + 5] - positions[o + 2];
-    const vx = positions[o + 6] - positions[o];
-    const vy = positions[o + 7] - positions[o + 1];
-    const vz = positions[o + 8] - positions[o + 2];
-    const nx = uy * vz - uz * vy;
-    const ny = uz * vx - ux * vz;
-    const nz = ux * vy - uy * vx;
-    const length = Math.hypot(nx, ny, nz);
-    areas[triangle] = length / 2;
-    if (length > 0) {
-      normals[triangle * 3] = nx / length;
-      normals[triangle * 3 + 1] = ny / length;
-      normals[triangle * 3 + 2] = nz / length;
-    }
-    for (let corner = 0; corner < 9; corner += 3) {
-      minX = Math.min(minX, positions[o + corner]);
-      maxX = Math.max(maxX, positions[o + corner]);
-      minY = Math.min(minY, positions[o + corner + 1]);
-      maxY = Math.max(maxY, positions[o + corner + 1]);
-      minZ = Math.min(minZ, positions[o + corner + 2]);
-      maxZ = Math.max(maxZ, positions[o + corner + 2]);
-    }
-  }
+  // Normals, areas and the box from the graph kept for the same world corners (round 35, 8): hovering a face asked
+  // for all of them again on every triangle crossed.
+  const { normals, areas, extent } = triangleGraph(positions);
   if (!(areas[hitTriangle] > 0)) {
     return null;
   }
 
-  const extent = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 1);
   const planeTolerance = extent * 1e-5;
   // Corners closer than this count as one; the mesh stores float32 positions.
   const weld = extent * 1e-6;
@@ -764,6 +737,30 @@ function shapePivotFrame(shape: WorkplaneShape) {
  * `keep: "top"` keeps the middle of the top face instead, as after a pull on the lower handle.
  */
 export function heightPatchKeepingBase(shape: WorkplaneShape, patch: Partial<WorkplaneShape>, keep: "base" | "top" = "base"): Partial<WorkplaneShape> {
+  // A patch that sets the position itself is left alone by both.
+  const kept = heightPatchKeepingItsFace(shape, patch, keep);
+  return "x" in patch || "z" in patch || "elevation" in patch ? kept : lyingClampPatchKeepingBottom(shape, kept);
+}
+
+/**
+ * A pipe clamp's settings (its stand-off plate, pipe, wall, screws) set its width and depth. Lying on its side, one of them
+ * stands up, so the clamp grew through the plate or floated over it; its lowest point stays instead (Discussion #2730,
+ * Antigravity round 1). A clamp on its own base, also on a sloped workplane, does not rise with them and stays as it is.
+ */
+function lyingClampPatchKeepingBottom(shape: WorkplaneShape, patch: Partial<WorkplaneShape>): Partial<WorkplaneShape> {
+  if (shape.kind !== "pipeClamp" || shape.importedMesh || shape.cadBrep || shape.groupedShapes?.length) return patch;
+  if (patch.width === undefined && patch.depth === undefined) return patch;
+  const turn = quaternionForShape(shape);
+  if (Math.abs(new THREE.Vector3(0, 1, 0).applyQuaternion(turn).y) > 1e-6) return patch;
+  const next = { ...shape, ...patch };
+  const acrossX = Math.abs(new THREE.Vector3(1, 0, 0).applyQuaternion(turn).y);
+  const acrossZ = Math.abs(new THREE.Vector3(0, 0, 1).applyQuaternion(turn).y);
+  const grown = (acrossX * (shapeWidth(next) - shapeWidth(shape)) + acrossZ * (shapeDepth(next) - shapeDepth(shape))) / 2;
+  if (Math.abs(grown) < 1e-9) return patch;
+  return { ...patch, elevation: (shape.elevation ?? 0) + (shape.height - next.height) / 2 + grown };
+}
+
+function heightPatchKeepingItsFace(shape: WorkplaneShape, patch: Partial<WorkplaneShape>, keep: "base" | "top"): Partial<WorkplaneShape> {
   const height = patch.height;
   if (typeof height !== "number" || !Number.isFinite(height) || height === shape.height) return patch;
   if ("x" in patch || "z" in patch || "elevation" in patch) return patch;
@@ -812,6 +809,16 @@ export function shapePivotWorld(shape: WorkplaneShape): PivotPoint | null {
   return { x: point.x, y: point.y, z: point.z };
 }
 
+/**
+ * Where a body turns about in the world: its own pivot, or else its centre, about which a body without one turns.
+ * The inspector shows this point, so the pivot can be typed in before one is set (Discussion #2699).
+ */
+export function shapePivotOrCentre(shape: WorkplaneShape): PivotPoint {
+  const own = shapePivotWorld(shape);
+  if (own) return own;
+  return { x: shape.x, y: (shape.elevation ?? 0) + shape.height / 2, z: shape.z };
+}
+
 /** The value to store on a body for a pivot at a point in the world. */
 export function shapePivotFromWorld(shape: WorkplaneShape, point: PivotPoint): [number, number, number] {
   const { size, mirror, center, turn } = shapePivotFrame(shape);
@@ -827,4 +834,28 @@ export function carryShapePivot(from: WorkplaneShape, to: WorkplaneShape): Workp
   const world = shapePivotWorld(from);
   if (!world) return to;
   return { ...to, rotationPivot: shapePivotFromWorld(to, world) };
+}
+
+export type UnselectedShapePivot = {
+  id: string;
+  point: PivotPoint;
+};
+
+/**
+ * The own pivots of bodies that are not selected (Discussion #140). Hidden bodies and
+ * preview-only ghosts are skipped; for a closed group only the group's own pivot counts,
+ * not its inner parts.
+ */
+export function unselectedShapePivots(
+  shapes: readonly WorkplaneShape[],
+  selectedIds: readonly string[],
+): UnselectedShapePivot[] {
+  const selected = new Set(selectedIds);
+  const result: UnselectedShapePivot[] = [];
+  for (const shape of shapes) {
+    if (shape.hidden || shape.previewOnly || selected.has(shape.id)) continue;
+    const point = shapePivotWorld(shape);
+    if (point) result.push({ id: shape.id, point });
+  }
+  return result;
 }

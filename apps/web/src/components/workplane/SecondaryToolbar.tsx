@@ -1,29 +1,37 @@
 "use client";
 
+import { VIEW_BAR_COMMAND_EVENT, VIEW_BAR_COMMANDS } from "@/lib/viewBarHidden";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
+import { GridEyeIcon } from "@/components/GridEyeIcon";
 import { FocusModeBar } from "@/components/workplane/FocusModeBar";
 import { FavoriteContextMenu, FavoritesFloatingBar, FavoritesRibbonGroup, TOUCH_HOLD_MS, TOUCH_SLOP, type FavoriteItem, type FavoriteMenuState } from "@/components/workplane/FavoritesBar";
 import { setFavoriteToolLabels, useFavoriteTools } from "@/lib/favoriteTools";
 import { ProjectNameField } from "@/components/workplane/ProjectNameField";
 import { comboLabel } from "@/lib/keyNames";
 import { pressedKey } from "@/lib/keyPressed";
-import { editorKeysHeld } from "@/lib/editorKeyTargets";
-import { markEscapeHandled } from "@/lib/escapeHandled";
+import { copiedSurfaceTexture } from "@/lib/surfaceTextureMemory";
+import { editorEditKeysHeld, editorKeysHeld, modalHoldsKeys } from "@/lib/editorKeyTargets";
+import { escapeWasHandled, markEscapeHandled } from "@/lib/escapeHandled";
+import { parseMeasurementInput } from "@/lib/measurementUnits";
 import { FOCUS_MODE_CHANGE_EVENT, FOCUS_MODE_SHORTCUT } from "@/lib/focusMode";
+import type { ViewMode } from "@/lib/viewMode";
 import { ShapeMenuPanel } from "@/components/workplane/ShapeMenuPanel";
+import { MyShapeTileButton } from "@/components/workplane/MyShapesSection";
 import { ShapeLibraryList } from "@/components/workplane/ShapeLibraryList";
-import { AlertTriangle, PanelLeft, ArchiveRestore, ArrowDownToLine, ArrowLeftRight, BookmarkPlus, ArrowUpFromLine, BookOpen, Check, CircleHelp, Percent, Circle as CircleIcon, Eye, EyeOff, Hexagon as HexagonIcon, ListTree, Maximize2, Minimize2, Palette, Pentagon as PentagonIcon, Pin, PinOff, Rotate3d, Route as RouteIcon, ScanEye, Search, Sparkles, Square as SquareIcon, Star as StarIcon, Triangle as TriangleIcon, X } from "lucide-react";
+import { LIBRARY_TOOL_IDS, storeRecentShape } from "@/lib/shapeLibrarySections";
+import { AlertTriangle, ClipboardPaste, Copy, Eraser, PanelLeft, ArchiveRestore, ArrowDownToLine, ArrowLeftRight, BookmarkPlus, ArrowUpFromLine, BookOpen, Check, CircleHelp, Percent, Circle as CircleIcon, Eye, EyeOff, FilePlus2, Hexagon as HexagonIcon, FolderPlus, ListTree, Maximize2, Minimize2, Palette, Pentagon as PentagonIcon, Pin, PinOff, Presentation, Rotate3d, Route as RouteIcon, ScanEye, Search, Sparkles, Split, Square as SquareIcon, Star as StarIcon, Triangle as TriangleIcon, X } from "lucide-react";
 import { OPEN_FILE_BACKUPS_EVENT } from "@/lib/fileBackups";
 import { WandSparkles } from "lucide-react"; // 3DnaKlik fork: the AI panel
 import { aiPanelEnabled, aiPanelName, OPEN_AI_EVENT } from "@/lib/forkAiConfig"; // 3DnaKlik fork: the AI panel
 import { ForkAiToolbarButton } from "@/components/ForkAiToolbarButton"; // 3DnaKlik fork: the AI panel
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useWheelField } from "@/lib/useWheelField";
 import { wheelNextValue } from "@/lib/wheelValueStep";
 import type { ComponentType, ReactNode, SVGProps } from "react";
 import { getLanguage, t, type MessageKey } from "@/lib/i18n";
 import { useLanguage } from "@/lib/useLanguage";
+import { useBrandLogoSrc } from "@/lib/useBrandLogoSrc";
 import { useSimpleMode } from "@/lib/useSimpleMode";
 import { simpleModeKeepsShape, simpleModeKeepsTool } from "@/lib/simpleMode";
 import { getEditorProfile, profileToolVisible } from "@/lib/editorProfile";
@@ -36,17 +44,22 @@ import { SketchBoltCircleIcon, SketchEllipseIcon, SketchHalfCircleIcon, SketchPi
   ToolbarCableChannelIcon, ToolbarCopyIcon, ToolbarDuplicateIcon, ToolbarDropToWorkplaneIcon, ToolbarBundleIcon, ToolbarGroupIcon, ToolbarGuideIcon, ToolbarHideSelectedIcon, ToolbarHomeIcon, ToolbarImportIcon, ToolbarIntersectionIcon,ToolbarClearanceIcon, ToolbarPrintCheckIcon, ToolbarLayerCheckIcon, ToolbarHullIcon, ToolbarLoftSketchesIcon, ToolbarKeyboardIcon, ToolbarFilletIcon, ToolbarHistoryIcon, ToolbarHollowIcon, ToolbarOffsetIcon, ToolbarCutOutIcon, ToolbarPunchIcon, ToolbarDeleteFaceIcon, ToolbarSimplifyIcon, ToolbarMakeExactIcon, ToolbarSurfaceTextureIcon, ToolbarPaintIcon, ToolbarMirrorIcon, ToolbarRotationPivotIcon, ToolbarPatternIcon, ToolbarHolePatternIcon, ToolbarFaceToolIcon, ToolbarSupportRibIcon, ToolbarStencilBridgeIcon, ToolbarConstructionLineIcon, ToolbarMiddleLineIcon, ToolbarLayFlatIcon, ToolbarMateFacesIcon, ToolbarNoteIcon, ToolbarSplitIcon, ToolbarPasteIcon, ToolbarRedoIcon, ToolbarSnapGridIcon, ToolbarSettingsIcon, ToolbarShapeAddIcon, ToolbarTrashIcon, ToolbarUngroupIcon, ToolbarUndoIcon, ToolbarVectorExportIcon } from "../icons";
 import { type SketchPrimitive, type SketchTool } from "../SketchWorkspace";
 import { CommandPalette, type PaletteCommand } from "./CommandPalette";
+import type { NavlibCategory } from "@/lib/navlib";
+import { isNavlibViewCommand, NAVLIB_SET_EDITOR, NAVLIB_SET_SKETCH, navlibViewCommands, type NavlibViewCommand } from "@/lib/navlibCommands";
+import { offerSpaceMouseDriverCommands, onSpaceMouseDriverCommand } from "@/lib/spaceMouseConnection";
 import { customShapeCommands } from "@/lib/customShapeCommands";
 import { COMMAND_KEYWORDS, COMMAND_SHORTCUTS, SHAPE_KEYWORDS } from "@/lib/commandKeywords";
 import { guideHref } from "@/lib/guideLinks";
 import { readCustomShortcuts, runCustomShortcutKey, setCustomShortcutCommandSource } from "@/lib/customShortcuts";
 import { LanguageSwitch } from "@/components/LanguageSwitch";
-import { libraryShapeAssets, shapeAssetColor, shapeAssetLabel, shapeAssetMenuLabel, type ToolbarShapeAsset } from "@/lib/shapeCatalog";
+import { libraryShapeAssets, shapeAssetColor, shapeAssetLabel, shapeAssetMenuLabel, shapeAssetTileTitle, type ToolbarShapeAsset } from "@/lib/shapeCatalog";
+import { archPartEntryPartCount } from "@/lib/archPartShape";
 import type { CadModifierKind } from "@/lib/cadModifierTypes";
 import type { ShapeAsset, SketchOperation, WorkplaneWorkspaceSettings } from "@/types/layerling";
-import { TopPanel } from "./TopActionPanel";
+import type { TopPanel } from "./TopActionPanel";
 import { useToolbarCollapse } from "./useToolbarCollapse";
 import { createHoverOpener, type HoverOpener } from "@/lib/hoverOpen";
+import { clickIfWiggle, noteDragStart } from "@/lib/wiggleClick";
 
 
 /** Die Befehle der Suche, die im Verlaufsblick wach bleiben: sie aendern nichts am Entwurf. */
@@ -97,17 +110,25 @@ export function SketchShapeNumberField({ label, value, min, max, suffix, normali
   onChange: (value: number) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
-  useEffect(() => setDraft(String(value)), [value]);
+  const [focused, setFocused] = useState(false);
+  const cancelledRef = useRef(false);
+  useEffect(() => {
+    if (!focused) setDraft(String(value));
+  }, [focused, value]);
   const commit = () => {
-    const next = normalize(draft.replace(",", "."));
+    if (cancelledRef.current) {
+      cancelledRef.current = false;
+      return;
+    }
+    const parsed = parseMeasurementInput(draft);
+    const next = normalize(Number.isFinite(parsed) ? parsed : value);
     setDraft(String(next));
     onChange(next);
   };
   // The mouse wheel in the clicked field (#536): whole numbers, so one notch is one, Shift ten.
   const inputRef = useRef<HTMLInputElement>(null);
-  const [focused, setFocused] = useState(false);
   useWheelField(inputRef, focused, ({ direction, keys }) => {
-    const typed = Number(draft.replace(",", "."));
+    const typed = parseMeasurementInput(draft);
     const next = normalize(wheelNextValue(Number.isFinite(typed) ? typed : value, direction, 1, { shift: keys.shift }));
     setDraft(String(next));
     onChange(next);
@@ -122,10 +143,25 @@ export function SketchShapeNumberField({ label, value, min, max, suffix, normali
         aria-label={label}
         title={`${min} - ${max}`}
         value={draft}
-        onFocus={(event) => { setFocused(true); event.currentTarget.select(); }}
+        onFocus={(event) => { cancelledRef.current = false; setFocused(true); event.currentTarget.select(); }}
         onChange={(event) => setDraft(event.currentTarget.value)}
         onBlur={() => { setFocused(false); commit(); }}
-        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "Enter") {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.blur();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            markEscapeHandled(event.nativeEvent);
+            cancelledRef.current = true;
+            setDraft(String(value));
+            event.currentTarget.blur();
+            cancelledRef.current = false;
+          }
+        }}
       />
       {suffix ? <span className="unit">{suffix}</span> : null}
     </label>
@@ -179,8 +215,6 @@ export const MODIFY_SECTIONS = [
   ["surface", "surface", "editor.section.surface", 7],
 ] as const satisfies readonly (readonly [string, string, MessageKey, number])[];
 type ModifySection = (typeof MODIFY_SECTIONS)[number][0];
-/** Library entries that open a tool on the selected body instead of adding a shape. */
-const LIBRARY_TOOL_IDS: ReadonlySet<string> = new Set(["threadInsert", "magnetPocket"]);
 /** Up to this many favourites in the ribbon, their group folds last; more fold first (Discussion #2327). */
 export const FAVORITES_FOLD_LAST = 6;
 
@@ -205,10 +239,17 @@ export type SelectionFacts = {
   locked: boolean;
   /** Something selected is a group, or was one before its edges were treated. */
   hasGroup: boolean;
+  /** Something selected holds nested groups that Ungroup all levels would open. */
+  hasNestedGroups?: boolean;
   /** One imported mesh with enough triangles to simplify. */
   isMesh: boolean;
   /** Two sketch or SVG bodies a loft can join. */
   loftable: boolean;
+  /**
+   * Something selected is of locked shape (Ctrl+Shift+L) or holds such a part: it can be moved and turned but not
+   * changed, so a tool that would change it names that lock instead of asking for a body (round 35).
+   */
+  bodyLocked?: boolean;
 };
 
 /** Whether the selection has all a tool needs but being unlocked, so that the lock is what stops it. */
@@ -233,7 +274,12 @@ export function missingForTool(tool: { id: string; enabled: boolean; needs?: Too
   if (tool.enabled) return null;
   if (historyViewActive && tool.id !== "history") return t("editor.needs.historyView");
   if (!tool.needs) return null;
-  return facts.locked && onlyLockMissing(tool.needs, facts) ? t("editor.needs.locked") : needText(tool.needs);
+  if (facts.locked && onlyLockMissing(tool.needs, facts)) return t("editor.needs.locked");
+  // One group of separate parts is no "hole": Paint says it takes single bodies and where the parts are (Discussion #1198).
+  if (tool.id === "paint" && facts.count === 1 && facts.hasGroup) return t("status.paintNeedsSolid");
+  // Paint takes shape-locked bodies, so unlocking the shape would not enable it.
+  if (facts.bodyLocked && tool.id !== "paint" && onlyLockMissing(tool.needs, facts)) return t("status.shapeLockRefused");
+  return needText(tool.needs);
 }
 
 /**
@@ -258,6 +304,7 @@ export function SecondaryToolbar({
   onToggleOutliner,
   alignMode,
   canAlign,
+  canMirror,
   canModifySelection,
   canEdgeModify,
   canOffset,
@@ -306,6 +353,8 @@ export function SecondaryToolbar({
   onSketchConstruction,
   sketchFromMiddle,
   onSketchFromMiddle,
+  sketchBezierSplit,
+  onSketchBezierSplit,
   sketchStrokeActive,
   onSketchStroke,
   onStartSketch,
@@ -315,6 +364,7 @@ export function SecondaryToolbar({
   sketchShapeOptions,
   onSketchShapeOptions,
   onSketchImage,
+  onSketchImportSvg,
   onSketchCopy,
   onSketchPaste,
   onSketchDuplicate,
@@ -326,6 +376,8 @@ export function SecondaryToolbar({
   onHome,
   focusMode = false,
   onFocusModeChange,
+  viewMode = null,
+  onViewModeChange,
   onAlign,
   onChamfer,
   onCopy,
@@ -337,6 +389,9 @@ export function SecondaryToolbar({
   onDropToWorkplane,
   onLayFlat,
   layFlatActive,
+  onAlignFrame,
+  canAlignFrame = false,
+  alignFrameActive = false,
   onMateFaces,
   mateFacesActive,
   onHolePattern,
@@ -392,6 +447,11 @@ export function SecondaryToolbar({
   canSurfaceTexture,
   onSurfaceTextureTool,
   surfaceTextureActive,
+  canCopySurfaceTexture = false,
+  onCopySurfaceTexture,
+  onPasteSurfaceTexture,
+  canRemoveSurfaceTexture = false,
+  onRemoveSurfaceTexture,
   canPaint,
   onPaint,
   paintActive,
@@ -412,6 +472,8 @@ export function SecondaryToolbar({
   onInvertSelection,
   onSelectSameColor,
   onKeepSelection,
+  onNewListFolder,
+  onNewDesignFromSelection,
   selectionSetNames,
   onSelectSet,
   onToggleHidden,
@@ -425,6 +487,7 @@ export function SecondaryToolbar({
   onWhatsNew,
   onInteractiveHelp,
   interactiveHelpActive,
+  interactionActiveRef,
   onGuide,
   noteMode,
   notesVisible,
@@ -453,6 +516,7 @@ export function SecondaryToolbar({
   onToggleOutliner: () => void;
   alignMode: boolean;
   canAlign: boolean;
+  canMirror?: boolean;
   /** Something is selected and none of it is locked: the Modify and Arrange tools may act on it. */
   canModifySelection: boolean;
   canEdgeModify: boolean;
@@ -508,6 +572,8 @@ export function SecondaryToolbar({
   onSketchConstruction?: () => void;
   sketchFromMiddle?: boolean;
   onSketchFromMiddle?: () => void;
+  sketchBezierSplit?: boolean;
+  onSketchBezierSplit?: () => void;
   sketchStrokeActive?: boolean;
   onSketchStroke?: () => void;
   onStartSketch: (operation: SketchOperation) => void;
@@ -517,6 +583,7 @@ export function SecondaryToolbar({
   sketchShapeOptions: SketchShapeOptions;
   onSketchShapeOptions: (options: SketchShapeOptions) => void;
   onSketchImage: () => void;
+  onSketchImportSvg?: (construction: boolean) => void;
   onSketchCopy: () => void;
   onSketchPaste: () => void;
   onSketchDuplicate: () => void;
@@ -529,6 +596,9 @@ export function SecondaryToolbar({
   /** Focus mode (Discussion #1554): the title row gives way to a small bar over the view. */
   focusMode?: boolean;
   onFocusModeChange?: (on: boolean) => void;
+  /** The preview or the presentation (Discussion #2858), null in the usual editor. */
+  viewMode?: ViewMode | null;
+  onViewModeChange?: (mode: ViewMode | null) => void;
   onAlign: () => void;
   onChamfer: () => void;
   onCopy: () => void;
@@ -541,6 +611,9 @@ export function SecondaryToolbar({
   onDropToWorkplane: () => void;
   onLayFlat: () => void;
   layFlatActive: boolean;
+  onAlignFrame?: () => void;
+  canAlignFrame?: boolean;
+  alignFrameActive?: boolean;
   onMateFaces: () => void;
   mateFacesActive: boolean;
   onHolePattern: () => void;
@@ -607,6 +680,14 @@ export function SecondaryToolbar({
   /** Opens or closes the selected body's surface texture card. */
   onSurfaceTextureTool: () => void;
   surfaceTextureActive: boolean;
+  /** One textured body selected, whose texture can be copied (Discussion #2333). */
+  canCopySurfaceTexture?: boolean;
+  /** Copies the selected body's texture, as the card's "Copy texture" does. */
+  onCopySurfaceTexture?: () => void;
+  /** Pastes the texture copied last onto every selected body that can take it. */
+  onPasteSurfaceTexture?: () => void;
+  canRemoveSurfaceTexture?: boolean;
+  onRemoveSurfaceTexture?: () => void;
   /** One solid body selected that can be painted (paint.ts). */
   canPaint: boolean;
   /** Opens or closes the paint tool for the selected body. */
@@ -632,6 +713,8 @@ export function SecondaryToolbar({
   onSelectSameColor: () => void;
   /** Named selections (Discussion #1472). */
   onKeepSelection: () => void;
+  onNewListFolder: () => void;
+  onNewDesignFromSelection?: () => void;
   selectionSetNames: string[];
   onSelectSet: (name: string) => void;
   onToggleHidden: () => void;
@@ -647,6 +730,8 @@ export function SecondaryToolbar({
   onWhatsNew?: () => void;
   onInteractiveHelp: () => void;
   interactiveHelpActive: boolean;
+  /** True while a drag of the mouse changes the design (the editor's projectInteractionActiveRef): no key of your own runs then. */
+  interactionActiveRef?: { readonly current: boolean };
   onGuide: () => void;
   noteMode: boolean;
   notesVisible: boolean;
@@ -779,6 +864,9 @@ export function SecondaryToolbar({
   }, []);
   const [visibilityOpen, setVisibilityOpen] = useState(false);
   const [visibilityMenuPosition, setVisibilityMenuPosition] = useState({ top: 0, left: 0 });
+  const [sketchSvgMenuOpen, setSketchSvgMenuOpen] = useState(false);
+  const [sketchSvgMenuPosition, setSketchSvgMenuPosition] = useState({ top: 0, left: 0 });
+  const sketchSvgMenuRef = useRef<HTMLSpanElement>(null);
   const shapesMenuRef = useRef<HTMLDivElement>(null);
   // A pinned Shapes panel stays open beside the work, so it lies under the inspector, not over it (#1283). The
   // toolbar's layer is above the inspector's; the pinned panel moves out of it into the workplane, where the
@@ -829,14 +917,18 @@ export function SecondaryToolbar({
   const selectToolbarMode = (mode: "geometry" | "sketch") => {
     setShapesOpen(false);
     setVisibilityOpen(false);
+    setSketchSvgMenuOpen(false);
     onTopPanel(null);
     onToolbarModeChange(mode);
   };
   const addShapeFromMenu = (shape: ShapeAsset) => {
     if (LIBRARY_TOOL_IDS.has(shape.id)) {
-      if (canHolePattern || threadInsertActive) {
+      // Opened with nothing selected, the tool waits for the part to be clicked (Discussion #2479); it is kept under
+      // "Recently used" as a shape put in is.
+      if (canHolePattern || threadInsertActive || !hasSelection) {
         if (shape.id === "magnetPocket") onMagnetPocket();
         else onThreadInsert();
+        storeRecentShape(shape.id);
         closeShapesAfterPick();
       }
       return;
@@ -856,14 +948,31 @@ export function SecondaryToolbar({
     if (!historyViewActive) return;
     setShapesOpen(false);
     setVisibilityOpen(false);
+    setSketchSvgMenuOpen(false);
   }, [historyViewActive]);
   const simpleMode = useSimpleMode();
   // Buttons and groups taken out of the ribbon in the settings (#1519); the command search and the keys still have them.
   const ribbonHidden = useRibbonHidden();
   // Favourites (Discussion #2327): tools of any group, gathered in a group of their own or in a bar over the view.
   const favorites = useFavoriteTools();
+  // Taken out like any group (Discussion #2809), in the ribbon and as a floating bar; the shape library keeps its favourites.
+  const favoritesGroupShown = ribbonGroupShown("favorites", ribbonHidden);
   const [favoriteMenu, setFavoriteMenu] = useState<FavoriteMenuState | null>(null);
   const closeFavoriteMenu = useCallback(() => setFavoriteMenu(null), []);
+  // Preview and presentation hide the toolbar via CSS: close any open menus so hidden menus do not swallow Escape
+  // and the portaled favourite context menu does not float over the view. A pinned shapes panel stays pinned for return.
+  const viewModeRef = useRef(viewMode);
+  viewModeRef.current = viewMode;
+  useEffect(() => {
+    if (historyViewActive) setFavoriteMenu(null);
+  }, [historyViewActive]);
+  useEffect(() => {
+    if (!viewMode) return;
+    if (!shapesPinnedRef.current) setShapesOpen(false);
+    setVisibilityOpen(false);
+    setSketchSvgMenuOpen(false);
+    setFavoriteMenu(null);
+  }, [viewMode]);
   /** A finger held on a button or a shape: let go without moving, it opens the favourites menu as a right click does. */
   const longPressRef = useRef<{ pointerId: number; x: number; y: number; timer: number; held: boolean; moved: boolean; target: HTMLElement } | null>(null);
   /** Set by a long press that opened the menu: the tap that ends it neither clicks the button nor puts the shape in. */
@@ -935,6 +1044,7 @@ export function SecondaryToolbar({
     if (simpleMode) return;
     setShapesOpen(false);
     setVisibilityOpen(false);
+    setSketchSvgMenuOpen(false);
     setPaletteOpen(true);
   };
   const openPaletteRef = useRef(openPalette);
@@ -944,9 +1054,13 @@ export function SecondaryToolbar({
     // while a field has the focus - the browsers' own use of the key (a search
     // bar) is not worth keeping here.
     const openOnShortcut = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || pressedKey(event) !== "k") return;
-      // Not over a dialog that holds the keys, nor behind the start page (Antigravity, round 20).
-      if (editorKeysHeld()) return;
+      // Not over a dialog that holds the keys, nor behind the start page (Antigravity, round 20), nor in the presentation,
+      // which keeps a hidden selection that a command could change unseen (audit gp17-08).
+      if (editorEditKeysHeld()) return;
+      // Nor while a body is split or a drag changes the design, as the keys of your own below (Antigravity, round 32).
+      if (splitActiveRef.current || interactionActiveRefRef.current?.current) return;
       event.preventDefault();
       openPaletteRef.current();
     };
@@ -957,17 +1071,25 @@ export function SecondaryToolbar({
   // here, through the same entry the search would run. The listener sits before every other one (capture on the
   // window) and stops the key when it is one of yours, so nothing else answers it as well. It keeps out of the way
   // where the editor's own keys do: in a text field, behind a window that holds the keys, behind the project overview,
-  // while a body is split, and while the list waits for a key to set.
+  // while a body is split, while a drag changes the design, while the Interactive Help explains the commands instead of
+  // running them (Antigravity, round 28), and while the list waits for a key to set.
   const buildPaletteCommandsRef = useRef<() => PaletteCommand[]>(() => []);
+  const commandOfferedRef = useRef<(id: string) => boolean>(() => true);
   const onNoticeRef = useRef(onNotice);
   onNoticeRef.current = onNotice;
   const splitActiveRef = useRef(Boolean(splitActive));
   splitActiveRef.current = Boolean(splitActive);
+  const interactiveHelpActiveRef = useRef(interactiveHelpActive);
+  interactiveHelpActiveRef.current = interactiveHelpActive;
+  const interactionActiveRefRef = useRef(interactionActiveRef);
+  interactionActiveRefRef.current = interactionActiveRef;
   useEffect(() => {
     const runOwnKey = (event: KeyboardEvent) => {
       runCustomShortcutKey(event, () => buildPaletteCommandsRef.current(), {
-        blocked: splitActiveRef.current,
-        unavailable: (command) => onNoticeRef.current?.(t("customKeys.unavailable", { command: command.label })),
+        blocked: splitActiveRef.current || interactiveHelpActiveRef.current || Boolean(interactionActiveRefRef.current?.current),
+        unavailable: (command) => onNoticeRef.current?.(command.reason || t("customKeys.unavailable", { command: command.label })),
+        // In the presentation only the views' own keys: everything else would work on a selection nobody sees (audit gp17-08).
+        allowed: (id) => id === "view-preview" || id === "view-presentation" || !editorEditKeysHeld(),
       });
     };
     window.addEventListener("keydown", runOwnKey, true);
@@ -995,15 +1117,67 @@ export function SecondaryToolbar({
     const closeOnEscape = (event: KeyboardEvent) => {
       // An Esc that takes back what an input method is composing in the shape search is not one for the panel.
       if (event.isComposing) return;
-      if (event.key === "Escape" && !shapesPinnedRef.current) setShapesOpen(false);
+      if (event.key !== "Escape" || shapesPinnedRef.current) return;
+      // Emptying the search or ending a rename in My shapes keeps the panel, and a dialog above it has the key itself.
+      if (event.defaultPrevented || escapeWasHandled(event) || modalHoldsKeys() || viewModeRef.current) return;
+      // On the document: after React's handlers in the panel, ahead of the editor's listener on the window, which
+      // would otherwise take the selection away too (round 24).
+      markEscapeHandled(event);
+      setShapesOpen(false);
     };
     window.addEventListener("pointerdown", closeOnPointerDown);
-    window.addEventListener("keydown", closeOnEscape);
+    document.addEventListener("keydown", closeOnEscape);
     return () => {
       window.removeEventListener("pointerdown", closeOnPointerDown);
-      window.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("keydown", closeOnEscape);
     };
   }, [shapesOpen]);
+  useEffect(() => {
+    if (!sketchSvgMenuOpen) return;
+    const closeOnPointerDown = (event: PointerEvent) => {
+      if (!sketchSvgMenuRef.current?.contains(event.target as Node)) setSketchSvgMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || escapeWasHandled(event) || modalHoldsKeys() || viewModeRef.current) return;
+      markEscapeHandled(event);
+      setSketchSvgMenuOpen(false);
+    };
+    const closeOnViewportChange = () => setSketchSvgMenuOpen(false);
+    document.addEventListener("pointerdown", closeOnPointerDown);
+    document.addEventListener("keydown", closeOnEscape, true);
+    window.addEventListener("resize", closeOnViewportChange);
+    window.addEventListener("scroll", closeOnViewportChange, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnPointerDown);
+      document.removeEventListener("keydown", closeOnEscape, true);
+      window.removeEventListener("resize", closeOnViewportChange);
+      window.removeEventListener("scroll", closeOnViewportChange, true);
+    };
+  }, [sketchSvgMenuOpen]);
+  const toggleSketchSvgMenu = () => {
+    if (sketchSvgMenuOpen) {
+      setSketchSvgMenuOpen(false);
+      return;
+    }
+    const triggerBounds = sketchSvgMenuRef.current?.getBoundingClientRect();
+    if (triggerBounds) {
+      const viewportGutter = 12;
+      const menuWidth = Math.min(276, Math.max(0, window.innerWidth - viewportGutter * 2));
+      setSketchSvgMenuPosition({
+        top: triggerBounds.bottom + 8,
+        left: Math.max(
+          viewportGutter,
+          Math.min(
+            triggerBounds.left + triggerBounds.width / 2 - menuWidth / 2,
+            window.innerWidth - menuWidth - viewportGutter,
+          ),
+        ),
+      });
+    }
+    setShapesOpen(false);
+    setVisibilityOpen(false);
+    setSketchSvgMenuOpen(true);
+  };
   useEffect(() => {
     if (!visibilityOpen) return;
     const closeOnPointerDown = (event: PointerEvent) => {
@@ -1011,7 +1185,7 @@ export function SecondaryToolbar({
     };
     // Ahead of the editor, which would otherwise take the selection away with the same key (Antigravity, round 20).
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape" || event.isComposing || escapeWasHandled(event) || modalHoldsKeys() || viewModeRef.current) return;
       markEscapeHandled(event);
       setVisibilityOpen(false);
     };
@@ -1053,7 +1227,8 @@ export function SecondaryToolbar({
   };
   // Die Leiste haengt an der Sprache: ohne dieses Abonnement bliebe sie stehen,
   // falls sie spaeter einmal memoisiert wird.
-  useLanguage();
+  const toolbarLanguage = useLanguage();
+  const brandLogoSrc = useBrandLogoSrc();
   // The simple mode (#695) shows the tools of a workshop only; the others stay in the lists the command search and the keys read.
   const profile = getEditorProfile();
   const availableInRibbon = (id: string) => profileToolVisible(profile, id, !simpleMode || simpleModeKeepsTool(id));
@@ -1063,7 +1238,7 @@ export function SecondaryToolbar({
     { id: "copy", label: t("editor.tool.copy"), icon: ToolbarCopyIcon, action: onCopy, enabled: hasSelection, needs: need("selection") },
     { id: "paste", label: t("editor.tool.paste"), icon: ToolbarPasteIcon, action: onPaste, enabled: hasClipboard, hint: hasClipboard ? null : t("editor.needs.clipboard") },
     { id: "duplicate", label: t("editor.tool.duplicate"), icon: ToolbarDuplicateIcon, action: onDuplicate, enabled: hasSelection, needs: need("selection") },
-    { id: "delete", label: t("editor.tool.delete"), icon: ToolbarTrashIcon, action: onDelete, enabled: canModifySelection, needs: need("selection") },
+    { id: "delete", label: t("editor.tool.delete"), icon: ToolbarTrashIcon, action: onDelete, enabled: canModifySelection && !selectionFacts.bodyLocked, needs: need("selection") },
     { id: "undo", label: t("editor.tool.undo"), icon: ToolbarUndoIcon, action: onUndo, enabled: canUndo, hint: canUndo ? undoHint : null, onHover: onUndoRedoHover },
     { id: "redo", label: t("editor.tool.redo"), icon: ToolbarRedoIcon, action: onRedo, enabled: canRedo, hint: canRedo ? redoHint : null, onHover: onUndoRedoHover },
     { id: "history", label: t("editor.tool.history"), icon: ToolbarHistoryIcon, action: onHistoryView, enabled: canHistoryView, active: historyViewActive },
@@ -1101,12 +1276,15 @@ export function SecondaryToolbar({
     { id: "punch", label: t("editor.tool.punch"), icon: ToolbarPunchIcon, action: onPunch, enabled: canCutOut || punchActive, active: punchActive, needs: need("twoSolids") },
     { id: "hull", label: t("editor.tool.hull"), icon: ToolbarHullIcon, action: onHull, enabled: canHull, needs: need("twoBodies") },
     { id: "loftSketches", label: t("editor.tool.loftSketches"), icon: ToolbarLoftSketchesIcon, action: onLoftSketches, enabled: canLoftSketches, needs: need("loft") },
+  ];
+  // Looking a design over before printing: a group of its own beside File (Discussion #2805).
+  const printTools = [
     { id: "clearance-check", label: t("editor.tool.clearance"), icon: ToolbarClearanceIcon, action: onClearanceCheck, enabled: canCheckClearance || clearanceActive, active: clearanceActive, needs: need("visibleBodies") },
     { id: "print-check", label: t("editor.tool.printCheck"), icon: ToolbarPrintCheckIcon, action: onPrintCheck, enabled: canCheckClearance || printCheckActive, active: printCheckActive, needs: need("visibleBodies") },
     { id: "layer-check", label: t("editor.tool.layerCheck"), icon: ToolbarLayerCheckIcon, action: onLayerCheck, enabled: canCheckClearance || layerCheckActive, active: layerCheckActive, needs: need("visibleBodies") },
   ];
   const modifyTools = [
-    { id: "mirror", section: "pattern", label: t("editor.tool.mirror"), icon: ToolbarMirrorIcon, action: onMirror, enabled: canModifySelection, active: mirrorMode, needs: need("selection") },
+    { id: "mirror", section: "pattern", label: t("editor.tool.mirror"), icon: ToolbarMirrorIcon, action: onMirror, enabled: canMirror ?? (canModifySelection && !selectionFacts.bodyLocked), active: mirrorMode, needs: need("selection") },
     { id: "pivot", section: "pattern", label: t("editor.tool.rotationPivot"), icon: ToolbarRotationPivotIcon, action: onRotationPivot, enabled: canModifySelection, active: rotationPivotActive, needs: need("selection") },
     { id: "array", section: "pattern", label: t("editor.tool.array"), icon: ToolbarPatternIcon, action: onArray, enabled: canModifySelection, active: arrayActive, needs: need("selection") },
     { id: "holePattern", section: "pattern", label: t("holePattern.title"), icon: ToolbarHolePatternIcon, action: onHolePattern, enabled: canHolePattern, active: holePatternActive, needs: need("oneSolid") },
@@ -1144,22 +1322,25 @@ export function SecondaryToolbar({
     { id: "sketch-duplicate", label: t("editor.tool.duplicate"), icon: ToolbarDuplicateIcon, action: onSketchDuplicate, enabled: sketchHasSelection, hint: sketchHasSelection ? null : t("editor.needs.sketchSelection") },
     { id: "sketch-delete", label: t("editor.tool.delete"), icon: ToolbarTrashIcon, action: onSketchDelete, enabled: sketchHasSelection, hint: sketchHasSelection ? null : t("editor.needs.sketchSelection") },
   ];
-  type ToolbarTool = (typeof leftTools)[number] | (typeof visibilityTools)[number] | (typeof combineTools)[number] | (typeof modifyTools)[number] | (typeof arrangeTools)[number]
+  type ToolbarTool = (typeof leftTools)[number] | (typeof visibilityTools)[number] | (typeof combineTools)[number] | (typeof modifyTools)[number] | (typeof arrangeTools)[number] | (typeof printTools)[number]
     | Pick<(typeof leftTools)[number], "id" | "label" | "icon" | "action" | "enabled">;
   const renderToolButton = (tool: ToolbarTool) => toolButton(tool, false);
   /** One shape of the library: a click puts it in, a drag drops it where it is let go, a tap does on a touch screen. */
   function shapeTile(shape: ToolbarShapeAsset) {
+    // A building part's tile stands for its whole style: the number on it says how many parts that is (Issue #2510).
+    const partCount = shape.kind === "archPart" ? archPartEntryPartCount(shape.id) : 0;
+    const tileTitle = shapeAssetTileTitle(shape);
     return (
       <button
         className="shape-menu-item"
         key={shape.id}
         type="button"
         data-favorite-id={LIBRARY_TOOL_IDS.has(shape.id) ? undefined : `shape-${shape.id}`}
-        title={shapeAssetMenuLabel(shape).replace(/\s+/g, " ")}
-        aria-label={shapeAssetMenuLabel(shape).replace(/\s+/g, " ")}
+        title={tileTitle}
+        aria-label={tileTitle}
         style={{ "--shape-default-color": shapeAssetColor(shape, shapeCustomizations[shape.kind]) } as CSSProperties}
         draggable={!coarsePointer && !LIBRARY_TOOL_IDS.has(shape.id)}
-        disabled={LIBRARY_TOOL_IDS.has(shape.id) && !canHolePattern && !threadInsertActive}
+        disabled={LIBRARY_TOOL_IDS.has(shape.id) && !canHolePattern && !threadInsertActive && hasSelection}
         onClick={() => {
           if (suppressNextShapeClickRef.current) {
             suppressNextShapeClickRef.current = false;
@@ -1202,6 +1383,9 @@ export function SecondaryToolbar({
           const touch = event.changedTouches[0];
           const start = touchShapeStartRef.current;
           touchShapeStartRef.current = null;
+          if (longPressFiredRef.current) {
+            return;
+          }
           if (!touch || !start || start.id !== shape.id || Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) {
             return;
           }
@@ -1219,14 +1403,19 @@ export function SecondaryToolbar({
           }
           event.dataTransfer.effectAllowed = "copy";
           event.dataTransfer.setData("application/x-layerling-shape", JSON.stringify(shape));
+          noteDragStart(event);
         }}
-        onDragEnd={closeShapesAfterPick}
+        onDragEnd={(event) => {
+          clickIfWiggle(event);
+          closeShapesAfterPick();
+        }}
       >
         <span
           className="shape-menu-thumb"
           style={{ "--shape-icon": `url(/${shape.menuIcon.replace(/^\/+/, "")})` } as CSSProperties}
         >
           <img src={shape.menuIcon} alt="" draggable={false} />
+          {partCount > 0 ? <span className="shape-menu-count" aria-hidden="true">{partCount}</span> : null}
         </span>
         <span className={shapeAssetMenuLabel(shape).split(/\s+/).some((word) => word.length > 13) ? "long-word" : undefined}>{shapeAssetMenuLabel(shape)}</span>
       </button>
@@ -1258,7 +1447,7 @@ export function SecondaryToolbar({
         title={`${hint ? `${label}: ${hint}` : label}${COMMAND_SHORTCUTS[id] ? ` (${comboLabel(COMMAND_SHORTCUTS[id])})` : ""}`}
         onPointerEnter={onHover}
         onFocus={onHover}
-        onClick={enabled ? action : undefined}
+        onClick={enabled ? action : missing && onNotice ? () => onNotice(missing) : undefined}
         aria-disabled={enabled ? undefined : true}
       >
         <Icon />
@@ -1273,9 +1462,13 @@ export function SecondaryToolbar({
   const buildPaletteCommands = (): PaletteCommand[] => {
     // A key of your own is shown where the command's usual key would be.
     const ownKeys = readCustomShortcuts();
-    return buildAllPaletteCommands().map((command) => {
+    // What the profile hides or the simple mode keeps away, a search or a key of your own does not reach either
+    // (Antigravity, round 29): the ribbon decides, as it does for the favourites.
+    return buildAllPaletteCommands().filter((command) => commandOfferedRef.current(command.id)).map((command) => {
       const shown = ownKeys[command.id] ? { ...command, shortcut: ownKeys[command.id].combo } : command;
-      return historyViewActive && !HISTORY_VIEW_COMMANDS.has(command.id) ? { ...shown, enabled: false } : shown;
+      return historyViewActive && !HISTORY_VIEW_COMMANDS.has(command.id)
+        ? { ...shown, enabled: false, reason: t("editor.needs.historyView") }
+        : shown;
     });
   };
   // Opens or closes the shapes panel, as its button does: a command of its own, so it can go on a key (#1399).
@@ -1285,7 +1478,7 @@ export function SecondaryToolbar({
   };
   const buildAllPaletteCommands = (): PaletteCommand[] => {
     const fromTool = (
-      tool: { id: string; label: string; icon: PaletteCommand["icon"]; action: () => void; enabled: boolean; active?: boolean },
+      tool: { id: string; label: string; icon: PaletteCommand["icon"]; action: () => void; enabled: boolean; active?: boolean; needs?: ToolNeed; hint?: string | null },
       group: string,
     ): PaletteCommand => ({
       id: tool.id,
@@ -1295,6 +1488,7 @@ export function SecondaryToolbar({
       shortcut: COMMAND_SHORTCUTS[tool.id],
       icon: tool.icon,
       enabled: tool.enabled,
+      reason: missingForTool({ id: tool.id, enabled: tool.enabled, needs: tool.needs }, historyViewActive, selectionFacts) ?? (!tool.enabled ? tool.hint ?? null : null),
       active: tool.active,
       run: () => tool.action(),
     });
@@ -1315,6 +1509,11 @@ export function SecondaryToolbar({
       plain("view-bar-guide", t("camera.controls"), helpGroup, true, () => window.open(guideHref(getLanguage(), undefined, "cameraBar"), "_blank", "noopener"), { icon: PanelLeft }),
       ...(onWhatsNew ? [plain("whats-new", t("whatsNew.footerLink"), helpGroup, true, onWhatsNew, { icon: Sparkles })] : []),
       plain("interactive-help", t("interactiveHelp.title"), helpGroup, true, onInteractiveHelp, { icon: CircleHelp, active: interactiveHelpActive }),
+    ];
+    // Preview and presentation, in the 3D view and in an open sketch (Discussions #2858, #2954).
+    const viewModeCommands = [
+      plain("view-preview", viewMode === "preview" ? t("viewMode.leavePreview") : t("viewMode.preview"), t("shortcuts.group.view"), Boolean(onViewModeChange), () => onViewModeChange?.(viewMode === "preview" ? null : "preview"), { icon: Eye, active: viewMode === "preview" }),
+      plain("view-presentation", viewMode === "presentation" ? t("viewMode.leavePresentation") : t("viewMode.presentation"), t("shortcuts.group.view"), Boolean(onViewModeChange), () => onViewModeChange?.(viewMode === "presentation" ? null : "presentation"), { icon: Presentation, active: viewMode === "presentation" }),
     ];
     const settingsCommand = plain("settings", t("editor.workspaceSettings"), t("editor.group.help"), true, () => window.dispatchEvent(new Event("layerling:open-workspace-settings")), { icon: ToolbarSettingsIcon });
     if (toolbarMode === "sketch") {
@@ -1345,13 +1544,16 @@ export function SecondaryToolbar({
         plain("notes", t("visibility.notes"), t("editor.group.visibility"), true, onToggleNotes, { icon: notesVisible ? Eye : EyeOff, active: notesVisible }),
         plain("sketch-construction", t("sketch.construction"), drawGroup, true, () => onSketchConstruction?.(), { icon: ToolbarConstructionLineIcon, active: Boolean(sketchConstruction), keywords: ["construction", "guide", "helper", "hilfslinie", "hilfs", "konstruktion"] }),
         plain("sketch-from-middle", t("sketch.fromMiddle"), drawGroup, true, () => onSketchFromMiddle?.(), { icon: ToolbarMiddleLineIcon, active: Boolean(sketchFromMiddle), keywords: ["middle", "center", "centre", "mitte", "mittellinie", "symmetric", "symmetrisch"] }),
+        plain("sketch-bezier-split", t("sketch.bezierSplit"), drawGroup, true, () => onSketchBezierSplit?.(), { icon: Split, active: Boolean(sketchBezierSplit), keywords: ["bezier", "split", "handles", "cusp", "independent", "griffe", "trennen", "anfasser", "embroidery"] }),
+        plain("sketch-import-svg", t("sketch.importSvg"), drawGroup, Boolean(onSketchImportSvg), () => onSketchImportSvg?.(false), { icon: ToolbarImportIcon }),
+        plain("sketch-import-svg-construction", t("sketch.importSvgConstruction"), drawGroup, Boolean(onSketchImportSvg), () => onSketchImportSvg?.(true), { icon: ToolbarConstructionLineIcon }),
         ...sketchShapeMenuItems.map(({ primitive, label, icon }) => plain(
           `sketch-shape-${primitive}`,
           t("palette.addShape", { shape: t(label) }),
           t("sketch.group.shapes"),
           true,
           () => onSketchPrimitive(primitive),
-          { icon, keywords: [primitive] },
+          { icon, keywords: [primitive, ...(COMMAND_KEYWORDS[`sketch-shape-${primitive}`] ?? [])] },
         )),
         plain("shapes-panel", t("palette.openShapes"), t("sketch.group.shapes"), true, toggleShapesPanel, { icon: ToolbarShapeAddIcon, active: shapesOpen }),
         plain("sketch-select", t("sketch.select"), selectGroup, true, () => onSketchTool("select"), { icon: SKETCH_PALETTE_ICONS.select, active: sketchTool === "select" }),
@@ -1366,6 +1568,7 @@ export function SecondaryToolbar({
         plain("sketch-stroke", t("sketch.strokeHint"), finishGroup, true, () => onSketchStroke?.(), { icon: SKETCH_PALETTE_ICONS.line, active: Boolean(sketchStrokeActive) }),
         plain("sketch-finish", sketchOperation === "revolve" ? t("sketch.finishRevolve") : sketchOperation === "sweep" ? t("sketch.finishSweep") : t("sketch.finishSketch"), finishGroup, true, onSketchFinish),
         plain("sketch-cancel", t("sketch.cancel"), finishGroup, true, onSketchCancel),
+        ...viewModeCommands,
         modeCommand,
         settingsCommand,
         ...helpCommands,
@@ -1400,16 +1603,37 @@ export function SecondaryToolbar({
       plain("invert-selection", t("contextMenu.invertSelection"), t("shortcuts.group.selection"), true, onInvertSelection, { icon: ArrowLeftRight }),
       plain("select-same-colour", t("contextMenu.selectSameColor"), t("shortcuts.group.selection"), hasSelection, onSelectSameColor, { icon: Palette }),
       plain("keep-selection", t("selectionSets.save"), t("shortcuts.group.selection"), hasSelection, onKeepSelection, { icon: BookmarkPlus }),
+      plain("new-list-folder", t("folders.fromSelection"), t("shortcuts.group.selection"), hasSelection, onNewListFolder, { icon: FolderPlus }),
+      ...(onNewDesignFromSelection ? [plain("new-design-from-selection", t("newFromSelection.command"), t("shortcuts.group.selection"), hasSelection, onNewDesignFromSelection, { icon: FilePlus2 })] : []),
       ...selectionSetNames.map((name) => plain(`selection-set:${name}`, t("selectionSets.command", { name }), t("shortcuts.group.selection"), true, () => onSelectSet(name), { icon: BookmarkPlus })),
       plain("notes", t("visibility.notes"), visibilityGroup, noteCount > 0, onToggleNotes, { icon: notesVisible ? Eye : EyeOff, active: notesVisible }),
       plain("overhangs", t("visibility.overhangs", { angle: overhangAngle }), visibilityGroup, true, onToggleOverhangs, { icon: AlertTriangle, active: overhangsVisible }),
+      // Hide or show the plate and its grid with a key of one's own, like the eye over the grid in the view bar (Discussion #2545).
+      plain("toggle-workplane", t("camera.hideWorkplane"), t("shortcuts.group.view"), true, () => window.dispatchEvent(new Event("layerling:toggle-workplane")), { icon: GridEyeIcon }),
       plain("look-onto-workplane", t("camera.lookOntoWorkplane"), t("shortcuts.group.view"), true, () => window.dispatchEvent(new Event("layerling:look-onto-workplane")), { icon: ScanEye }),
+      // The view bar's buttons without a key of their own, so one taken out of the bar is still here (Antigravity round 39, point 29).
+      ...VIEW_BAR_COMMANDS.map(({ id, label }) => plain(`view-bar-${id}`, t(label), t("shortcuts.group.view"), id !== "outlineSketch" || hasSelection, () => window.dispatchEvent(new CustomEvent(VIEW_BAR_COMMAND_EVENT, { detail: { id } })))),
       ...combineTools.map((tool) => fromTool(tool, t("editor.group.combine"))),
-      plain("ungroup-all", t("contextMenu.ungroupAll"), t("editor.group.combine"), canUngroupAll, onUngroupAll, { icon: ToolbarUngroupIcon }),
+      plain("ungroup-all", t("contextMenu.ungroupAll"), t("editor.group.combine"), canUngroupAll, onUngroupAll, {
+        icon: ToolbarUngroupIcon,
+        reason: canUngroupAll
+          ? null
+          : historyViewActive
+            ? t("editor.needs.historyView")
+            : selectionFacts.locked && selectionFacts.hasNestedGroups
+              ? t("editor.needs.locked")
+              : null,
+      }),
       ...modifyTools.map((tool) => fromTool(tool, t(modifySectionLabel(tool.section)))),
+      // Copy and paste a texture as commands of their own, so they can go on keys of your own too (Discussion #2333).
+      ...(onCopySurfaceTexture ? [plain("surface-texture-copy", t("inspector.surfaceCopy"), t(modifySectionLabel("surface")), canCopySurfaceTexture, onCopySurfaceTexture, { icon: Copy })] : []),
+      ...(onPasteSurfaceTexture ? [plain("surface-texture-paste", t("inspector.surfacePaste"), t(modifySectionLabel("surface")), hasSelection && copiedSurfaceTexture() !== null, onPasteSurfaceTexture, { icon: ClipboardPaste })] : []),
+      ...(onRemoveSurfaceTexture ? [plain("surface-texture-remove", t("inspector.surfaceRemove"), t(modifySectionLabel("surface")), canRemoveSurfaceTexture, onRemoveSurfaceTexture, { icon: Eraser })] : []),
       plain("carry", t("contextMenu.carry"), t("editor.group.arrange"), canModifySelection, onCarryOntoFace, { icon: ArrowDownToLine }),
-      plain("scalePercent", t("scalePercent.title"), t("editor.group.modify"), canModifySelection, onScalePercent, { icon: Percent, active: scalePercentActive }),
+      plain("scalePercent", t("scalePercent.title"), t("editor.group.modify"), canModifySelection && !selectionFacts.bodyLocked, onScalePercent, { icon: Percent, active: scalePercentActive }),
       ...arrangeTools.map((tool) => fromTool(tool, t("editor.group.arrange"))),
+      ...printTools.map((tool) => fromTool(tool, t("editor.group.print"))),
+      ...(onAlignFrame ? [plain("alignFrame", t("inspector.alignFrame"), t("editor.group.arrange"), canAlignFrame, onAlignFrame, { icon: ToolbarLayFlatIcon, active: alignFrameActive })] : []),
       plain("note", t("editor.tool.note"), visibilityGroup, true, onNoteTool, { icon: ToolbarNoteIcon, active: noteMode }),
       plain("import", t("editor.import"), fileGroup, true, () => onTopPanel("import"), { icon: ToolbarImportIcon }),
       plain("export", t("editor.export"), fileGroup, true, () => onTopPanel("export"), { icon: ToolbarVectorExportIcon }),
@@ -1419,6 +1643,7 @@ export function SecondaryToolbar({
       plain("attachments", t("editor.attachments"), fileGroup, true, () => onTopPanel("attachments"), { icon: ToolbarAttachmentsIcon, keywords: ["attachment", "file", "notes", "instructions", "readme", "anhang", "datei"] }),
       settingsCommand,
       plain("focus-mode", focusMode ? t("focusMode.leave") : t("focusMode.enter"), t("shortcuts.group.view"), Boolean(onFocusModeChange), () => onFocusModeChange?.(!focusMode), { icon: focusMode ? Minimize2 : Maximize2, active: focusMode }),
+      ...viewModeCommands,
       plain("mode-sketch", t("palette.switchSketch"), t("palette.group.mode"), true, () => selectToolbarMode("sketch")),
       ...helpCommands,
       ...objects.map((object) => plain(
@@ -1433,6 +1658,52 @@ export function SecondaryToolbar({
   };
   buildPaletteCommandsRef.current = buildPaletteCommands;
 
+  // The command search's list is what 3DxWare offers for the 3D mouse's buttons (spaceMouseConnection.ts), grouped as in
+  // the search, with the view's own commands first, which the views answer. A press runs the entry as it is at that
+  // moment, if it can run, and not where a key of your own would not run it either.
+  const driverSketch = toolbarMode === "sketch";
+  useEffect(() => {
+    const viewGroup = t("shortcuts.group.view");
+    const viewLabels: Record<NavlibViewCommand, string> = {
+      "view-fit": t("camera.focusSelection"),
+      "view-home": t("camera.home"),
+      "view-projection": t("shortcuts.projection"),
+      "view-front": t("view.front"),
+      "view-back": t("view.back"),
+      "view-left": t("view.left"),
+      "view-right": t("view.right"),
+      "view-top": t("view.top"),
+      "view-bottom": t("view.bottom"),
+    };
+    const categories: NavlibCategory[] = [{
+      id: "cat-view",
+      label: viewGroup,
+      actions: navlibViewCommands(driverSketch).map((id) => ({ id, label: viewLabels[id], description: id === "view-fit" ? t("shortcuts.focusSelection") : undefined })),
+    }];
+    buildPaletteCommandsRef.current().forEach((command) => {
+      if (command.searchOnly || command.transient) return;
+      let category = categories.find((entry) => entry.label === command.group);
+      if (!category) {
+        category = { id: `cat-${command.id}`, label: command.group, actions: [] };
+        categories.push(category);
+      }
+      if (!category.actions.some((action) => action.id === command.id)) category.actions.push({ id: command.id, label: command.label });
+    });
+    offerSpaceMouseDriverCommands({
+      id: driverSketch ? NAVLIB_SET_SKETCH : NAVLIB_SET_EDITOR,
+      label: driverSketch ? t("editor.modeSketch") : "Layerling",
+      categories,
+    });
+  }, [driverSketch, sketchActive, toolbarLanguage]);
+  useEffect(() => onSpaceMouseDriverCommand((id) => {
+    if (isNavlibViewCommand(id) || editorKeysHeld()) return;
+    // In the presentation only the views' own entries, as with the keys of your own (audit gp17-08).
+    if (editorEditKeysHeld() && id !== "view-preview" && id !== "view-presentation") return;
+    if (splitActiveRef.current || interactiveHelpActiveRef.current || interactionActiveRefRef.current?.current) return;
+    const command = buildPaletteCommandsRef.current().find((entry) => entry.id === id);
+    if (command?.enabled) command.run();
+  }), []);
+
   // The profile and the mode define the available tools. Personal ribbon settings can hide or reorder those tools.
   const clipboardTools = leftTools.slice(0, 4).filter(({ id }) => profileToolVisible(profile, id, true));
   const clipboardShown = shownInRibbon(ordered("clipboard", clipboardTools), ribbonHidden);
@@ -1445,6 +1716,7 @@ export function SecondaryToolbar({
     return { section, group, label: t(labelKey), priority, tools, shown: shownLayoutTools(ordered(group, tools)) };
   });
   const arrangeShown = shownLayoutTools(ordered("arrange", arrangeTools));
+  const printShown = shownLayoutTools(ordered("print", printTools));
   const fileToolsShipped = [
     ...(profileToolVisible(profile, "import", !simpleMode) ? [{ id: "import", label: t("editor.import") }] : []),
     { id: "export", label: t("editor.export") },
@@ -1508,6 +1780,7 @@ export function SecondaryToolbar({
     layoutGroup("combine", t("editor.group.combine"), combineTools),
     ...modifyGroups.map((entry) => layoutGroup(entry.group, entry.label, entry.tools)),
     layoutGroup("arrange", t("editor.group.arrange"), arrangeTools),
+    layoutGroup("print", t("editor.group.print"), printTools),
     layoutGroup("manage", t("editor.group.file"), fileToolsShipped, false),
   ].filter((group) => group.tools.length > 0);
   setRibbonLayout(layoutGroups.sort((one, other) => ribbonOrder.indexOf(one.group as (typeof ribbonOrder)[number]) - ribbonOrder.indexOf(other.group as (typeof ribbonOrder)[number])));
@@ -1522,6 +1795,7 @@ export function SecondaryToolbar({
   combineTools.forEach((tool) => favoriteSources.set(tool.id, { tool, group: "combine" }));
   modifyGroups.forEach((entry) => entry.tools.forEach((tool) => favoriteSources.set(tool.id, { tool, group: entry.group })));
   arrangeTools.forEach((tool) => favoriteSources.set(tool.id, { tool, group: "arrange" }));
+  printTools.forEach((tool) => favoriteSources.set(tool.id, { tool, group: "print" }));
   const fileFavorite = (id: string, label: string, icon: typeof ToolbarImportIcon, panel: TopPanel) => {
     if (fileToolsShipped.some((tool) => tool.id === id)) favoriteSources.set(id, { tool: { id, label, icon, action: () => onTopPanel(panel), enabled: true }, group: "manage" });
   };
@@ -1536,6 +1810,19 @@ export function SecondaryToolbar({
     if (!LIBRARY_TOOL_IDS.has(shape.id)) favoriteLabels[`shape-${shape.id}`] = shapeAssetMenuLabel(shape).replace(/\s+/g, " ");
   });
   setFavoriteToolLabels(favoriteLabels);
+  commandOfferedRef.current = (id: string) => {
+    if (!profileToolVisible(profile, id, true)) return false;
+    if (id.startsWith("shape-")) return !simpleMode || simpleModeKeepsShape(id.slice("shape-".length));
+    // Commands without a ribbon button of their own go with the one they belong to (Antigravity, round 30): Import as
+    // the File group ships it, Sweep as its sketch button (not in the simple mode), the texture commands as the
+    // Surface texture tool.
+    if (id === "import") return fileToolsShipped.some((tool) => tool.id === "import");
+    if (id === "sketch-sweep") return !simpleMode;
+    if (id.startsWith("surface-texture-")) return availableInRibbon("surfaceTexture");
+    const source = favoriteSources.get(id);
+    return !source || availableInRibbon(id) || (source.group === "clipboard" && profileToolVisible(profile, id, true))
+      || (source.group === "visibility" && !simpleMode) || source.group === "manage" || source.group === "shapes";
+  };
   const favoriteItems: FavoriteItem[] = toolbarMode === "geometry" ? favorites.ids.flatMap((id): FavoriteItem[] => {
     const source = favoriteSources.get(id);
     // As in their groups: Clipboard follows the profile, Visibility is there unless the simple mode hides the whole
@@ -1584,6 +1871,7 @@ export function SecondaryToolbar({
     if (longPressRef.current) window.clearTimeout(longPressRef.current.timer);
     longPressRef.current = null;
   };
+  useEffect(() => endLongPress, []);
   const longPressHandlers = {
     onPointerDownCapture: (event: ReactPointerEvent) => {
       endLongPress();
@@ -1623,8 +1911,115 @@ export function SecondaryToolbar({
   return (
     <div className="secondary-toolbar" onContextMenu={onToolbarContextMenu} {...longPressHandlers}>
       {favoriteMenu ? <FavoriteContextMenu menu={favoriteMenu} favorites={favorites} onClose={closeFavoriteMenu} /> : null}
-      {favorites.floating && favoriteItems.length > 0 ? <FavoritesFloatingBar items={favoriteItems} favorites={favorites} anchor={toolbarContentRef.current} /> : null}
+      {favoritesGroupShown && favorites.floating && favoriteItems.length > 0 ? <FavoritesFloatingBar items={favoriteItems} favorites={favorites} anchor={toolbarContentRef.current} /> : null}
       {paletteOpen ? <CommandPalette commands={buildPaletteCommands()} onClose={() => setPaletteOpen(false)} /> : null}
+      <div className="toolbar-title-row">
+        {/* The brand, in the same corner as on the start page. Not a link:
+            leaving the editor is not something to trigger by accident. */}
+        <div className="toolbar-brand">
+          <img src={brandLogoSrc} alt="3DnaKlik" />
+          <span className="toolbar-brand-text">
+            <span className="toolbar-brand-name">3DnaKlik</span>
+            <span className="toolbar-brand-tagline">{t("brand.tagline")}</span>
+          </span>
+        </div>
+        {/* Back to the start page, before the tabs rather than as a group of its own in the ribbon, which needs the room
+            (Stefan, 29.10.2026). An open sketch is finished or left first, as before, when the button was only in 3D. */}
+        {onHome ? (
+          <button
+            className="toolbar-title-home editor-home-control"
+            type="button"
+            aria-label={t("editor.homeDashboard")}
+            title={t("editor.homeDashboard")}
+            disabled={toolbarMode !== "geometry"}
+            onClick={onHome}
+          >
+            <ToolbarHomeIcon />
+          </button>
+        ) : null}
+        <div className="toolbar-workspace-tabs" role="tablist" aria-label={t("editor.modeLabel")}>
+          <button
+            className={toolbarMode === "geometry" ? "active" : ""}
+            type="button"
+            role="tab"
+            aria-selected={toolbarMode === "geometry"}
+            onClick={() => selectToolbarMode("geometry")}
+          >
+            {t("editor.modeGeometry")}
+          </button>
+          <button
+            className={toolbarMode === "sketch" ? "active" : ""}
+            type="button"
+            role="tab"
+            aria-selected={toolbarMode === "sketch"}
+            onClick={() => selectToolbarMode("sketch")}
+            disabled={historyViewActive}
+          >
+            {t("editor.modeSketch")}
+          </button>
+        </div>
+        <div className="toolbar-project-name">
+          <ProjectNameField projectName={projectName} onProjectNameChange={onProjectNameChange} />
+        </div>
+        <div className="toolbar-title-row-actions">
+          {/* Focus mode (Discussion #1554): this row and the footer make room, a small bar over the view keeps the tabs. */}
+          {onFocusModeChange ? (
+            <button
+              className="action-icon-button toolbar-focus-mode"
+              type="button"
+              aria-label={t("focusMode.enter")}
+              title={`${t("focusMode.enter")} (${comboLabel(FOCUS_MODE_SHORTCUT)}) - ${t("focusMode.enterHint")}`}
+              data-layerling-tool="focus-mode"
+              onClick={() => onFocusModeChange(true)}
+            >
+              <Maximize2 size={17} aria-hidden="true" />
+            </button>
+          ) : null}
+          {simpleMode ? null : (
+            <button
+              className={`toolbar-ribbon-pin ${ribbonPinned ? "active" : ""}`}
+              type="button"
+              aria-pressed={ribbonPinned}
+              aria-label={t("editor.ribbonPin")}
+              title={ribbonPinned ? t("editor.ribbonUnpin") : t("editor.ribbonPin")}
+              onClick={toggleRibbonPinned}
+            >
+              {ribbonPinned ? <Pin size={17} aria-hidden="true" /> : <PinOff size={17} aria-hidden="true" />}
+            </button>
+          )}
+          {/* The help is the same in 3D and in a sketch, so it sits in the title row they share, framed in its colour, and
+              the ribbon keeps its room for the tools (Stefan, 29.10.2026). No name beside it: that read as a button too. */}
+          {simpleMode ? null : (
+            <div className="toolbar-title-help" data-group="help" role="group" aria-label={t("editor.group.help")} title={t("editor.group.help")}>
+              <button className="action-icon-button" type="button" aria-label={t("palette.open")} title={t("palette.open")} aria-haspopup="dialog" data-layerling-tool="command-search" onClick={openPalette}>
+                <Search className="toolbar-search-icon" aria-hidden="true" />
+              </button>
+              <button className="action-icon-button" type="button" aria-label={t("editor.guide")} title={t("editor.guide")} onClick={onGuide}>
+                <ToolbarGuideIcon />
+              </button>
+              {/* What's new (#1530) beside the guide, so the list of updates can be read without leaving the design. */}
+              {onWhatsNew ? (
+                <button className="action-icon-button" type="button" aria-label={t("whatsNew.footerLink")} title={t("whatsNew.footerLink")} data-layerling-tool="whats-new" onClick={onWhatsNew}>
+                  <Sparkles className="toolbar-search-icon" aria-hidden="true" />
+                </button>
+              ) : null}
+              <button className="action-icon-button" type="button" aria-label={t("editor.keyboardShortcuts")} title={t("editor.keyboardShortcuts")} onClick={onShortcuts}>
+                <ToolbarKeyboardIcon />
+              </button>
+              <button className={`action-icon-button ${interactiveHelpActive ? "active" : ""}`} type="button" aria-label={t("interactiveHelp.title")} title={`${t("interactiveHelp.title")} (${comboLabel(COMMAND_SHORTCUTS["interactive-help"])})`} aria-pressed={interactiveHelpActive} data-layerling-tool="interactive-help" data-help-exempt onClick={onInteractiveHelp}>
+                <CircleHelp className="toolbar-search-icon" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          <LanguageSwitch />
+          {/* 3DnaKlik fork: "Build with AI" opens the AI panel (ForkAiPanel.tsx), only where the build switches it on. */}
+          <ForkAiToolbarButton />
+          {/* The settings sit with the theme and the language, which are settings too, in the corner every mode shares (Stefan, 31.10.2026). */}
+          <button className="action-icon-button toolbar-title-settings" type="button" aria-label={t("editor.workspaceSettings")} title={t("editor.workspaceSettings")} onClick={() => window.dispatchEvent(new Event("layerling:open-workspace-settings"))}>
+            <ToolbarSettingsIcon />
+          </button>
+        </div>
+      </div>
       <div ref={toolbarContentRef} className={`toolbar-mode-content ${toolbarMode}${ribbonPinned && !simpleMode ? " ribbon-pinned" : ""}`}>
         {toolbarMode === "geometry" ? (
           <>
@@ -1681,6 +2076,17 @@ export function SecondaryToolbar({
                   renderTile={shapeTile}
                   customShapes={renderMyShapes ? (query: string) => renderMyShapes(closeShapesAfterPick, query) : null}
                   countCustomMatches={countMyShapeMatches}
+                  customShapeEntries={customShapeEntries}
+                  renderCustomTile={onInsertCustomShape ? (shape) => (
+                    <MyShapeTileButton
+                      shape={shape}
+                      onInsert={(id) => {
+                        closeShapesAfterPick();
+                        onInsertCustomShape(id);
+                      }}
+                      onDragDone={closeShapesAfterPick}
+                    />
+                  ) : undefined}
                 />
               )}
               </div>
@@ -1800,7 +2206,12 @@ export function SecondaryToolbar({
               <div className="visibility-dropdown-help">
                 <span>{t("visibility.eyeAgain")}</span>
                 <span aria-hidden="true">·</span>
-                <span><kbd>Ctrl/Cmd</kbd> + <kbd>Shift</kbd> + <kbd>H</kbd>{t("visibility.allShortcut")}</span>
+                <span>
+                  {comboLabel(COMMAND_SHORTCUTS["show-hidden"]).split("+").map((key, index) => (
+                    <Fragment key={`${key}-${index}`}>{index > 0 ? " + " : null}<kbd>{key}</kbd></Fragment>
+                  ))}
+                  {t("visibility.allShortcut")}
+                </span>
                 <GuideHelpLink section="selecting" iconSize={14} />
               </div>
             </div>
@@ -1828,6 +2239,13 @@ export function SecondaryToolbar({
           <div className="toolbar-section-tools">{arrangeShown.map(renderToolButton)}</div>
         </div>
         ) : null}
+        {ribbonGroupShown("print", ribbonHidden, printShown) ? (
+        <div className="toolbar-section" data-group="print" {...foldProps("print", 4.5)} style={{ order: sectionOrder.print }}>
+          <div className="toolbar-section-label">{t("editor.group.print")}</div>
+          {collapseBox(t("editor.group.print"), ToolbarPrintCheckIcon)}
+          <div className="toolbar-section-tools">{printShown.map(renderToolButton)}</div>
+        </div>
+        ) : null}
       </div>
       {ribbonGroupShown("manage", ribbonHidden, fileShown) ? (
       <div className="toolbar-section toolbar-actions-section" data-group="manage" {...foldProps("manage", 1)} style={{ order: sectionOrder.manage }}>
@@ -1838,7 +2256,7 @@ export function SecondaryToolbar({
         </div>
       </div>
       ) : null}
-      {!favorites.floating && favoriteItems.length > 0 ? (
+      {favoritesGroupShown && !favorites.floating && favoriteItems.length > 0 ? (
         <FavoritesRibbonGroup
           items={favoriteItems}
           foldBox={collapseBox(t("favorites.title"), StarIcon)}
@@ -1859,7 +2277,7 @@ export function SecondaryToolbar({
                     <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "line" ? "active" : ""}`} type="button" aria-label={t("sketch.line")} title={`${t("sketch.line")} (${comboLabel(COMMAND_SHORTCUTS["sketch-line"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-line"]} onClick={() => onSketchTool("line")}>
                       <SketchReferenceIcon name="line" />
                     </button>
-                    <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "arc" ? "active" : ""}`} type="button" aria-label={t("sketch.arc")} title={t("status.sketchTool.arc")} onClick={() => onSketchTool("arc")}>
+                    <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "arc" ? "active" : ""}`} type="button" aria-label={t("sketch.arc")} title={`${t("status.sketchTool.arc")} (${comboLabel(COMMAND_SHORTCUTS["sketch-arc"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-arc"]} onClick={() => onSketchTool("arc")}>
                       <SketchReferenceIcon name="arc" />
                     </button>
                     <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "bezier" ? "active" : ""}`} type="button" aria-label={t("sketch.bezier")} title={`${t("sketch.bezier")} (${comboLabel(COMMAND_SHORTCUTS["sketch-bezier"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-bezier"]} onClick={() => onSketchTool("bezier")}>
@@ -1868,15 +2286,67 @@ export function SecondaryToolbar({
                     <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "smooth" ? "active" : ""}`} type="button" aria-label={t("sketch.smooth")} title={`${t("sketch.smooth")} (${comboLabel(COMMAND_SHORTCUTS["sketch-smooth"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-smooth"]} onClick={() => onSketchTool("smooth")}>
                       <SketchReferenceIcon name="smooth" />
                     </button>
-                    <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "freehand" ? "active" : ""}`} type="button" aria-label={t("sketch.freehand")} title={`${t("status.sketchTool.freehand")} (5)`} aria-keyshortcuts="5" onClick={() => onSketchTool("freehand")}>
+                    <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "freehand" ? "active" : ""}`} type="button" aria-label={t("sketch.freehand")} title={`${t("status.sketchTool.freehand")} (${comboLabel(COMMAND_SHORTCUTS["sketch-freehand"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-freehand"]} onClick={() => onSketchTool("freehand")}>
                       <SketchReferenceIcon name="freehand" />
                     </button>
-                    <button className={`toolbar-icon sketch-tool-icon sketch-construction-toggle ${sketchConstruction ? "active" : ""}`} type="button" aria-pressed={Boolean(sketchConstruction)} aria-label={t("sketch.construction")} title={t("sketch.constructionHint")} onClick={onSketchConstruction}>
+                    <button className={`toolbar-icon sketch-tool-icon sketch-construction-toggle ${sketchConstruction ? "active" : ""}`} type="button" aria-pressed={Boolean(sketchConstruction)} aria-label={t("sketch.construction")} title={`${t("sketch.constructionHint")} (${comboLabel(COMMAND_SHORTCUTS["sketch-construction"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-construction"]} onClick={onSketchConstruction}>
                       <ToolbarConstructionLineIcon />
                     </button>
-                    <button className={`toolbar-icon sketch-tool-icon sketch-from-middle-toggle ${sketchFromMiddle ? "active" : ""}`} type="button" aria-pressed={Boolean(sketchFromMiddle)} aria-label={t("sketch.fromMiddle")} title={t("sketch.fromMiddleHint")} onClick={onSketchFromMiddle}>
+                    <button className={`toolbar-icon sketch-tool-icon sketch-from-middle-toggle ${sketchFromMiddle ? "active" : ""}`} type="button" aria-pressed={Boolean(sketchFromMiddle)} aria-label={t("sketch.fromMiddle")} title={`${t("sketch.fromMiddleHint")} (${comboLabel(COMMAND_SHORTCUTS["sketch-from-middle"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-from-middle"]} onClick={onSketchFromMiddle}>
                       <ToolbarMiddleLineIcon />
                     </button>
+                    <button className={`toolbar-icon sketch-tool-icon sketch-bezier-split-toggle ${sketchBezierSplit ? "active" : ""}`} type="button" aria-pressed={Boolean(sketchBezierSplit)} aria-label={t("sketch.bezierSplit")} title={`${t("sketch.bezierSplitHint")} (${comboLabel(COMMAND_SHORTCUTS["sketch-bezier-split"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-bezier-split"]} onClick={onSketchBezierSplit}>
+                      <Split />
+                    </button>
+                    {onSketchImportSvg ? (
+                      <span className="visibility-trigger-wrap" ref={sketchSvgMenuRef}>
+                        <button
+                          className={`toolbar-icon sketch-tool-icon sketch-import-svg-toggle ${sketchSvgMenuOpen ? "active" : ""}`}
+                          type="button"
+                          data-layerling-tool="sketch-import-svg"
+                          aria-label={t("sketch.importSvg")}
+                          title={t("sketch.importSvgHint")}
+                          aria-haspopup="menu"
+                          aria-expanded={sketchSvgMenuOpen}
+                          onClick={toggleSketchSvgMenu}
+                        >
+                          <ToolbarImportIcon />
+                        </button>
+                        {sketchSvgMenuOpen ? (
+                          <div
+                            className="visibility-dropdown"
+                            role="menu"
+                            aria-label={t("sketch.importSvg")}
+                            style={sketchSvgMenuPosition}
+                          >
+                            <button
+                              className="visibility-dropdown-action"
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setSketchSvgMenuOpen(false);
+                                onSketchImportSvg(false);
+                              }}
+                            >
+                              <ToolbarImportIcon />
+                              <strong>{t("sketch.importSvg")}</strong>
+                            </button>
+                            <button
+                              className="visibility-dropdown-action"
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setSketchSvgMenuOpen(false);
+                                onSketchImportSvg(true);
+                              }}
+                            >
+                              <ToolbarConstructionLineIcon />
+                              <strong>{t("sketch.importSvgConstruction")}</strong>
+                            </button>
+                          </div>
+                        ) : null}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
                 <div className="toolbar-section toolbar-shapes-section sketch-shapes-section" data-group="shapes" ref={shapesMenuRef} {...shapesHoverProps}>
@@ -1919,8 +2389,12 @@ export function SecondaryToolbar({
                             onDragStart={(event) => {
                               event.dataTransfer.effectAllowed = "copy";
                               event.dataTransfer.setData("application/x-layerling-sketch-primitive", primitive);
+                              noteDragStart(event);
                             }}
-                            onDragEnd={closeShapesAfterPick}
+                            onDragEnd={(event) => {
+                              clickIfWiggle(event);
+                              closeShapesAfterPick();
+                            }}
                           >
                             <Icon className="sketch-shape-menu-icon" aria-hidden="true" />
                             <span>{t(label)}</span>
@@ -1964,7 +2438,7 @@ export function SecondaryToolbar({
                     >
                       <SketchReferenceIcon name="image" />
                     </button>
-                    <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "refine" ? "active" : ""}`} type="button" aria-label={t("sketch.refine")} title={`${t("sketch.refine")} (${comboLabel(COMMAND_SHORTCUTS["sketch-refine"])})`} aria-keyshortcuts={COMMAND_SHORTCUTS["sketch-refine"]} onClick={() => onSketchTool("refine")}>
+                    <button className={`toolbar-icon sketch-tool-icon ${sketchTool === "refine" ? "active" : ""}`} type="button" aria-label={t("sketch.refine")} title={t("sketch.refine")} onClick={() => onSketchTool("refine")}>
                       <SketchReferenceIcon name="refine" />
                     </button>
                     <button
@@ -2084,113 +2558,6 @@ export function SecondaryToolbar({
             )}
           </div>
         )}
-      </div>
-      <div className="toolbar-title-row">
-        {/* The brand, in the same corner as on the start page. Not a link:
-            leaving the editor is not something to trigger by accident. */}
-        <div className="toolbar-brand">
-          <img src="/assets/layerling/layerling-logo.svg" alt="3DnaKlik" />
-          <span className="toolbar-brand-text">
-            <span className="toolbar-brand-name">3DnaKlik</span>
-            <span className="toolbar-brand-tagline">{t("brand.tagline")}</span>
-          </span>
-        </div>
-        {/* Back to the start page, before the tabs rather than as a group of its own in the ribbon, which needs the room
-            (Stefan, 29.10.2026). An open sketch is finished or left first, as before, when the button was only in 3D. */}
-        {onHome ? (
-          <button
-            className="toolbar-title-home editor-home-control"
-            type="button"
-            aria-label={t("editor.homeDashboard")}
-            title={t("editor.homeDashboard")}
-            disabled={toolbarMode !== "geometry"}
-            onClick={onHome}
-          >
-            <ToolbarHomeIcon />
-          </button>
-        ) : null}
-        <div className="toolbar-workspace-tabs" role="tablist" aria-label={t("editor.modeLabel")}>
-          <button
-            className={toolbarMode === "geometry" ? "active" : ""}
-            type="button"
-            role="tab"
-            aria-selected={toolbarMode === "geometry"}
-            onClick={() => selectToolbarMode("geometry")}
-          >
-            {t("editor.modeGeometry")}
-          </button>
-          <button
-            className={toolbarMode === "sketch" ? "active" : ""}
-            type="button"
-            role="tab"
-            aria-selected={toolbarMode === "sketch"}
-            onClick={() => selectToolbarMode("sketch")}
-            disabled={historyViewActive}
-          >
-            {t("editor.modeSketch")}
-          </button>
-        </div>
-        <div className="toolbar-project-name">
-          <ProjectNameField projectName={projectName} onProjectNameChange={onProjectNameChange} />
-        </div>
-        <div className="toolbar-title-row-actions">
-          {/* Focus mode (Discussion #1554): this row and the footer make room, a small bar over the view keeps the tabs. */}
-          {onFocusModeChange ? (
-            <button
-              className="action-icon-button toolbar-focus-mode"
-              type="button"
-              aria-label={t("focusMode.enter")}
-              title={`${t("focusMode.enter")} (${comboLabel(FOCUS_MODE_SHORTCUT)}) - ${t("focusMode.enterHint")}`}
-              data-layerling-tool="focus-mode"
-              onClick={() => onFocusModeChange(true)}
-            >
-              <Maximize2 size={17} aria-hidden="true" />
-            </button>
-          ) : null}
-          {simpleMode ? null : (
-            <button
-              className={`toolbar-ribbon-pin ${ribbonPinned ? "active" : ""}`}
-              type="button"
-              aria-pressed={ribbonPinned}
-              aria-label={t("editor.ribbonPin")}
-              title={ribbonPinned ? t("editor.ribbonUnpin") : t("editor.ribbonPin")}
-              onClick={toggleRibbonPinned}
-            >
-              {ribbonPinned ? <Pin size={17} aria-hidden="true" /> : <PinOff size={17} aria-hidden="true" />}
-            </button>
-          )}
-          {/* The help is the same in 3D and in a sketch, so it sits in the title row they share, framed in its colour, and
-              the ribbon keeps its room for the tools (Stefan, 29.10.2026). No name beside it: that read as a button too. */}
-          {simpleMode ? null : (
-            <div className="toolbar-title-help" data-group="help" role="group" aria-label={t("editor.group.help")} title={t("editor.group.help")}>
-              <button className="action-icon-button" type="button" aria-label={t("palette.open")} title={t("palette.open")} aria-haspopup="dialog" data-layerling-tool="command-search" onClick={openPalette}>
-                <Search className="toolbar-search-icon" aria-hidden="true" />
-              </button>
-              <button className="action-icon-button" type="button" aria-label={t("editor.guide")} title={t("editor.guide")} onClick={onGuide}>
-                <ToolbarGuideIcon />
-              </button>
-              {/* What's new (#1530) beside the guide, so the list of updates can be read without leaving the design. */}
-              {onWhatsNew ? (
-                <button className="action-icon-button" type="button" aria-label={t("whatsNew.footerLink")} title={t("whatsNew.footerLink")} data-layerling-tool="whats-new" onClick={onWhatsNew}>
-                  <Sparkles className="toolbar-search-icon" aria-hidden="true" />
-                </button>
-              ) : null}
-              <button className="action-icon-button" type="button" aria-label={t("editor.keyboardShortcuts")} title={t("editor.keyboardShortcuts")} onClick={onShortcuts}>
-                <ToolbarKeyboardIcon />
-              </button>
-              <button className={`action-icon-button ${interactiveHelpActive ? "active" : ""}`} type="button" aria-label={t("interactiveHelp.title")} title={`${t("interactiveHelp.title")} (${comboLabel(COMMAND_SHORTCUTS["interactive-help"])})`} aria-pressed={interactiveHelpActive} data-layerling-tool="interactive-help" data-help-exempt onClick={onInteractiveHelp}>
-                <CircleHelp className="toolbar-search-icon" aria-hidden="true" />
-              </button>
-            </div>
-          )}
-          <LanguageSwitch />
-          {/* 3DnaKlik fork: "Build with AI" opens the AI panel (ForkAiPanel.tsx), only where the build switches it on. */}
-          <ForkAiToolbarButton />
-          {/* The settings sit with the theme and the language, which are settings too, in the corner every mode shares (Stefan, 31.10.2026). */}
-          <button className="action-icon-button toolbar-title-settings" type="button" aria-label={t("editor.workspaceSettings")} title={t("editor.workspaceSettings")} onClick={() => window.dispatchEvent(new Event("layerling:open-workspace-settings"))}>
-            <ToolbarSettingsIcon />
-          </button>
-        </div>
       </div>
       {focusMode && onFocusModeChange ? (
         <FocusModeBar

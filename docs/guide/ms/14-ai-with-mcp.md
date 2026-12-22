@@ -79,7 +79,7 @@ Arahan terperinci bagi setiap klien terdapat dalam [README di GitHub](https://gi
 
 Salinan yang anda hoskan sendiri boleh membenarkan klien AI mengawal editornya yang terbuka melalui rangkaian. Ciri ini dimatikan secara lalai, kerana sesiapa yang dapat mengawal jambatan tersebut boleh membaca dan mengubah reka bentuk yang terbuka. Pada pelayan, tetapkan `LAYERLING_MCP_REMOTE` kepada `true` dan `LAYERLING_MCP_TOKEN` kepada rahsia sekurang-kurangnya 16 aksara (untuk imej Docker dalam `environment:` pada fail compose; tiada binaan semula diperlukan). Buka tab editor bagi salinan tersebut dan biarkannya terbuka, serta berikan klien MCP alamat dan token yang sama: `LAYERLING_URL=http://nas:3000` dan `LAYERLING_MCP_TOKEN=<the token>`.
 
-Hanya klien yang mempunyai token boleh menyenaraikan atau mengawal editor. Halaman editor tidak memerlukannya, tetapi ia hanya diterima di bawah alamat atau nama yang hanya boleh digunakan oleh rangkaian anda sendiri (alamat IP, nama tanpa titik, atau nama yang berakhir dengan `.local` atau `.lan`); domain sebenar di belakang proksi terbalik perlu dimasukkan ke dalam `LAYERLING_MCP_ALLOWED_HOSTS`. Gunakannya pada rangkaian yang anda percayai, dan gunakan HTTPS di luar rangkaian tersebut. README mengandungi butiran lanjut.
+Hanya klien yang mempunyai token boleh menyenaraikan atau mengawal editor. Halaman editor tidak memerlukannya, tetapi ia hanya diterima di bawah alamat atau nama yang hanya boleh digunakan oleh rangkaian anda sendiri (alamat IP, nama tanpa titik, atau nama yang berakhir dengan `.local`, `.lan`, `.home`, `.internal`, `.localdomain`, `.home.arpa` atau `.localhost`); domain sebenar di belakang proksi terbalik perlu dimasukkan ke dalam `LAYERLING_MCP_ALLOWED_HOSTS`. Gunakannya pada rangkaian yang anda percayai, dan gunakan HTTPS di luar rangkaian tersebut. README mengandungi butiran lanjut.
 
 ## Apa yang boleh dilakukan oleh AI
 
@@ -102,7 +102,7 @@ AI berfungsi menggunakan fungsi yang sama seperti anda, melalui laluan yang sama
 | `layerling_add_font` | menambah fon tersendiri untuk teks daripada fail TrueType, OpenType atau WOFF; ia kekal dalam pelayar, reka bentuk hanya menyimpan A hingga Z, a hingga z dan aksara lain yang digunakannya |
 | `layerling_list_fonts` | menyenaraikan fon terbina dalam dan fon tersendiri, bersama id dan nama |
 | `layerling_import_mesh` | membawa jejaring segi tiga ke dalam reka bentuk |
-| `layerling_update_object` | menukar dimensi, kedudukan, warna, nama, pepejal atau lubang dan segala perkara lain yang membentuk bentuk itu, termasuk tepi huruf bagi teks |
+| `layerling_update_object` | menukar dimensi, kedudukan, warna, nama, pepejal atau lubang dan segala perkara lain yang membentuk bentuk itu, termasuk tepi huruf bagi teks; folder dalam senarai objek |
 | `layerling_align_objects` | menjajarkan objek antara satu sama lain |
 | `layerling_scale_objects` | menskalakan objek mengikut peratusan, secara bersama atau setiap satu di tempatnya, atau kepada skala model seperti 1:87 |
 | `layerling_lay_flat` | meletakkan objek dengan satu permukaan rata di atas plat |
@@ -112,10 +112,10 @@ AI berfungsi menggunakan fungsi yang sama seperti anda, melalui laluan yang sama
 | `layerling_magnet_pocket` | memotong poket untuk magnet bulat (2 × 1 hingga 12 × 3 mm atau saiz anda sendiri) dengan takungan gam yang lebih sempit di bawahnya pada permukaan rata atau dinding luar silinder atau tiub, selepas semakan yang sama, dan poket yang sama menghadapnya pada bahagian yang bertemu dengan permukaan tersebut; setiap satunya kekal sebagai lubang yang dikumpulkan bersama bahagiannya |
 | `layerling_sweep_sketch` | menarik keratan rentas segi empat tepat atau bulat sepanjang laluan titik sebagai satu jasad tepat; laluan tertutup membentuk gelang |
 | `layerling_push_face` | menolak permukaan rata keluar atau memotong poket ke dalamnya, atau beberapa permukaan bagi satu jasad serentak (`targetFaces`), dengan inset dari tepi dan jejari sudut; bahagian baharu itu ialah jasad lakaran yang dikumpulkan bersama jasad tersebut, atau jasad bebas tersendiri dengan `separate` |
-| `layerling_paint` | mengecat bahagian jasad dengan warna tersendiri untuk cetakan berbilang warna (Cat): mengisi permukaan sehingga ke tepi tajamnya, tampalan bulat, atau laso yang dilukis dalam paparan rata; memadam, mengosongkan; disimpan bersama jasad dan ditulis ke dalam 3MF sebagai permukaan bercat |
+| `layerling_paint` | mengecat bahagian jasad dengan warna tersendiri untuk cetakan berbilang warna (Cat): mengisi permukaan sehingga ke tepi tajamnya, tampalan bulat, sapuan berus sepanjang laluan, jalur mendatar pada suatu ketinggian, laso yang dilukis dalam paparan rata, atau mengisi jurang kecil yang tersesat; memadam, mengosongkan; disimpan bersama jasad dan ditulis ke dalam 3MF sebagai permukaan bercat |
 | `layerling_support_rib` | menegakkan rusuk sokongan nipis di bawah permukaan bawah bahagian yang dicetak condong pada satu tepi, dengan jambatan setinggi satu lapisan (Rusuk sokongan) |
 | `layerling_stencil_bridges` | memegang bahagian plat dengan teks tebuk yang akan terjatuh, dengan jambatan yang dikumpulkan bersama plat, selebar dan setinggi yang ditetapkan (Jambatan stensil) |
-| `layerling_mate_faces` | membawa satu permukaan objek bertemu dengan satu permukaan objek lain, bersemuka atau sejajar rata, atau meletakkan dua permukaan bulat pada satu paksi |
+| `layerling_mate_faces` | membawa satu permukaan objek bertemu dengan satu permukaan objek lain, bersemuka atau sejajar rata, meletakkan dua permukaan bulat pada satu paksi, atau mengalihkan satu titik (atau sehingga tiga pasangan titik) ke atas titik sasaran |
 | `layerling_open_group` | membuka kumpulan supaya bahagiannya boleh diubah satu demi satu, termasuk kumpulan di dalam kumpulan yang terbuka |
 | `layerling_close_group` | menutupnya semula ("Selesai") atau membatalkan |
 | `layerling_add_to_group` | memasukkan objek bebas ke dalam kumpulan tanpa membukanya |
@@ -126,9 +126,9 @@ AI berfungsi menggunakan fungsi yang sama seperti anda, melalui laluan yang sama
 | `layerling_intersect_objects` | mengekalkan hanya bahagian yang dikongsi oleh objek (Persilangan) |
 | `layerling_hull_objects` | membalut objek menjadi satu jasad cembung, seolah-olah dibalut kecut (Selubung) |
 | `layerling_cookie_cutter` | membuat pemotong biskut daripada objek: dinding dengan tepi pemotong dan bingkai di sekeliling garis luar terpantul (Pemotong biskut) |
-| `layerling_flexi_joints` | memotong jasad rata kepada pautan dengan sendi bercetak terus di tempat yang berayun ke sisi (Sendi fleksibel) |
+| `layerling_flexi_joints` | memotong jasad rata kepada pautan dengan sendi bercetak terus di tempat yang berayun ke sisi atau melipat ke atas dan ke bawah (Sendi fleksibel) |
 | `layerling_make_lid` | membuat penutup untuk jasad yang terbuka di atas: ditolak masuk, menutup bahagian atas atau rata, dengan padanan pilihan anda dan magnet jika mahu (Penutup) |
-| `layerling_make_mold` | membuat acuan atau dadu daripada model induk: acuan dua bahagian untuk tuangan (juga empat bahagian, dituang melalui kelim, dengan lubang sumbu), kotak tuangan silikon, acuan kulit silikon bersama cangkerangnya, acuan teras untuk bekas, dua bekas untuk menuang separuh bahagian acuan, acuan terbuka, atau cop dan dadu untuk kepingan; ia menjawab dengan bahan yang perlu dibancuh (Acuan & dadu) |
+| `layerling_make_mold` | membuat acuan atau dadu daripada model induk: acuan dua bahagian untuk tuangan (juga empat bahagian, dituang melalui kelim, dengan lubang sumbu), kotak tuangan silikon, acuan kulit silikon bersama cangkerangnya, acuan teras untuk bekas, dua bekas untuk menuang separuh bahagian acuan, acuan tuangan slip plaster berkeping dengan kotak bercetak untuk menuangnya, acuan terbuka, atau cop dan dadu untuk kepingan; ia menjawab dengan bahan yang perlu dibancuh (Acuan & dadu) |
 | `layerling_make_cable_channel` | menjalankan saluran bulat untuk kabel melalui jasad dari pintu masuk ke pintu keluar, mencari laluannya sendiri dengan selekoh lembut (Saluran kabel) |
 | `layerling_loft_sketches` | menyambungkan dua jasad lakaran menjadi bentuk loteng dari satu garis luar ke garis luar yang lain (Loteng lakaran) |
 | `layerling_separate_parts` | mengasingkan bentuk kepada bahagian longgarnya, jasad lakaran kepada satu jasad bagi setiap garis luar |
@@ -149,9 +149,10 @@ AI berfungsi menggunakan fungsi yang sama seperti anda, melalui laluan yang sama
 | `layerling_layer_icon` | menukar ikon SVG (teks fail, atau jasad lakaran yang tersemperit) menjadi tag ikon berlapis untuk cetakan berbilang warna - ikon, bingkai lebih lebar, plat tanpa lubang - atau membinanya semula dengan lebar atau lapisan baharu; dengan kiraan ia memenuhi plat dengan salinan; `flush` menenggelamkan lapisan ke dalam lapisan bawah supaya semua warna berakhir pada satu permukaan rata (benar, palsu atau kedalaman 0.2 hingga 5 mm) |
 | `layerling_create_qr_code` | membuat kod QR daripada teks atau alamat web, seperti {{ui:shape.qrCode}} dalam pustaka bentuk - kod sahaja, timbul di atas plat atau terukir, dengan pembetulan ralat, lebar, tinggi, zon senyap dan sebagai lubang jika diminta; ia memberi amaran apabila modul menjadi di bawah 0.8 mm |
 | `layerling_create_tool_insert` | membuat dulang dengan lekuk yang dipadankan dengan alat, seperti {{ui:shape.toolInsert}} dalam pustaka bentuk - daripada foto alat di atas sehelai kertas (A4, Letter dan saiz lain, atau sudut kertas yang diberikan) atau daripada lukisan SVG, dengan ruang di sekeliling alat, kedalaman lekuk, lantai, lekuk jari, dan sebagai blok untuk kotak atau laci atau sebagai bekas Gridfinity |
-| `layerling_create_sbc_board` | meletakkan papan SBC mengikut saiz sebenar, seperti {{ui:shape.sbcBoard}} dalam pustaka bentuk - Raspberry Pi 5, 4, 3 B+, Zero 2 W atau BIGTREETECH Pi, bersama lubang dan penyambungnya, kelegaan di sekeliling penyambung tepi, kedudukannya serta sebagai lubang untuk memotong bekas |
-| `layerling_create_fan` | meletakkan kipas mengikut saiz sebenar, seperti {{ui:shape.fan}} dalam pustaka bentuk - penghembus 5015 atau kipas paksi 30 x 10; salur masuk, salur keluar dan lubang skrunya boleh memanjang keluar untuk menembusi dinding |
+| `layerling_create_sbc_board` | meletakkan papan SBC mengikut saiz sebenar, seperti {{ui:shape.sbcBoard}} dalam pustaka bentuk - 27 papan termasuk Raspberry Pi, Pico, Arduino, ESP32 dan BIGTREETECH Pi, bersama lubang dan penyambungnya, kelegaan di sekeliling penyambung tepi, kedudukannya serta sebagai lubang untuk memotong bekas |
+| `layerling_create_fan` | meletakkan kipas mengikut saiz sebenar, seperti {{ui:shape.fan}} dalam pustaka bentuk - 16 penghembus jejarian dan kipas paksi (seperti penghembus 5015 atau kipas paksi 30 x 10); salur masuk, salur keluar dan lubang skrunya boleh memanjang keluar untuk menembusi dinding |
 | `layerling_create_folding_handle` | meletakkan pemegang bawa lipat, seperti {{ui:shape.foldingHandle}} dalam pustaka bentuk: dicetak terus di tempat bersama cuping dan pinnya, di atas permukaan atau terbenam dalam dulangnya sendiri |
+| `layerling_create_energy_chain` | meletakkan rantai kabel, seperti {{ui:shape.energyChain}} dalam pustaka bentuk: mata rantainya dalam pilin dicetak sekeping, 10 × 15 atau 15 × 20, dengan kepingan hujung dan pintu jika mahu |
 | `layerling_reference_image` | menambah imej rujukan daripada gambar, seperti yang dilakukan oleh {{ui:import.referenceImage}}, atau mengalih, memutar, menentukur (dua titik pada gambar dan jarak sebenarnya), memudarkan atau menguncinya - panduan yang tidak pernah dieksport atau dicetak; `trace` menukar bahagian gelap atau cerahnya menjadi jasad lakaran yang berdiri di atasnya |
 | `layerling_measure_section` | mengukur pada satah pemotongan antara dua titik yang melekap pada garis luar - ketebalan dinding, jurang, padanan |
 | `layerling_show_overhangs` | menghidupkan atau mematikan lorekan juluran, menetapkan sudut dan melaporkan bagi setiap jasad luas kawasan yang memerlukan sokongan |
@@ -164,6 +165,9 @@ AI berfungsi menggunakan fungsi yang sama seperti anda, melalui laluan yang sama
 | `layerling_add_reference_points` | menandakan titik rujukan - di tengah, bucu atau pertengahan tepi objek, atau pada kedudukan tepat - tempat bentuk boleh melekap |
 | `layerling_list_reference_points` | menyenaraikan titik rujukan bersama id dan kedudukannya |
 | `layerling_remove_reference_points` | memadamkan titik rujukan mengikut id, atau kesemuanya |
+| `layerling_add_guide_lines` | menambah garis panduan putus-putus selari dengan tepi muka atas (dengan ofset dalam mm) atau antara koordinat tepat |
+| `layerling_list_guide_lines` | menyenaraikan garis panduan dengan id dan titik hujungnya |
+| `layerling_remove_guide_lines` | memadam garis panduan mengikut id atau kesemuanya |
 | `layerling_list_notes` | membaca nota pengguna bersama teksnya, jasad yang dipinkan kepadanya dan sama ada ia merupakan permintaan untuk AI |
 | `layerling_wait_for_notes` | menunggu sehingga anda menanda {{ui:note.forAi}} pada nota, dan menyerahkan permintaan itu serta-merta |
 | `layerling_add_note` | meletakkan nota pada model, dipinkan pada objek atau bebas di atas plat |
@@ -171,34 +175,36 @@ AI berfungsi menggunakan fungsi yang sama seperti anda, melalui laluan yang sama
 | `layerling_remove_notes` | memadamkan nota mengikut id |
 | `layerling_inspect_errors` | menunjukkan mesej terakhir dan ralat terakhir, serta mesej dan ralat bagi sesi tersebut |
 | `layerling_wrap_around_cylinder` | membalut jasad yang terbaring rata, contohnya SVG atau teks, mengelilingi silinder, ke luar atau ke dalam sebagai ukiran |
-| `layerling_take_rotation_as_zero` | mengambil kedudukan semasa bagi jejaring yang diputar sebagai sifar: jasad kekal di tempatnya, sudutnya ialah 0; kumpulan biasa dikumpulkan semula di tempat ia berada, bahagiannya mengekalkan ukurannya |
+| `layerling_take_rotation_as_zero` | mengambil kedudukan semasa bagi jejaring yang diputar sebagai sifar: jasad kekal di tempatnya, sudutnya ialah 0; kumpulan biasa dikumpulkan semula di tempat ia berada, bahagiannya mengekalkan ukurannya; dengan `point` dan `normal` bagi muka rata, menjajarkan bingkai ke muka itu tanpa menggerakkan badan (juga pada 0°) |
 | `layerling_texture_surface` | mengenakan tekstur permukaan pada jasad: alur, gerutu (knurling), sarang lebah atau bonggol, untuk cengkaman atau rupa, dan menukar atau membuangnya kemudian |
 | `layerling_simplify_mesh` | mengurangkan bilangan segi tiga bagi jejaring yang diimport, kepada bahagian dalam peratus atau kepada bilangan segi tiga |
 | `layerling_make_exact` | menukar jejaring yang diimport menjadi jasad CAD tepat: satah, silinder, kon, sfera dan torus menjadi permukaan sebenar, supaya tepi membulat dengan bersih dan STEP membawanya |
 | `layerling_save_custom_shape` | menyimpan jasad sebagai bentuk tersuai, pada pelayan atau dalam pelayar, untuk memasukkannya ke dalam reka bentuk lain |
+| `layerling_new_design_from_selection` | mencipta reka bentuk baharu yang hanya mengandungi jasad terpilih (atau `ids`), tanpa mengubah reka bentuk yang terbuka |
 | `layerling_list_custom_shapes` | menyenaraikan bentuk tersuai pada pelayan dan dalam pelayar |
 | `layerling_insert_custom_shape` | memasukkan bentuk tersuai ke dalam reka bentuk yang terbuka, pada titik x/z jika anda mahu |
 | `layerling_delete_custom_shape` | membuang bentuk tersuai; jasad yang telah dimasukkan kekal |
 | `layerling_show_workplane` | menyembunyikan dan memaparkan plat bersama gridnya, contohnya untuk gambar bahagian bawah (paparan sahaja) |
 | `layerling_focus_mode` | menghidupkan dan mematikan mod fokus: menyembunyikan baris tajuk dan pengaki untuk ruang yang lebih luas (bingkai editor sahaja) |
+| `layerling_view_mode` | menghidupkan dan mematikan pratonton (bar dan panel hilang, satah kerja kekal) atau persembahan (model sahaja, skrin penuh) |
 | `layerling_detail_level` | membaca atau menetapkan tahap perincian editor atau lakaran: berapa banyak panduan dilukis di sekeliling model (paparan sahaja) |
 | `layerling_set_section_view` | memotong paparan secara terbuka sepanjang satah untuk melihat bahagian dalam (paparan sahaja, tiada apa yang dipotong sebenar) |
 | `layerling_measurements` | memaparkan atau menyembunyikan ukuran pita ukur dan menyenaraikannya bersama panjangnya, menyembunyikan atau memaparkan saiz di sekeliling pilihan seperti [[Q]], dan menaip panjang untuk salah satunya, yang mengalihkan jasad di hujungnya seperti klik pada nombornya |
-| `layerling_measure_angle` | mengukur sudut seperti jangka sudut: pada bucu tiga titik atau antara dua permukaan rata, dan memaparkannya dalam paparan |
-| `layerling_saved_view` | menyimpan paparan semasa di bawah kekunci 7, 8, 9 atau 0 dan kembali kepadanya, seperti Shift+kekunci dan kekunci tersebut (paparan sahaja); juga menetapkan paparan permulaan bagi reka bentuk baharu |
+| `layerling_measure_angle` | mengukur sudut seperti jangka sudut: pada bucu tiga titik, antara dua permukaan rata atau garisan berbanding paksi, dan memaparkannya dalam paparan |
+| `layerling_saved_view` | menyimpan paparan semasa di bawah kekunci 7, 8, 9 atau 0 dan kembali kepadanya, seperti Shift+kekunci dan kekunci tersebut (paparan sahaja); juga menetapkan paparan permulaan bagi reka bentuk baharu; dengan frame, mengezum supaya objek yang diberi, atau semua yang kelihatan, memenuhi paparan, seperti F |
 | `layerling_build_plates` | menyenaraikan, menambah, menamakan, menyusun dan membuang plat binaan, mengalihkan objek ke atas plat dan menyusunnya di atas plat, seperti bar plat |
 | `layerling_clear_history` | memadamkan setiap langkah buat asal buat selama-lamanya, seperti butang "Padam sejarah" dalam paparan Sejarah; memerlukan `confirm: true` |
 | `layerling_delete_history_steps` | memadamkan keadaan tunggal dalam sejarah buat selama-lamanya, tidak sesekali keadaan semasa, seperti tong sampah di sebelah langkah dalam senarai paparan Sejarah; memerlukan `steps` dan `confirm: true` |
 | `layerling_list_backups` | menyenaraikan sandaran automatik (Versi terdahulu) bagi reka bentuk yang terbuka, atau dengan `all: true` bagi setiap reka bentuk dalam pelayar ini |
 | `layerling_open_backup` | membuka sandaran mengikut `id` tersebut sebagai reka bentuk baharu, tidak pernah terikat dengan fail asal |
-| `layerling_set_history_view` | meninjau kembali keadaan projek yang terdahulu, seperti paparan Sejarah (reka bentuk sebenar kekal tidak disentuh; alat pengubahsuaian menunggu sehingga ia ditutup) |
+| `layerling_set_history_view` | meninjau kembali keadaan projek yang terdahulu, seperti paparan Sejarah (reka bentuk sebenar kekal tidak disentuh; alat yang mengubah reka bentuk memulangkan ralat sehingga ia ditutup) |
 | `layerling_restore_from_history` | membawa objek (juga bahagian dalam kumpulan) kembali daripada keadaan terdahulu ke dalam reka bentuk sebagai salinan, seperti Bawa ke dalam reka bentuk dalam paparan Sejarah - satu langkah yang boleh dibatalkan oleh buat asal |
 | `layerling_export_section_svg` | mengembalikan garis luar pada satah pemotongan sebagai SVG pada skala 1:1, daripada jasad yang sama seperti eksport |
 | `layerling_sketch_from_section` | membuat lakaran daripada garis luar pada satah pemotongan, terbaring di atas potongan itu: dibuka dalam editor untuk diubah, atau dibina serta-merta menjadi jasad dengan ketinggian yang diberikan |
 | `layerling_sketch_from_face` | membuat lakaran daripada garis luar satu sisi rata objek, termasuk lubang, terbaring di atas sisi itu: dibuka dalam editor untuk diubah, atau dibina serta-merta menjadi jasad dengan ketinggian yang diberikan |
 | `layerling_sketch_from_outline` | membuat lakaran daripada garis luar keseluruhan objek yang dilihat terus ke atas satah kerja semasa, terbaring di atasnya: dibuka dalam editor untuk diubah, atau dibina serta-merta menjadi jasad dengan ketinggian yang diberikan |
 | `layerling_export_drawing` | membuat lukisan bengkel bagi eksport "2D": tiga paparan pada skala 1:1 di atas helaian ISO dengan saiz keseluruhan dan jadual gerek bulat, sebagai teks SVG atau PDF |
-| `layerling_export_mesh` | menulis fail tetingkap eksport sebagai STL, 3MF, OBJ, SVG (pandangan atas, tapak, tepi kelihatan atau paparan semasa sebagai garisan) atau DXF untuk pemotongan laser, daripada jasad yang sama; ke laluan pada komputer ini, atau sebagai base64 |
+| `layerling_export_mesh` | menulis fail tetingkap eksport sebagai STL, 3MF, OBJ, STEP, SVG (pandangan atas, tapak, tepi kelihatan atau paparan semasa sebagai garisan) atau DXF untuk pemotongan laser, daripada jasad yang sama; ke laluan pada komputer ini, atau sebagai base64; fail sedia ada hanya diganti dengan `overwrite` |
 | `layerling_save_project` | menyimpan keseluruhan reka bentuk boleh sunting sebagai fail .lyl pada laluan di komputer tempat pelayan MCP berjalan, tanpa dialog; fail sedia ada hanya diganti dengan `overwrite`, ia ditulis melalui fail sementara, dan sasaran Ctrl+S dalam editor kekal seperti sedia ada |
 | `layerling_open_project` | membuka fail .lyl yang disimpan daripada laluan di komputer tempat pelayan MCP berjalan sebagai reka bentuk baharu, seperti apabila anda membuka fail itu sendiri; reka bentuk baharu tidak terikat pada fail tersebut, jadi perubahan ditulis semula dengan `layerling_save_project` ke laluan yang sama dengan `overwrite` |
 | `layerling_list_attachments` | menyenaraikan fail yang dilampirkan pada reka bentuk (nama, jenis, saiz), seperti yang ditunjukkan oleh panel Lampiran |

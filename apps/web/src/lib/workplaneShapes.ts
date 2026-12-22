@@ -1,18 +1,25 @@
-import { createLocalId } from "@/lib/localIds";
+import { MIN_SKADIS_JOINER, MIN_SKADIS_JOINER_PLATE, normalizeSkadisBoard, normalizeSkadisPart, skadisBoxSize, skadisFixedSize, skadisHasSnapLock, skadisSnapLockBox } from "@/lib/skadisGeometry";
+import { brailleNaturalSize } from "@/lib/braille";
+import { pipeClampPlan } from "@/lib/pipeClampPlan";
+import { createLocalId, localIdBase } from "@/lib/localIds";
 import { repairClampedMeshBase } from "@/lib/importedMeshBase";
 import { fieldFormulasEqual } from "@/lib/fieldFormulas";
 import { threadFootprintPatch } from "@/lib/threadGeometry";
+import { bearingFootprint } from "@/lib/bearingGeometry";
 import { pulleyFootprint } from "@/lib/pulleyGeometry";
-import { GRIDFINITY_OVERHANG_KEYS, GRIDFINITY_PADDING_KEYS, normalizeGridfinityOverhang, gridfinityCompartmentLabelsEqual, gridfinityCompartmentSplitsEqual, gridfinityDividerPositionsEqual, gridfinityFootprintPatch, gridfinityOpeningsEqual, gridfinityOutlinesEqual, gridfinityPuzzleFit, gridfinityStripsEqual, normalizeGridfinityPadding, normalizeGridfinityPuzzleSides, normalizeGridfinityStrip, normalizeGridfinityType } from "@/lib/gridfinityGeometry";
+import { GRIDFINITY_LABEL_WEDGE_PULL_KEYS, GRIDFINITY_OVERHANG_KEYS, GRIDFINITY_PADDING_KEYS, normalizeGridfinityOverhang, normalizeGridfinityLabelWedgeAngle, normalizeGridfinityLabelWedgePull, gridfinityCompartmentLabelsEqual, gridfinityCompartmentSplitsEqual, gridfinityDividerPositionsEqual, gridfinityFootprintPatch, gridfinityOpeningsEqual, gridfinityOutlinesEqual, gridfinityPuzzleFit, gridfinityStripsEqual, normalizeGridfinityPadding, normalizeGridfinityPuzzleSides, normalizeGridfinityStrip, normalizeGridfinityType } from "@/lib/gridfinityGeometry";
 import { MCP_SHAPE_SETTING_KEYS } from "@/lib/mcpShapeSettings";
-import { bentTubeSegmentsEqual } from "@/lib/bentTubeGeometry";
+import { bentTubeSegmentsEqual, normalizeBentTubeInnerProfile } from "@/lib/bentTubeGeometry";
 import { vaseSettingsEqual } from "@/lib/vaseSettings";
 import { qrSettingsEqual } from "@/lib/qrCode";
 import { pattiesSettingsEqual } from "@/lib/pattiesPattern";
-import { torusTubeRatio } from "@/lib/torusShape";
+import { MAX_TORUS_ANGLE, normalizeTorusAngle, torusTubeRatio } from "@/lib/torusShape";
 import { shapeHasAlongDeform } from "@/lib/slopeAlong";
 import { shapeCylinderSlice } from "@/lib/cylinderAngle";
 import { pictureFrameSettingsEqual } from "@/lib/pictureFrame/frameSettings";
+import { resourceSignatureCache } from "@/lib/resourceSignature";
+import { shellOutwardGrowth } from "@/lib/shellLimits";
+import { sameTextPath } from "@/lib/textPath";
 import type { EdgeTreatmentHistoryEntry, GroupResizeMode, SketchStroke, WorkplaneShape } from "@/types/layerling";
 
 /** Bauwerte der Wabengitter, die es nur noch in alten Entwuerfen gibt: Die Form wird nicht mehr angeboten (#223), bleibt aber bearbeitbar. */
@@ -106,15 +113,121 @@ function shapeWithParametricSourceNew(shape: WorkplaneShape): WorkplaneShape {
     narrowSide: source.narrowSide,
     narrowCurve: source.narrowCurve,
     narrowStart: source.narrowStart,
+    narrowBoth: source.narrowBoth,
   };
 }
 
 export function cloneWorkplaneShapeTreeWithFreshIds(shape: WorkplaneShape, suffix: string): WorkplaneShape {
-  return {
-    ...shape,
-    id: createLocalId(`${shape.id}-${suffix}`),
-    groupedShapes: shape.groupedShapes?.map((child) => cloneWorkplaneShapeTreeWithFreshIds(child, suffix)),
+  return cloneWorkplaneShapesWithFreshIds([shape], suffix)[0]!;
+}
+
+/**
+ * Copies with fresh ids, all the way down. A copy's id starts from the one its original had before any grouping
+ * (localIdBase), so the copy's own uuid is part of its base: kept behind an `-ungroup-` or `-group-child-` ending, it
+ * was not, copy and original had the same base, and a named selection of the original took in every copy of it
+ * (Antigravity round 28). Ids already stored keep their base. A support rib copied together with its part is the
+ * copy's rib (supportRibMark.ts), as it was while the copy still had the original's base.
+ *
+ * What a body remembers of how it was before a fillet, chamfer or hollow (`edgeTreatmentHistory[].before`) gets the
+ * same fresh ids, so taking the treatment off or opening the group does not bring the original's ids back (round 29).
+ *
+ * Copy the bodies that belong together in one call (Antigravity round 29): a lid, a loose insert, a vase's accessory,
+ * a surface fill, a Gridfinity key or clip and the parts of a mold copied with the body they belong to belong to the
+ * copy of that body (a mold's parts to a mold of their own), and sizes pinned on several bodies are pinned on their
+ * copies. Copied without that body, the copy belongs to nothing: it stays as it is when the original body is changed
+ * or its lid, insert or mold is made again, and is not taken away with them. A Gridfinity bin's swappable label copied
+ * without its bin by Duplicate, paste or an array (`copy`, `paste`) stays the bin's, in the same slot, so each copy can
+ * take a text of its own (Discussion #2509); one a tool copies, as an offset or a cut, does not.
+ */
+export function cloneWorkplaneShapesWithFreshIds(shapes: readonly WorkplaneShape[], suffix: string, existingIds?: ReadonlySet<string>): WorkplaneShape[] {
+  const bases = new Map<string, string>();
+  const ids = new Map<string, string>();
+  // Old base -> the copy's id, for pinned selections, which find their bodies by base (pinnedSizes.ts).
+  const idsByBase = new Map<string, string>();
+  const fresh = (shape: WorkplaneShape): WorkplaneShape => {
+    let id = ids.get(shape.id);
+    if (!id) {
+      const base = localIdBase(shape.id);
+      id = createLocalId(`${base}-${suffix}`);
+      ids.set(shape.id, id);
+      // A bore a tool put into a body shares the body's base; a rib is the body's.
+      if (!shape.id.includes("-bore-") && !bases.has(base)) {
+        bases.set(base, localIdBase(id));
+        idsByBase.set(base, id);
+      }
+    }
+    const history = shape.edgeTreatmentHistory?.map((entry) => ({ ...entry, before: fresh(entry.before) }));
+    return { ...shape, id, groupedShapes: shape.groupedShapes?.map(fresh), ...(history ? { edgeTreatmentHistory: history } : {}) };
   };
+  const copies = shapes.map(fresh);
+  const molds = new Map<string, string>();
+  const linked = (shape: WorkplaneShape): WorkplaneShape => {
+    const next: WorkplaneShape = {
+      ...shape,
+      groupedShapes: shape.groupedShapes?.map(linked),
+      ...(shape.edgeTreatmentHistory ? { edgeTreatmentHistory: shape.edgeTreatmentHistory.map((entry) => ({ ...entry, before: linked(entry.before) })) } : {}),
+    };
+    const part = shape.supportRibFor ? bases.get(shape.supportRibFor) : undefined;
+    if (part) next.supportRibFor = part;
+    // A rib copied without its body is a rib of nothing: kept, its link let the copy pass through the original body
+    // in the clearance and print checks (Antigravity round 33).
+    else delete next.supportRibFor;
+    if (shape.lidFor) {
+      const body = ids.get(shape.lidFor.body);
+      const parts = shape.lidFor.parts?.flatMap((each) => ids.get(each) ?? []);
+      if (!body) delete next.lidFor;
+      else {
+        next.lidFor = { ...shape.lidFor, body };
+        if (parts?.length) next.lidFor.parts = parts;
+        else delete next.lidFor.parts;
+      }
+    }
+    if (shape.insertFor) {
+      const body = ids.get(shape.insertFor.body);
+      if (body) next.insertFor = { ...shape.insertFor, body };
+      else delete next.insertFor;
+    }
+    for (const key of ["vasePartOf", "surfaceFillOf", "gridfinityKeyOf", "gridfinityClipOf", "gridfinityLabelOf"] as const) {
+      if (shape[key] === undefined) continue;
+      const owner = ids.get(shape[key]!);
+      if (owner) next[key] = owner;
+      else delete next[key];
+    }
+    if (next.gridfinityLabelOf === undefined && shape.gridfinityLabelOf && shape.gridfinityLabelShelf && (suffix === "copy" || suffix === "paste") && (!existingIds || existingIds.has(shape.gridfinityLabelOf))) {
+      next.gridfinityLabelOf = shape.gridfinityLabelOf;
+    }
+    if (next.gridfinityLabelOf === undefined) {
+      delete next.gridfinityLabelShelf;
+      delete next.gridfinityLabelOwnText;
+    }
+    if (shape.moldOf) {
+      const master = ids.get(shape.moldOf.master);
+      if (!master) delete next.moldOf;
+      else {
+        let group = molds.get(shape.moldOf.group);
+        if (!group) {
+          group = createLocalId(`${master}-mold`);
+          molds.set(shape.moldOf.group, group);
+        }
+        next.moldOf = { ...shape.moldOf, master, group };
+      }
+    }
+    if (shape.pinnedSelections) {
+      // The same key a pin of the copies gets when it is made (pinnedSizes.ts: selectionPinKey).
+      const pins = shape.pinnedSelections.flatMap((entry) => {
+        if (!entry || !Array.isArray(entry.ids)) return [];
+        // A pin made before its bodies were grouped and ungrouped holds their old ids; it still finds them by base,
+        // so it has to on the copies too (Antigravity round 30).
+        const copyOf = (each: string) => ids.get(each) ?? (each.includes("-bore-") ? undefined : idsByBase.get(localIdBase(each)));
+        const members = [...new Set(entry.ids.flatMap((each) => copyOf(each) ?? []))].sort();
+        return members.length > 1 ? [{ ...entry, key: members.join("|"), ids: members }] : [];
+      });
+      if (pins.length) next.pinnedSelections = pins;
+      else delete next.pinnedSelections;
+    }
+    return next;
+  };
+  return copies.map(linked);
 }
 
 export function shapeWidth(shape: WorkplaneShape) {
@@ -157,10 +270,11 @@ export function shapeTaperDimensions(shape: WorkplaneShape) {
  * der Querschnitt eines waagerechten Lochs; oben und unten gibt es fuer ihn
  * nicht. Seit #111 nehmen Kapsel, abgerundeter Quader, Stern, Herz, Halbmond,
  * Wabe und Schwalbenschwanz sie an. Schraubdom, Schnapphaken und Rippe (#1246)
- * haben feste Masse fuer Einsatz, Haken und Fuss. Die Liste steht hier, damit das Merkmalsfeld, die
+ * haben feste Masse fuer Einsatz, Haken und Fuss; die VESA-Platte hat ihr Lochbild und die Steigleiter Sprossen und Buegel
+ * in festen Massen. Die Liste steht hier, damit das Merkmalsfeld, die
  * Vorschau und die MCP-Bruecke nicht je ihre eigene fuehren.
  */
-const SHAPES_WITHOUT_TAPER = new Set<WorkplaneShape["kind"]>(["gear", "hirth", "pulley", "thread", "spring", "pyramid", "ruler", "hinge", "counterbore", "countersink", "doubleCountersink", "finishingWasher", "teardrop", "port", "bentTube", "loft", "vase", "gridfinity", "screwBoss", "snapFit", "latch", "rib", "patties", "skadis"]);
+const SHAPES_WITHOUT_TAPER = new Set<WorkplaneShape["kind"]>(["gear", "hirth", "pulley", "bearing", "thread", "spring", "pyramid", "trapezohedron", "ruler", "hinge", "counterbore", "countersink", "doubleCountersink", "finishingWasher", "teardrop", "keyhole", "port", "bentTube", "loft", "vase", "gridfinity", "screwBoss", "snapFit", "latch", "rib", "pipeClamp", "patties", "skadis", "vesaPlate", "cagedLadder", "entryStairs", "gratingPlatform", "brick", "braille"]);
 
 export function shapeSupportsTaper(kind: WorkplaneShape["kind"]) {
   return !SHAPES_WITHOUT_TAPER.has(kind);
@@ -254,13 +368,19 @@ export function shapeSupportsExtrudeDeform(kind: WorkplaneShape["kind"]) {
 }
 
 /**
- * Shapes drawn around their own middle without filling their box: a star's tips lie on a circle round the origin,
- * and a five-pointed one reaches further up than down. Their taper and twist work about that middle, not about the
- * middle of their box - a twist about the box would let the star's middle circle round the axis (#476). A polygon
- * is stretched to fill its box, so its box middle is its origin already.
+ * Shapes drawn around their own middle without filling their box: a star's tips lie on a circle round the origin
+ * (and a five-pointed one reaches further up than down), and a sector, a sliced cylinder or a partial torus ring
+ * keeps the full circle's middle as its origin. Their taper and twist work about that middle, not about the middle
+ * of their box - otherwise a twist lets a star's middle circle round the axis (#476), and tapering a partial slice
+ * shifts it sideways away from the circle's middle (#2688). A polygon is stretched to fill its box, so its box
+ * middle is its origin already.
  */
-export function deformsAboutOrigin(kind: WorkplaneShape["kind"]) {
-  return kind === "star";
+export function deformsAboutOrigin(shape: WorkplaneShape["kind"] | Pick<WorkplaneShape, "kind" | "cylinderAngle" | "torusRingAngle">) {
+  if (typeof shape === "string") return shape === "star" || shape === "sector";
+  if (shape.kind === "star" || shape.kind === "sector") return true;
+  if (shape.kind === "cylinder") return shapeCylinderSlice(shape) !== undefined;
+  if (shape.kind === "torus") return normalizeTorusAngle(shape.torusRingAngle) < MAX_TORUS_ANGLE;
+  return false;
 }
 
 export function shapeHasExtrudeDeform(shape: WorkplaneShape) {
@@ -368,6 +488,39 @@ function edgeTreatmentPreserveZone(shape: WorkplaneShape): number {
 }
 
 /**
+ * How the axes of the body as it is now lie in the world the hollowing was done in. A fillet or chamfer laid on the body
+ * turned since has that turn in its mesh, and the body's own axes are new ones from then on. Null without a frame.
+ */
+function hollowingPose(shape: WorkplaneShape, entry: { id?: string; appliedFrame?: EdgeTreatmentHistoryEntry["appliedFrame"] }): Rotation | null {
+  const history = shape.edgeTreatmentHistory ?? [];
+  const at = history.findIndex((candidate) => candidate.id === entry.id);
+  // The hollowing's own frame: `entry` may carry that of the last fillet after it (`shellRebuildReference`).
+  const applied = (at >= 0 ? history[at] : entry).appliedFrame;
+  if (!applied) return null;
+  let pose = eulerRotation(applied.rotationX, applied.rotation, applied.rotationZ);
+  for (const { before, appliedFrame } of at >= 0 ? history.slice(at + 1) : []) {
+    if (!appliedFrame) continue;
+    const baked = multiplyRotations(transposed(eulerRotation(before.rotationX ?? 0, before.rotation ?? 0, before.rotationZ ?? 0)), eulerRotation(appliedFrame.rotationX, appliedFrame.rotation, appliedFrame.rotationZ));
+    pose = multiplyRotations(pose, baked);
+  }
+  return pose;
+}
+
+/**
+ * The walls a hollowing outward put round its cavity (Discussion #2753), along the body's own width, height and depth.
+ * Nothing for a hollowing inward.
+ */
+function shellOutwardWalls(entry: { feature?: EdgeTreatmentHistoryEntry["feature"] }, pose: Rotation | null): [number, number, number] {
+  if (!entry.feature?.shellOutward || !pose) return [0, 0, 0];
+  const growth = shellOutwardGrowth(entry.feature);
+  const along = (axis: number) => {
+    const closest = [0, 1, 2].reduce((best, row) => (Math.abs(pose[row][axis]) > Math.abs(pose[best][axis]) + 1e-9 ? row : best), axis);
+    return [growth.x, growth.y, growth.z][closest];
+  };
+  return [along(0), along(1), along(2)];
+}
+
+/**
  * How far the body has been stretched since the hollowing, in the axes of the shape it was hollowed from. A hollowed
  * body is often baked in the pose of the moment (its turn becomes its mesh, width and depth change places), while
  * `before` keeps the pose it had: with the two a quarter turn apart, the body's width is `before`'s depth, and
@@ -377,11 +530,16 @@ export function hollowStretchSincePicture(shape: WorkplaneShape, entry: NonNulla
   const applied = entry.appliedFrame;
   if (!applied) return { x: 1, z: 1, height: 1 };
   // The body's own stretch along its width, height and depth.
-  const own = [shapeWidth(shape) / Math.max(0.001, applied.width), shape.height / Math.max(0.001, applied.height), shapeDepth(shape) / Math.max(0.001, applied.depth)];
+  // With the wall grown outward (Discussion #2753) the walls keep their thickness and only the cavity stretches, so the
+  // walls are taken off both sizes first: a 44 mm box with 2 mm walls pulled to 54 mm had a cavity of 40 and gets one of 50.
+  const pose = hollowingPose(shape, entry) ?? eulerRotation(applied.rotationX, applied.rotation, applied.rotationZ);
+  const walls = shellOutwardWalls(entry, pose);
+  const stretched = (now: number, then: number, wall: number) => (wall > 0 ? Math.max(0.1, now - wall) : now) / Math.max(0.001, then - wall);
+  const own = [stretched(shapeWidth(shape), applied.width, walls[0]), stretched(shape.height, applied.height, walls[1]), stretched(shapeDepth(shape), applied.depth, walls[2])];
   // `before`'s axes in the body's frame: a turn about any axis, tipped over too, not only one about the vertical
   // (Discussion #1150: a teardrop stood up and hollowed grew in its depth when its height was pulled, an oval).
   const before = entry.before;
-  const turn = multiplyRotations(transposed(eulerRotation(applied.rotationX, applied.rotation, applied.rotationZ)), eulerRotation(before.rotationX ?? 0, before.rotation ?? 0, before.rotationZ ?? 0));
+  const turn = multiplyRotations(transposed(pose), eulerRotation(before.rotationX ?? 0, before.rotation ?? 0, before.rotationZ ?? 0));
   // Each of its axes takes the stretch of the body's axis it lies closest to: exact for quarter turns, and a turn by a
   // few degrees keeps its axes as they are.
   const along = (axis: number) => {
@@ -486,12 +644,26 @@ export function shellRebuildEntry(shape: WorkplaneShape) {
   const after = edgeTreatmentsAfterShell(shape);
   const last = after ? history[history.length - 1 - after.length] : undefined;
   if (last?.feature.kind !== "shell" || !last.appliedFrame) return null;
-  // A star, knurl or thread is round by definition; stretched unevenly there is
+  // A star, knurl, thread or bearing is round by definition; stretched unevenly there is
   // nothing to hollow again, so it keeps the bands as before.
   const stretch = hollowStretchSincePicture(shape, shellRebuildReference(shape, last));
   const stretched = Math.abs(stretch.x - stretch.z) > 1e-3;
-  if (stretched && (last.before.kind === "star" || last.before.kind === "knurl" || last.before.kind === "thread")) return null;
+  if (stretched && (last.before.kind === "star" || last.before.kind === "knurl" || last.before.kind === "thread" || last.before.kind === "bearing")) return null;
   return last;
+}
+
+/**
+ * The body the Hollow tool starts from when it hollows this one again, as far as its size goes: the cavity of a body whose
+ * walls grew outward (Discussion #2753), since the walls are taken off before it is hollowed anew; any other body itself.
+ */
+export function shellSizingBody(shape: WorkplaneShape): WorkplaneShape {
+  const entry = shellRebuildEntry(shape);
+  if (!entry?.feature.shellOutward) return shape;
+  // In this body's own frame, not the state before's: a body turned before it was hollowed has its turn in its mesh.
+  const [wallX, wallY, wallZ] = shellOutwardWalls(entry, hollowingPose(shape, entry));
+  const width = Math.max(0.1, shapeWidth(shape) - wallX);
+  const depth = Math.max(0.1, shapeDepth(shape) - wallZ);
+  return { ...shape, width, depth, height: Math.max(0.1, shape.height - wallY), size: resizedShapeSize(width, depth) };
 }
 
 /** The hollowing to redo, when the body has been resized since it was hollowed. */
@@ -583,10 +755,30 @@ export function fallbackSolidColor(shape: WorkplaneShape) {
  * included. A mixed group - a body with its cut-outs - keeps every part's own
  * state, so switching it to a hole and back never turns the cut-outs solid.
  */
+/**
+ * Whether a part cuts as a hole in its group: a hole, or a tube, ring or bent tube whose bore cuts as one (#892), which
+ * is a solid and a hole at once. A group of a box and such a tube, set as a hole, keeps both as they are, as its mesh
+ * is cut; made holes both, the box cut as a full block and the tube's middle was gone (Antigravity round 34).
+ */
+export function cutsAsHoleInGroup(child: WorkplaneShape): boolean {
+  if (child.hole) return true;
+  if (child.tubeBoreHole !== true) return false;
+  // A T-Clip seat that cuts its own hole (Discussion #2482), as long as it is still the seat and not a mesh made of it.
+  if (child.kind === "skadis") return child.skadisPart === "tClipSeat" && !child.importedMesh;
+  // A filleted or chamfered tube is a mesh whose bore still cuts (splitBoreTube reads the tube it was); a solid tube
+  // ("none" inside) with the flag left over has no bore to cut with (Antigravity round 35).
+  const base = child.importedMesh && !child.groupedShapes?.length ? child.edgeTreatmentHistory?.[0]?.before : child;
+  if (!base || (base.kind !== "tube" && base.kind !== "ring" && base.kind !== "bentTube")) return false;
+  return normalizeBentTubeInnerProfile(base.bentTubeInnerProfile) !== "none";
+}
+
+/** The Wall-System parts whose box canonicalizeShape keeps to the size they are built at (skadisBoxSize). */
+const SKADIS_PLANNED_BOX_PARTS: ReadonlySet<string> = new Set(["board", "rail", "label", "bin", "cup", "edgeJoiner"]);
+
 export function withHoleMode(shape: WorkplaneShape, hole: boolean, parentColor?: string): WorkplaneShape {
   const color = parentColor ?? shape.color;
   const children = shape.groupedShapes;
-  const mixed = Boolean(children?.some((child) => child.hole) && children?.some((child) => !child.hole));
+  const mixed = Boolean(children?.some(cutsAsHoleInGroup) && children?.some((child) => !child.hole));
   return {
     ...shape,
     hole,
@@ -613,11 +805,26 @@ export function normalizeGroupResize(value: unknown): GroupResizeMode | undefine
 
 /** Bodies that are round across: their width and depth are one diameter, so they never become an oval. */
 export function keepsRoundFootprint(shape: Pick<WorkplaneShape, "kind" | "gearType" | "gearProfile">) {
-  if (shape.kind === "gear") return shape.gearType !== "rack" && (shape.gearProfile === "involute" || shape.gearProfile === "round");
-  return shape.kind === "cylinder" || shape.kind === "star" || shape.kind === "knurl" || shape.kind === "hirth" || shape.kind === "pulley" || shape.kind === "finishingWasher";
+  // Ring gears, worms and worm wheels are drawn involute whatever profile is stored (gearToothProfile), so they stay round too.
+  // A ratchet wheel has its own saw teeth whatever is stored, and its outline follows width and depth apart.
+  if (shape.kind === "gear") return shape.gearType !== "rack" && shape.gearType !== "ratchet" && (shape.gearProfile === "involute" || shape.gearProfile === "round" || shape.gearType === "internal" || shape.gearType === "worm" || shape.gearType === "wormWheel");
+  return shape.kind === "cylinder" || shape.kind === "star" || shape.kind === "knurl" || shape.kind === "hirth" || shape.kind === "pulley" || shape.kind === "bearing" || shape.kind === "finishingWasher";
 }
 
+/** A part whose size its geometry sets alone: no size handles, and another size does not stick. */
+export function hasFixedSize(shape: Pick<WorkplaneShape, "kind" | "skadisPart" | "braillePlate" | "importedMesh" | "cadBrep" | "groupedShapes"> | null | undefined) {
+  if (shape?.kind === "braille" && shape.braillePlate === false && !shape.importedMesh && !shape.cadBrep && !shape.groupedShapes?.length) return true;
+  return shape?.kind === "skadis" && (shape.skadisPart === "railPeg" || shape.skadisPart === "openGridSnap" || shape.skadisPart === "openGridConnector" || shape.skadisPart === "tClip" || shape.skadisPart === "tClipSeat" || shape.skadisPart === "snapPeg");
+}
+
+/**
+ * Bodies that came out of canonicalizeShape: going through again gives them back as they are, so that the bodies a step
+ * leaves alone stay the same objects and the view skips them. Nothing may be set on such a body afterwards, only on a copy.
+ */
+const canonicalShapes = new WeakSet<WorkplaneShape>();
+
 export function canonicalizeShape(unrepaired: WorkplaneShape): WorkplaneShape {
+  if (canonicalShapes.has(unrepaired)) return unrepaired;
   const shape = repairClampedMeshBase(unrepaired);
   const next: WorkplaneShape = {
     ...shape,
@@ -635,6 +842,15 @@ export function canonicalizeShape(unrepaired: WorkplaneShape): WorkplaneShape {
   } else if (next.polygonRoof !== undefined) {
     next.polygonRoof = undefined;
   }
+  if (next.archPartPotUpright !== undefined) {
+    next.archPartPotUpright = shape.kind === "archPart" && next.archPartPotUpright === true ? true : undefined;
+  }
+  if (next.brickV2 !== undefined) {
+    next.brickV2 = shape.kind === "brick" && next.brickV2 === true ? true : undefined;
+  }
+  if (next.platformV2 !== undefined) {
+    next.platformV2 = shape.kind === "gratingPlatform" && next.platformV2 === true ? true : undefined;
+  }
   if (shape.kind === "thread") {
     const footprint = threadFootprintPatch(next);
     Object.assign(next, footprint);
@@ -651,12 +867,71 @@ export function canonicalizeShape(unrepaired: WorkplaneShape): WorkplaneShape {
     // A padding strip's joins as the geometry reads them (Discussion #2236), on a baseplate alone.
     if (next.gridfinityStrip !== undefined) next.gridfinityStrip = normalizeGridfinityType(next.gridfinityType) === "baseplate" ? normalizeGridfinityStrip(next.gridfinityStrip) : undefined;
     if (typeof next.gridfinityOverhangChamfer === "number") next.gridfinityOverhangChamfer = Number.isFinite(next.gridfinityOverhangChamfer) ? Math.max(0, Math.round(next.gridfinityOverhangChamfer * 100) / 100) : 0;
+    // A wall label's wedges at a whole step of 5 degrees (Discussion #2509), as their box is made.
+    if (typeof next.gridfinityLabelWedgeAngle === "number") next.gridfinityLabelWedgeAngle = normalizeGridfinityLabelWedgeAngle(next.gridfinityLabelWedgeAngle);
+    // A pull's height as the settings row stores it, none for 0 or anything but a number.
+    for (const key of Object.values(GRIDFINITY_LABEL_WEDGE_PULL_KEYS)) if (next[key] !== undefined) next[key] = normalizeGridfinityLabelWedgePull(next[key]) || undefined;
     const footprint = gridfinityFootprintPatch(next);
     Object.assign(next, footprint);
     next.size = resizedShapeSize(footprint.width, footprint.depth);
   }
+  // The Wall-System's Slot Peg and openGrid Snap have one size each, whatever asks for another, an openGrid Board is as
+  // large as its whole cells and as thick as its kind (Discussion #2492), a T-Clip as its kind and its board, its
+  // seat in one size (Discussion #2482), and a snap peg as its arm, its board and the room ask (Discussion #2921).
+  const fixedSize = shape.kind === "skadis" ? skadisFixedSize(next) : null;
+  if (fixedSize) Object.assign(next, { ...fixedSize, size: resizedShapeSize(fixedSize.width, fixedSize.depth) });
+  // The Nordic Joiner (PR #2551) is built no smaller than its least size and its board plus the least plate: its box says
+  // so too, or the selection frame, footprint, align and read_scene would differ from the mesh after a grip drag.
+  if (shape.kind === "skadis" && normalizeSkadisPart(next.skadisPart) === "joiner" && !shape.importedMesh && !shape.cadBrep && !shape.groupedShapes?.length) {
+    const width = Math.max(MIN_SKADIS_JOINER, next.width);
+    const depth = Math.max(normalizeSkadisBoard(next.skadisBoard) + MIN_SKADIS_JOINER_PLATE, next.depth);
+    if (width !== next.width || depth !== next.depth) Object.assign(next, { width, depth, size: resizedShapeSize(width, depth) });
+    next.height = Math.max(MIN_SKADIS_JOINER, next.height);
+  }
+  // The other Wall-System parts are built no smaller than their least sizes either (the board 30 x 30, the rail, label,
+  // bin and cup): the box says so too, or a board scaled to 5 mm high turned round 2.5 mm while its mesh stood 30 mm
+  // high and went under the plate (Antigravity round 34). The board keeps the depth it was given (skadisBoxSize). The
+  // hook is measured by its own plan (plate, hooks and arm), not this one, and is left as it was.
+  if (shape.kind === "skadis" && SKADIS_PLANNED_BOX_PARTS.has(normalizeSkadisPart(next.skadisPart)) && !shape.importedMesh && !shape.cadBrep && !shape.groupedShapes?.length) {
+    const box = skadisBoxSize(next);
+    const depth = next.depth ?? next.width;
+    // Only where the least size holds it: a sum of the plan's own (the hook's depth) may differ in the last digit.
+    const grows = (wanted: number, given: number) => wanted > given + 1e-9 || wanted < given - 1e-9;
+    if (grows(box.width, next.width) || grows(box.depth, depth)) Object.assign(next, { width: box.width, depth: box.depth, size: resizedShapeSize(box.width, box.depth) });
+    if (grows(box.height, next.height)) next.height = box.height;
+  }
+  // A hook with the snap lock (Discussion #2921) is built no smaller than its tongue needs, so its box says so too.
+  if (shape.kind === "skadis" && skadisHasSnapLock(next) && !shape.importedMesh && !shape.cadBrep && !shape.groupedShapes?.length) {
+    const box = skadisSnapLockBox({ ...next, depth: next.depth ?? next.width });
+    const width = box.width > next.width + 1e-9 ? box.width : next.width;
+    const depth = box.depth > (next.depth ?? next.width) + 1e-9 ? box.depth : next.depth ?? next.width;
+    if (width !== next.width || depth !== (next.depth ?? next.width)) Object.assign(next, { width, depth, size: resizedShapeSize(width, depth) });
+    if (box.height > next.height + 1e-9) next.height = box.height;
+  }
   // A GT2 pulley (Discussion #1319): the teeth, the belt width, the flanges and the hub set its box.
   if (shape.kind === "pulley") Object.assign(next, pulleyFootprint(next));
+  // A print-in-place bearing (Discussion #2894): outer diameter and axial width set its box.
+  if (shape.kind === "bearing") {
+    const box = bearingFootprint(next);
+    Object.assign(next, box, { size: box.width });
+  }
+  // A pipe clamp (Discussion #2523): its box is always the clamp's own width, depth and minimum-clamped height.
+  if (shape.kind === "pipeClamp" && !shape.importedMesh && !shape.cadBrep && !shape.groupedShapes?.length) {
+    const clamp = pipeClampPlan(next);
+    next.width = clamp.width;
+    next.depth = clamp.depth;
+    next.height = clamp.height;
+    next.size = resizedShapeSize(clamp.width, clamp.depth);
+    if (clamp.parts === "strap" && next.pipeClampDiameter2) next.pipeClampDiameter2 = 0;
+  }
+  // Braille (ISO 17049, Discussion #2908): its box always follows its text, dot settings, margin, explicit plate width/depth and plate thickness.
+  if (shape.kind === "braille" && !shape.importedMesh && !shape.cadBrep && !shape.groupedShapes?.length) {
+    const box = brailleNaturalSize(next);
+    next.width = box.width;
+    next.depth = box.depth;
+    next.height = box.height;
+    next.size = resizedShapeSize(box.width, box.depth);
+  }
   // A cylinder's cross-section must always stay circular - width is
   // authoritative, depth follows. This is the single enforcement point: every
   // creation, edit and project load runs through canonicalizeShape.
@@ -695,6 +970,7 @@ export function canonicalizeShape(unrepaired: WorkplaneShape): WorkplaneShape {
   if (shape.edgeTreatmentHistory) {
     next.edgeTreatmentHistory = canonicalEdgeTreatmentHistory(shape.edgeTreatmentHistory);
   }
+  canonicalShapes.add(next);
   return next;
 }
 
@@ -733,6 +1009,8 @@ function canonicalEdgeTreatmentHistory(history: readonly EdgeTreatmentHistoryEnt
     ...entry,
     before: canonicalizeShape(entry.before),
   }));
+  const signature = resourceSignatureCache.get(history);
+  if (signature && !resourceSignatureCache.has(next)) resourceSignatureCache.set(next, signature);
   canonicalEdgeTreatmentHistories.set(history, next);
   canonicalEdgeTreatmentHistories.set(next, next);
   return next;
@@ -750,7 +1028,7 @@ function sketchRevolveEqual(a: WorkplaneShape["sketchRevolve"], b: WorkplaneShap
 export function sketchStrokesEqual(a: SketchStroke | undefined, b: SketchStroke | undefined) {
   if (a === b) return true;
   if (!a || !b) return false;
-  return a.width === b.width && a.align === b.align && a.join === b.join && a.cap === b.cap;
+  return a.width === b.width && a.align === b.align && a.join === b.join && a.cap === b.cap && (a.edge ?? 0) === (b.edge ?? 0);
 }
 
 /** Two lists of numbers that hold the same values (a missing list equals only a missing one). */
@@ -787,6 +1065,13 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.topRadius === b.topRadius &&
     a.curvedConeTop === b.curvedConeTop &&
     a.curvedConeBend === b.curvedConeBend &&
+    a.keyholeShank === b.keyholeShank &&
+    a.keyholeLip === b.keyholeLip &&
+    a.headCrown === b.headCrown &&
+    a.headJaw === b.headJaw &&
+    a.headNeck === b.headNeck &&
+    a.headTop === b.headTop &&
+    a.headNeckStraight === b.headNeckStraight &&
     a.screwBossFastener === b.screwBossFastener &&
     a.screwBossSize === b.screwBossSize &&
     a.screwBossHole === b.screwBossHole &&
@@ -806,6 +1091,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.latchWidth === b.latchWidth &&
     a.latchGrip === b.latchGrip &&
     a.latchSpacing === b.latchSpacing &&
+    a.latchPinsFitBox === b.latchPinsFitBox &&
     a.ribStyle === b.ribStyle &&
     a.ribTop === b.ribTop &&
     a.ribFoot === b.ribFoot &&
@@ -815,6 +1101,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.baseRadius === b.baseRadius &&
     a.topWidth === b.topWidth &&
     a.topDepth === b.topDepth &&
+    Boolean(a.pyramidCentred) === Boolean(b.pyramidCentred) &&
     a.taperTopWidth === b.taperTopWidth &&
     a.taperTopDepth === b.taperTopDepth &&
     a.taperBottomWidth === b.taperBottomWidth &&
@@ -835,21 +1122,40 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.narrowSide === b.narrowSide &&
     a.narrowCurve === b.narrowCurve &&
     a.narrowStart === b.narrowStart &&
+    a.narrowBoth === b.narrowBoth &&
     a.teeth === b.teeth &&
     a.toothSize === b.toothSize &&
     a.toothWidth === b.toothWidth &&
     a.centerHoleSize === b.centerHoleSize &&
     a.boreForm === b.boreForm &&
     a.boreFlat === b.boreFlat &&
+    a.boreTeeth === b.boreTeeth &&
     a.boreClearance === b.boreClearance &&
+    a.boreRotation === b.boreRotation &&
     a.hirthSteepFlank === b.hirthSteepFlank &&
     a.hirthReverse === b.hirthReverse &&
     pattiesSettingsEqual(a.patties, b.patties) &&
+    a.pulleyGroove === b.pulleyGroove &&
+    a.pulleyDiameter === b.pulleyDiameter &&
+    a.pulleyGrooveAngle === b.pulleyGrooveAngle &&
+    a.pulleyGrooveDepth === b.pulleyGrooveDepth &&
+    a.pulleyGrooveWidth === b.pulleyGrooveWidth &&
+    a.pulleyRopeDiameter === b.pulleyRopeDiameter &&
+    a.pulleyThrustRing === b.pulleyThrustRing &&
+    a.pulleyThrustRingHeight === b.pulleyThrustRingHeight &&
+    a.pulleyThrustRingDiameter === b.pulleyThrustRingDiameter &&
+    a.pulleyBearing === b.pulleyBearing &&
+    a.pulleyBearingCount === b.pulleyBearingCount &&
     a.pulleyBeltWidth === b.pulleyBeltWidth &&
     a.pulleyFlange === b.pulleyFlange &&
     a.pulleyFlangeRise === b.pulleyFlangeRise &&
     a.pulleyHubHeight === b.pulleyHubHeight &&
     a.pulleyHubDiameter === b.pulleyHubDiameter &&
+    a.bearingBore === b.bearingBore &&
+    a.bearingOuterDiameter === b.bearingOuterDiameter &&
+    a.bearingWidth === b.bearingWidth &&
+    a.bearingClearance === b.bearingClearance &&
+    a.bearingRidgeDepth === b.bearingRidgeDepth &&
     a.gearType === b.gearType &&
     a.helixAngle === b.helixAngle &&
     a.bevelHelixAngle === b.bevelHelixAngle &&
@@ -860,6 +1166,12 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.gearPressureAngle === b.gearPressureAngle &&
     a.gearBacklash === b.gearBacklash &&
     a.gearRim === b.gearRim &&
+    a.wormStarts === b.wormStarts &&
+    a.wormDiameterFactor === b.wormDiameterFactor &&
+    a.wormHand === b.wormHand &&
+    a.wormThroated === b.wormThroated &&
+    a.ratchetToothDepth === b.ratchetToothDepth &&
+    a.ratchetDirection === b.ratchetDirection &&
     a.threadRole === b.threadRole &&
     a.threadHead === b.threadHead &&
     a.threadHand === b.threadHand &&
@@ -879,6 +1191,10 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.threadChamferBottom === b.threadChamferBottom &&
     a.threadHeadChamfer === b.threadHeadChamfer &&
     a.threadHeadDiameter === b.threadHeadDiameter &&
+    a.threadNutSize === b.threadNutSize &&
+    a.threadWingWidth === b.threadWingWidth &&
+    a.threadKnobLobes === b.threadKnobLobes &&
+    a.threadKnobNotch === b.threadKnobNotch &&
     a.threadDrive === b.threadDrive &&
     a.threadDriveSize === b.threadDriveSize &&
     a.threadDriveDepth === b.threadDriveDepth &&
@@ -890,6 +1206,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.parametricSource?.rotationZ === b.parametricSource?.rotationZ &&
     a.parametricSource?.width === b.parametricSource?.width &&
     a.parametricSource?.height === b.parametricSource?.height &&
+    a.parametricSource?.depth === b.parametricSource?.depth &&
     a.springTurns === b.springTurns &&
     a.springWire === b.springWire &&
     a.springHand === b.springHand &&
@@ -917,6 +1234,8 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.hingeKnuckles === b.hingeKnuckles &&
     a.hingeKnuckleWidth === b.hingeKnuckleWidth &&
     a.tubeBoreHole === b.tubeBoreHole &&
+    a.tClipSeatWall === b.tClipSeatWall &&
+    a.washer === b.washer &&
     a.hingeStyle === b.hingeStyle &&
     a.hingeConeSize === b.hingeConeSize &&
     a.hingeSnapGrip === b.hingeSnapGrip &&
@@ -951,6 +1270,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.gridfinityClipCount === b.gridfinityClipCount &&
     a.gridfinitySwallowtailClearance === b.gridfinitySwallowtailClearance &&
     a.gridfinitySwallowtailCorners === b.gridfinitySwallowtailCorners &&
+    a.gridfinityTrayRim === b.gridfinityTrayRim &&
     a.gridfinityLabelBack === b.gridfinityLabelBack &&
     a.gridfinityLabelFront === b.gridfinityLabelFront &&
     a.gridfinityLabelLeft === b.gridfinityLabelLeft &&
@@ -969,6 +1289,16 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.gridfinityLabelRightOffset === b.gridfinityLabelRightOffset &&
     a.gridfinityLabelCorner === b.gridfinityLabelCorner &&
     a.gridfinityLabelCornerSize === b.gridfinityLabelCornerSize &&
+    a.gridfinityLabelSwap === b.gridfinityLabelSwap &&
+    a.gridfinityLabelOutsideBack === b.gridfinityLabelOutsideBack &&
+    a.gridfinityLabelOutsideFront === b.gridfinityLabelOutsideFront &&
+    a.gridfinityLabelOutsideLeft === b.gridfinityLabelOutsideLeft &&
+    a.gridfinityLabelOutsideRight === b.gridfinityLabelOutsideRight &&
+    a.gridfinityLabelWedgeAngle === b.gridfinityLabelWedgeAngle &&
+    a.gridfinityLabelWedgePullBack === b.gridfinityLabelWedgePullBack &&
+    a.gridfinityLabelWedgePullFront === b.gridfinityLabelWedgePullFront &&
+    a.gridfinityLabelWedgePullLeft === b.gridfinityLabelWedgePullLeft &&
+    a.gridfinityLabelWedgePullRight === b.gridfinityLabelWedgePullRight &&
     a.gridfinityLabelBackText === b.gridfinityLabelBackText &&
     a.gridfinityLabelFrontText === b.gridfinityLabelFrontText &&
     a.gridfinityLabelLeftText === b.gridfinityLabelLeftText &&
@@ -987,6 +1317,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.gridfinityOpenLeft === b.gridfinityOpenLeft &&
     a.gridfinityOpenRight === b.gridfinityOpenRight &&
     a.gridfinityLipChamfer === b.gridfinityLipChamfer &&
+    a.gridfinityLipStoppers === b.gridfinityLipStoppers &&
     a.gridfinityWallThickness === b.gridfinityWallThickness &&
     a.gridfinityPaddingBack === b.gridfinityPaddingBack &&
     a.gridfinityPaddingFront === b.gridfinityPaddingFront &&
@@ -1024,6 +1355,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.skadisTip === b.skadisTip &&
     a.skadisOpening === b.skadisOpening &&
     a.skadisForkGap === b.skadisForkGap &&
+    a.skadisSnapLock === b.skadisSnapLock &&
     a.skadisPart === b.skadisPart &&
     a.skadisWall === b.skadisWall &&
     a.skadisFloor === b.skadisFloor &&
@@ -1037,8 +1369,22 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.skadisNotchLeft === b.skadisNotchLeft &&
     a.skadisNotchFront === b.skadisNotchFront &&
     a.skadisNotchRight === b.skadisNotchRight &&
+    a.skadisHookEveryRow === b.skadisHookEveryRow &&
     a.skadisNotchWidth === b.skadisNotchWidth &&
     a.skadisNotchDepth === b.skadisNotchDepth &&
+    a.skadisSlotChamfer === b.skadisSlotChamfer &&
+    a.skadisSplitBed === b.skadisSplitBed &&
+    a.skadisScrewSpacing === b.skadisScrewSpacing &&
+    a.skadisScrewSize === b.skadisScrewSize &&
+    a.skadisDividersX === b.skadisDividersX &&
+    a.skadisDividersZ === b.skadisDividersZ &&
+    a.skadisDividerThickness === b.skadisDividerThickness &&
+    a.skadisDividerHeight === b.skadisDividerHeight &&
+    a.skadisDividerInsert === b.skadisDividerInsert &&
+    a.skadisOpenEdges === b.skadisOpenEdges &&
+    a.skadisRailSlot === b.skadisRailSlot &&
+    a.skadisBoardPattern === b.skadisBoardPattern &&
+    a.skadisPatternRib === b.skadisPatternRib &&
     JSON.stringify(a.lidFor ?? null) === JSON.stringify(b.lidFor ?? null) &&
     (a.insertFor?.body ?? null) === (b.insertFor?.body ?? null) &&
     a.loftBottomOutline === b.loftBottomOutline &&
@@ -1055,6 +1401,8 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.loftOffsetZ === b.loftOffsetZ &&
     a.loftWall === b.loftWall &&
     a.loftTopWall === b.loftTopWall &&
+    a.loftBottomLip === b.loftBottomLip &&
+    a.loftTopLip === b.loftTopLip &&
     a.loftTwist === b.loftTwist &&
     a.loftSmooth === b.loftSmooth &&
     a.loftSegments === b.loftSegments &&
@@ -1067,13 +1415,17 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.archPartWidth === b.archPartWidth &&
     a.archPartHeight === b.archPartHeight &&
     a.archPartRelief === b.archPartRelief &&
+    a.archPartScale === b.archPartScale &&
     a.archPartPanes === b.archPartPanes &&
     a.archPartArch === b.archPartArch &&
     a.archPartOpenPanes === b.archPartOpenPanes &&
     a.archPartLightHole === b.archPartLightHole &&
     a.archPartHollow === b.archPartHollow &&
+    a.archPartPotUpright === b.archPartPotUpright &&
     a.archPartSmokeDia === b.archPartSmokeDia &&
+    a.archPartBarWidth === b.archPartBarWidth &&
     a.archPartText === b.archPartText &&
+    a.archPartTextBothSides === b.archPartTextBothSides &&
     a.archPartRoofAngle === b.archPartRoofAngle &&
     a.archPartWall === b.archPartWall &&
     a.archPartClearance === b.archPartClearance &&
@@ -1082,6 +1434,109 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.archPartCutout === b.archPartCutout &&
     a.archPartSmoothTexture === b.archPartSmoothTexture &&
     pictureFrameSettingsEqual(a.pictureFrame, b.pictureFrame) &&
+    a.windowFrameColumns === b.windowFrameColumns &&
+    a.windowFrameRows === b.windowFrameRows &&
+    a.windowFrameBorder === b.windowFrameBorder &&
+    a.windowFrameDivider === b.windowFrameDivider &&
+    a.vesaSpacing === b.vesaSpacing &&
+    a.vesaHole === b.vesaHole &&
+    a.vesaCorner === b.vesaCorner &&
+    a.pipeClampDiameter === b.pipeClampDiameter &&
+    a.pipeClampPlay === b.pipeClampPlay &&
+    a.pipeClampWall === b.pipeClampWall &&
+    a.pipeClampGap === b.pipeClampGap &&
+    a.pipeClampScrewSize === b.pipeClampScrewSize &&
+    a.pipeClampSinkHead === b.pipeClampSinkHead &&
+    a.pipeClampNutPocket === b.pipeClampNutPocket &&
+    a.pipeClampParts === b.pipeClampParts &&
+    a.pipeClampSingleEar === b.pipeClampSingleEar &&
+    a.pipeClampSpacer === b.pipeClampSpacer &&
+    a.pipeClampSpacerThickness === b.pipeClampSpacerThickness &&
+    a.pipeClampSlots === b.pipeClampSlots &&
+    a.pipeClampSlotWidth === b.pipeClampSlotWidth &&
+    a.pipeClampSlotPitch === b.pipeClampSlotPitch &&
+    a.pipeClampSlotDepth === b.pipeClampSlotDepth &&
+    a.pipeClampDiameter2 === b.pipeClampDiameter2 &&
+    a.pipeClampScrewRows === b.pipeClampScrewRows &&
+    a.ladderWidth === b.ladderWidth &&
+    a.ladderRail === b.ladderRail &&
+    a.ladderRung === b.ladderRung &&
+    a.ladderRungSpacing === b.ladderRungSpacing &&
+    a.ladderFirstRung === b.ladderFirstRung &&
+    a.ladderBrackets === b.ladderBrackets &&
+    a.ladderBracketSetback === b.ladderBracketSetback &&
+    a.ladderBracketThickness === b.ladderBracketThickness &&
+    a.ladderBracketBottom === b.ladderBracketBottom &&
+    a.ladderBracketTop === b.ladderBracketTop &&
+    a.ladderCage === b.ladderCage &&
+    a.ladderCageStart === b.ladderCageStart &&
+    a.ladderCageEnd === b.ladderCageEnd &&
+    a.ladderCageWidth === b.ladderCageWidth &&
+    a.ladderCageDepth === b.ladderCageDepth &&
+    a.ladderHoopSpacing === b.ladderHoopSpacing &&
+    a.ladderHoopThickness === b.ladderHoopThickness &&
+    a.ladderCageBars === b.ladderCageBars &&
+    a.ladderBarThickness === b.ladderBarThickness &&
+    a.stairsRise === b.stairsRise &&
+    a.stairsRisers === b.stairsRisers &&
+    a.stairsWidth === b.stairsWidth &&
+    a.stairsTread === b.stairsTread &&
+    a.stairsLanding === b.stairsLanding &&
+    a.stairsStyle === b.stairsStyle &&
+    a.stairsPlank === b.stairsPlank &&
+    a.stairsStringer === b.stairsStringer &&
+    a.stairsRailing === b.stairsRailing &&
+    a.stairsRailHeight === b.stairsRailHeight &&
+    a.stairsRailThickness === b.stairsRailThickness &&
+    a.platformLength === b.platformLength &&
+    a.platformWidth === b.platformWidth &&
+    a.platformThickness === b.platformThickness &&
+    a.platformFrame === b.platformFrame &&
+    a.platformGrating === b.platformGrating &&
+    a.platformBarsAlong === b.platformBarsAlong &&
+    a.platformBar === b.platformBar &&
+    a.platformGap === b.platformGap &&
+    a.platformCrossBar === b.platformCrossBar &&
+    a.platformCrossSpacing === b.platformCrossSpacing &&
+    a.platformReliefDepth === b.platformReliefDepth &&
+    a.platformMinimum === b.platformMinimum &&
+    a.platformRailFront === b.platformRailFront &&
+    a.platformRailBack === b.platformRailBack &&
+    a.platformRailLeft === b.platformRailLeft &&
+    a.platformRailRight === b.platformRailRight &&
+    a.platformRailHeight === b.platformRailHeight &&
+    a.platformRailThickness === b.platformRailThickness &&
+    a.platformPostSpacing === b.platformPostSpacing &&
+    a.platformMidrail === b.platformMidrail &&
+    a.platformToePlate === b.platformToePlate &&
+    a.platformToeHeight === b.platformToeHeight &&
+    a.platformOpening === b.platformOpening &&
+    a.platformOpeningWidth === b.platformOpeningWidth &&
+    a.platformOpeningOffset === b.platformOpeningOffset &&
+    a.platformV2 === b.platformV2 &&
+    a.brickType === b.brickType &&
+    a.brickLength === b.brickLength &&
+    a.brickWidth === b.brickWidth &&
+    a.brickPlates === b.brickPlates &&
+    a.brickStuds === b.brickStuds &&
+    a.brickHollow === b.brickHollow &&
+    a.brickScale === b.brickScale &&
+    a.brickPlay === b.brickPlay &&
+    a.brickArm === b.brickArm &&
+    a.brickV2 === b.brickV2 &&
+    a.brailleText === b.brailleText &&
+    a.brailleGrade === b.brailleGrade &&
+    a.brailleCells === b.brailleCells &&
+    a.brailleDotDiameter === b.brailleDotDiameter &&
+    a.brailleDotHeight === b.brailleDotHeight &&
+    a.brailleDotSpacing === b.brailleDotSpacing &&
+    a.brailleCellSpacing === b.brailleCellSpacing &&
+    a.brailleLineSpacing === b.brailleLineSpacing &&
+    a.braillePlate === b.braillePlate &&
+    a.braillePlateThickness === b.braillePlateThickness &&
+    a.brailleMargin === b.brailleMargin &&
+    a.braillePlateWidth === b.braillePlateWidth &&
+    a.braillePlateDepth === b.braillePlateDepth &&
     a.torusTubeRatio === b.torusTubeRatio &&
     a.torusAngle === b.torusAngle &&
     a.torusRingAngle === b.torusRingAngle &&
@@ -1105,6 +1560,9 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.screwHoleAngle === b.screwHoleAngle &&
     a.drillPointAngle === b.drillPointAngle &&
     a.cornerRelief === b.cornerRelief &&
+    a.flareBottom === b.flareBottom &&
+    a.flareTop === b.flareTop &&
+    Boolean(a.flareChamfer) === Boolean(b.flareChamfer) &&
     Boolean(a.screwHoleSlot) === Boolean(b.screwHoleSlot) &&
     (a.screwHoleRecess ?? 0) === (b.screwHoleRecess ?? 0) &&
     (a.screwHoleChamfer ?? 0) === (b.screwHoleChamfer ?? 0) &&
@@ -1120,6 +1578,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.bentTubeProfile === b.bentTubeProfile &&
     a.bentTubeInnerProfile === b.bentTubeInnerProfile &&
     a.bentTubeSize === b.bentTubeSize &&
+    a.bentTubeProfileWidth === b.bentTubeProfileWidth &&
     a.bentTubeWall === b.bentTubeWall &&
     a.bentTubeQuality === b.bentTubeQuality &&
     bentTubeSegmentsEqual(a.bentTubeSegments, b.bentTubeSegments) &&
@@ -1137,6 +1596,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     JSON.stringify(a.surfaceTexture ?? null) === JSON.stringify(b.surfaceTexture ?? null) &&
     JSON.stringify(a.surfaceTextureLayers ?? null) === JSON.stringify(b.surfaceTextureLayers ?? null) &&
     a.surfaceTextureMask === b.surfaceTextureMask &&
+    a.keepShapeZone === b.keepShapeZone &&
     a.surfaceFillOf === b.surfaceFillOf &&
     (a.paint === b.paint || JSON.stringify(a.paint ?? null) === JSON.stringify(b.paint ?? null)) &&
     vaseSettingsEqual(a.vase, b.vase) &&
@@ -1144,7 +1604,11 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.vaseAssembled === b.vaseAssembled &&
     a.gridfinityKeyOf === b.gridfinityKeyOf &&
     a.gridfinityClipOf === b.gridfinityClipOf &&
+    a.gridfinityLabelOf === b.gridfinityLabelOf &&
+    a.gridfinityLabelShelf === b.gridfinityLabelShelf &&
+    a.gridfinityLabelOwnText === b.gridfinityLabelOwnText &&
     a.textRadius === b.textRadius &&
+    sameTextPath(a.textPath, b.textPath) &&
     a.textSize === b.textSize &&
     a.textInward === b.textInward &&
     a.textFlipped === b.textFlipped &&
@@ -1153,15 +1617,19 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     Boolean(a.textSilhouette) === Boolean(b.textSilhouette) &&
     Boolean(a.textStretch) === Boolean(b.textStretch) &&
     Boolean(a.textVertical) === Boolean(b.textVertical) &&
+    Boolean(a.textTwoLines) === Boolean(b.textTwoLines) &&
+    Boolean(a.textPlate) === Boolean(b.textPlate) &&
     (a.textSpacing ?? 0) === (b.textSpacing ?? 0) &&
     Boolean(a.textKerning) === Boolean(b.textKerning) &&
     (a.textLetterWidth ?? 100) === (b.textLetterWidth ?? 100) &&
     Boolean(a.textFullCircle) === Boolean(b.textFullCircle) &&
     JSON.stringify(a.textKeyring ?? null) === JSON.stringify(b.textKeyring ?? null) &&
+    JSON.stringify(a.textKeyring2 ?? null) === JSON.stringify(b.textKeyring2 ?? null) &&
     JSON.stringify(a.textEdge ?? null) === JSON.stringify(b.textEdge ?? null) &&
     JSON.stringify(a.textFlush ?? null) === JSON.stringify(b.textFlush ?? null) &&
     JSON.stringify(a.textBack ?? null) === JSON.stringify(b.textBack ?? null) &&
     Boolean(a.textBackFill) === Boolean(b.textBackFill) &&
+    JSON.stringify(a.textLogo ?? null) === JSON.stringify(b.textLogo ?? null) &&
     qrSettingsEqual(a.qrCode, b.qrCode) &&
     (a.sbcBoard?.board ?? null) === (b.sbcBoard?.board ?? null) &&
     (a.sbcBoard?.clearance ?? 0) === (b.sbcBoard?.clearance ?? 0) &&
@@ -1174,6 +1642,9 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     (a.sbcBoard?.buttonReach ?? 0) === (b.sbcBoard?.buttonReach ?? 0) &&
     JSON.stringify(a.fan ?? null) === JSON.stringify(b.fan ?? null) &&
     JSON.stringify(a.foldingHandle ?? null) === JSON.stringify(b.foldingHandle ?? null) &&
+    JSON.stringify(a.energyChain ?? null) === JSON.stringify(b.energyChain ?? null) &&
+    JSON.stringify(a.energyChainPart ?? null) === JSON.stringify(b.energyChainPart ?? null) &&
+    JSON.stringify(a.toolInsert ?? null) === JSON.stringify(b.toolInsert ?? null) &&
     a.importedMesh === b.importedMesh &&
     a.imagePlate === b.imagePlate &&
     a.sketchProfile === b.sketchProfile &&
@@ -1200,7 +1671,7 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.supportRibFor === b.supportRibFor &&
     Boolean(a.stencilBridge) === Boolean(b.stencilBridge) &&
     Boolean(a.breakawayBase) === Boolean(b.breakawayBase) &&
-    a.rotationPivot === b.rotationPivot &&
+    (a.rotationPivot === b.rotationPivot || (Boolean(a.rotationPivot && b.rotationPivot) && a.rotationPivot![0] === b.rotationPivot![0] && a.rotationPivot![1] === b.rotationPivot![1] && a.rotationPivot![2] === b.rotationPivot![2])) &&
     fieldFormulasEqual(a.formulas, b.formulas) &&
     a.locked === b.locked &&
     Boolean(a.shapeLocked) === Boolean(b.shapeLocked) &&
@@ -1208,7 +1679,13 @@ export function workplaneShapesEqual(a: WorkplaneShape, b: WorkplaneShape) {
     a.transparent === b.transparent &&
     JSON.stringify(a.pinnedSizes ?? null) === JSON.stringify(b.pinnedSizes ?? null) &&
     JSON.stringify(a.pinnedSelections ?? null) === JSON.stringify(b.pinnedSelections ?? null) &&
-    a.finish === b.finish
+    a.finish === b.finish &&
+    // Antigravity round 35: a change of only one of these was taken for no change and dropped.
+    a.listFolder === b.listFolder &&
+    JSON.stringify(a.moldOf ?? null) === JSON.stringify(b.moldOf ?? null) &&
+    Boolean(a.layeredText) === Boolean(b.layeredText) &&
+    Boolean(a.layeredIcon) === Boolean(b.layeredIcon) &&
+    Boolean(a.keyringTab) === Boolean(b.keyringTab)
   );
 }
 

@@ -13,7 +13,7 @@ Dzieją się trzy rzeczy:
 
 - Płaszczyzna robocza przyjmuje rozmiar stołu drukarki.
 - W narożniku płaszczyzny roboczej pojawiają się nazwa drukarki i jej przestrzeń robocza. Jeśli napis przeszkadza, wyłącz go przez {{ui:workspace.showPlateLabels}} w sekcji {{ui:workspace.workplane}}. Dotyczy to też nazwy projektu z przodu po lewej.
-- layerling **ostrzega**, gdy coś się nie mieści.
+- layerling **ostrzega**, gdy coś się nie mieści. Aby odkładać części obok płyty bez komunikatu, wyłącz {{ui:workspace.warnBedOverhang}} w {{ui:workspace.workplane}}; eksport nadal ostrzega.
 
 Większość profili drukarek pochodzi z OrcaSlicera. Jeśli wolisz pracować bez drukarki, wybierz {{ui:workspace.printerNone}}. Rozmiar płaszczyzny roboczej możesz też ustawić ręcznie.
 
@@ -26,6 +26,8 @@ Bryła, która wystaje poza krawędź stołu, zostaje oznaczona. Komunikat mówi
 ![Prostopadłościan jest szerszy niż stół Bambu Lab A1 mini. Komunikat na dole mówi, o ile.](shot:printer-overhang)
 
 Ostrzeżenie nie przeszkadza w dalszej pracy. To podpowiedź, żebyś nie dowiedział się dopiero w slicerze, że część jest za duża. Za dużą część często da się podzielić: przetnij ją na dwie przez {{ui:editor.tool.split}} i wydrukuj obie połowy osobno.
+
+Przycisk {{ui:status.bedOverhangMove}} w komunikacie układa obiekty wystające za bok z powrotem na płycie, wokół wszystkiego innego; [[Ctrl+Z]] to cofa.
 
 Jeśli celowo odkładasz części obok płyty, kliknij mały krzyżyk w komunikacie. Ostrzeżenie zniknie wtedy dla dokładnie tych brył. Gdy któraś z nich znów się zmieści, a potem ją wysuniesz, albo gdy wystanie inna bryła, komunikat wróci. Ukryte bryły nigdy się nie liczą, więc ukrycie odłożonych części też działa.
 
@@ -44,7 +46,7 @@ Kilka praktycznych zasad co do kierunku:
 
 ## Szukanie nawisów
 
-W menu obok oka ({{ui:editor.group.visibility}}) pozycja **Pokaż nawisy** włącza nawisy. Każda ściana skierowana w dół bardziej stromo niż 45° jest wtedy kreskowana na czerwono i biało: tam drukarka potrzebowałaby podpór. To, co leży na stole, zostaje bez oznaczeń. Już podczas projektowania widzisz więc, czy kula, łuk albo poziomy otwór wydrukuje się bez podpór. Właśnie do tego służy [otwór łezkowy](chapter:threads-and-mechanics). Obróć część albo połóż ją na innej ścianie przez {{ui:editor.tool.layFlat}}, a kreskowanie od razu podąży za zmianą.
+W menu obok oka ({{ui:editor.visibilityOptions}}) pozycja **Pokaż nawisy** włącza nawisy. Każda ściana skierowana w dół bardziej stromo niż 45° jest wtedy kreskowana na czerwono i biało: tam drukarka potrzebowałaby podpór. To, co leży na stole, zostaje bez oznaczeń. Już podczas projektowania widzisz więc, czy kula, łuk albo poziomy otwór wydrukuje się bez podpór. Właśnie do tego służy [otwór łezkowy](chapter:threads-and-mechanics). Obróć część albo połóż ją na innej ścianie przez {{ui:editor.tool.layFlat}}, a kreskowanie od razu podąży za zmianą.
 
 Z jak stromymi nawisami radzi sobie Twoja drukarka, ustawiasz w ustawieniach w sekcji {{ui:workspace.appearance}}: od 30° (ostrożnie) do 70° (dla drukarek z dobrym chłodzeniem wydruku). Ściana leżąca wewnątrz innej bryły lub oparta na niej może nadal być zakreskowana, ale nie liczy się w liczbach pod widokiem ani w sprawdzaniu wydruku: drukuje się jako wnętrze tej bryły.
 
@@ -52,13 +54,15 @@ Z jak stromymi nawisami radzi sobie Twoja drukarka, ustawiasz w ustawieniach w s
 
 Część drukowana pochylona na krawędzi, na przykład pod kątem 45°, często nie potrzebuje podpór: jej ściany są wystarczająco strome. Stoi jednak na wąskiej krawędzi i może się przewrócić. {{ui:supportRib.title}} ją trzyma: pod jej dolną ścianą w małej odległości stoi cienkie żebro na owalnej stopie, a maleńkie mostki przytrzymują część. Najpierw obróć część na krawędź i postaw ją na stole.
 
+![Płyta drukowana na stojąco pod kątem 45°, podtrzymywana przez żebro podporowe pod jej dolną ścianą.](shot:support-rib)
+
 1. Zaznacz część i kliknij {{ui:supportRib.title}} w grupie {{ui:editor.section.splitShape}} na wstążce, kliknij część prawym przyciskiem albo znajdź narzędzie przez [[Ctrl]]+[[K]].
 2. Kliknij dolną ścianę tam, gdzie ma stanąć żebro. Ściana musi być skierowana w dół, nachylona od 15° do 75° i sięgać do stołu; żebro biegnie od miejsca kliknięcia prosto w dół ściany. Jeśli dolna krawędź części jest zaokrąglona lub sfazowana, ściana może kończyć się do 3 mm nad stołem: kliknij płaską ścianę nad zaokrągleniem.
 3. Ustaw {{ui:supportRib.nozzle}}, {{ui:supportRib.layerHeight}} i {{ui:supportRib.firstLayer}} tak jak w slicerze. Żebro ma grubość dwóch ścieżek dyszy, szczelina do części pół ścieżki; każdy mostek ma szerokość jednej ścieżki i wysokość dokładnie jednej warstwy i leży na warstwie wydruku, więc slicer drukuje go jako jedną cienką ścieżkę, która czysto się odłamuje. {{ui:supportRib.height}} określa, jak wysoko żebro sięga po ścianie (na początku do połowy), a {{ui:supportRib.bridgeSpacing}}, jak daleko od siebie są mostki, w całych warstwach.
 4. W {{ui:supportRib.more}} grubość, szczelinę, szerokość mostków i grubość stopy można ustawić ręcznie (do tego czasu wynikają z dyszy i warstw), a także szerokość stopy i zaokrąglenia przy stopie i u góry. Gdy {{ui:supportRib.bridgeGap}} jest większa od 0, mostki nie sięgają już w głąb części, lecz kończą się tyle przed nią, mierząc w warstwie: slicer drukuje wtedy każdy jako osobną ścieżkę, która trzyma część dociśniętą linią i odchodzi bez śladu (pół linii, 0,2 mm przy dyszy 0,4 mm, to dobry początek). Zwiększ przy tym {{ui:supportRib.gap}}, aby mostki nadal przechodziły przez jej część.
-5. {{ui:supportRib.apply}} dodaje żebro. Z {{ui:supportRib.bundle}} (na początku włączone) żebro i część są zgrupowane: poruszają się razem i trafiają do slicera jako dwie bryły obok siebie, w wydruku połączone mostkami.
+5. {{ui:supportRib.apply}} dodaje żebro. Z {{ui:supportRib.bundle}} (na początku włączone) żebro i część tworzą zestaw: poruszają się razem i trafiają do slicera jako dwie bryły obok siebie, w wydruku połączone mostkami.
 
-Żebro jest bryłą siatkową: żeby je zmienić, usuń je i utwórz ponownie. Każde kliknięcie tworzy jedno żebro; po kolejne kliknij {{ui:supportRib.repick}} albo powtórz je przez {{ui:editor.tool.array}}. Żebro nie może nigdzie wchodzić w część, a część musi stać na stole - inaczej okno powie dlaczego. Ustawienia zostają w tej przeglądarce na następne żebro.
+Żebro jest bryłą siatkową: żeby je zmienić, usuń je i utwórz ponownie. Każde użycie tworzy jedno żebro; aby przed utworzeniem wybrać inną ściankę, kliknij {{ui:supportRib.repick}}, a po kolejne żebra otwórz narzędzie ponownie albo powtórz żebro przez {{ui:editor.tool.array}}. Żebro nie może nigdzie wchodzić w część, a część musi stać na stole - inaczej okno powie dlaczego. Ustawienia zostają w tej przeglądarce na następne żebro.
 
 {{ui:clearance.title}} i {{ui:printCheck.title}} znają żebro: to, że jego mostki wchodzą w część, a żebro i mostki są cienkie i leżą na wysokości jednej warstwy nad szczeliną, jest zamierzone i nie jest zgłaszane. Żebro utworzone w layerling 1.148.0 nie ma jeszcze tego oznaczenia; utwórz je ponownie, a sprawdzenia je pominą.
 
@@ -92,7 +96,7 @@ Papier nie pokaże odchyłek drukarki 3D: plastik nieco się kurczy, a otwory wy
 
 ## Sprawdzanie wydruku
 
-{{ui:editor.tool.printCheck}} obok {{ui:editor.tool.clearance}} w grupie {{ui:editor.group.combine}} przegląda zaznaczone obiekty, a gdy nic nie jest zaznaczone, wszystkie widoczne, i w jednym oknie mówi, co poszłoby źle przy drukowaniu. Każdy z pięciu wierszy jest zielony, gdy nic nie znalazł, i pomarańczowy z informacją co i gdzie, gdy coś znalazł:
+{{ui:editor.tool.printCheck}} obok {{ui:editor.tool.clearance}} w grupie {{ui:editor.group.print}} przegląda zaznaczone obiekty, a gdy nic nie jest zaznaczone, wszystkie widoczne, i w jednym oknie mówi, co poszłoby źle przy drukowaniu. Każdy z pięciu wierszy jest zielony, gdy nic nie znalazł, i pomarańczowy z informacją co i gdzie, gdy coś znalazł:
 
 - **{{ui:printCheck.thin.title}}**: miejsca cieńsze niż dwie ścieżki dyszy - 0,8 mm przy dyszy 0,4 mm. Slicer pominie taką ściankę albo wydrukuje ją jako jedną słabą ścieżkę. U góry okna w polu {{ui:printCheck.nozzle}} wybierz swoją dyszę (od 0,2 do 0,8 jednym kliknięciem, każdą inną wpisz). Cienkie miejsca są malowane na bryłach na czerwono z jasną siatką, a wiersz podaje najcieńsze miejsce i ile powierzchni jest za cienkie. Miejsca poniżej 1 mm² i ostre krawędzie, jak krawędź klina, są pomijane.
 - **{{ui:printCheck.floating.title}}**: bryła albo osobna część bryły, która nie dotyka ani płyty, ani innej części (z dokładnością do 0,05 mm). Drukowałaby się w powietrzu. Część leżąca na stojącej części jest w porządku.
@@ -108,10 +112,12 @@ Papier nie pokaże odchyłek drukarki 3D: plastik nieco się kurczy, a otwory wy
 
 {{ui:editor.tool.layerCheck}} obok {{ui:editor.tool.printCheck}} idzie o krok dalej: tnie zaznaczone obiekty (albo wszystkie widoczne) na warstwy, które układa twoja drukarka, i porównuje każdą warstwę z tą pod nią, wszystko za jednym razem. Nie musisz przeglądać warstw, żeby znaleźć problem: okno wymienia swoje **wyniki**, najpierw problemy (czerwone), potem wskazówki (żółte), od dołu do góry. Każdy wiersz mówi, gdzie i jak poważnie, na przykład „Warstwy 83–97 (16,6–19,4 mm): Nawis 62°, 1,4 cm²”, i co pomaga. Kolejne warstwy z tym samym problemem w tym samym miejscu tworzą jeden wynik.
 
+![Analiza wydruku kuli.](shot:layer-view)
+
 Zanim przejdzie do warstw, sprawdza całość: część, która wchodzi w stół drukarki ({{ui:finding.kind.inBed}}; warstwy poniżej płaszczyzny roboczej nie są liczone), część unoszącą się nad nim, niezamkniętą siatkę, część większą niż drukarka wybrana w ustawieniach. Potem warstwa po warstwie: {{ui:finding.kind.unsupported}} (miejsce, które zaczyna się bez niczego pod spodem, jak ramiona litery T), {{ui:finding.kind.overhang}} (wskazówka od 45°, problem od 60° od pionu), {{ui:finding.kind.bridge}} (wskazówka od rozpiętości 10 mm), {{ui:finding.kind.thinWall}} (poniżej dwóch ścieżek dyszy), {{ui:finding.kind.smallIsland}} (osobne miejsce poniżej 2 mm², które ciągnie się przez 2 mm lub więcej) i {{ui:finding.kind.adhesion}}. U góry wybierz {{ui:layerCheck.layerHeight}} i {{ui:layerCheck.nozzle}}; limity są w {{ui:layerCheck.advanced}}. Miejsca poniżej 0,05 mm², jak czubek albo ostatnia warstwa, nie są oceniane. Sprawdzanie działa w tle z paskiem postępu; {{ui:layerCheck.stop}} od razu je przerywa.
 
-Kliknij wynik: **widok warstw** otwiera się na pierwszej warstwie, której dotyczy, kamera przechodzi w to miejsce, miejsce jest malowane na warstwie na czerwono lub żółto, a warstwy pod nią pozostają widoczne. Suwak stoi pionowo obok profilu przekroju na całej wysokości; znaczniki z boku pokazują, gdzie są wyniki, a kliknięcie znacznika przenosi do niego. Na suwaku [[↑]] i [[↓]] przesuwają o jedną warstwę, [[Page Up]] i [[Page Down]] o dziesięć, [[Home]] i [[End]] przechodzą na końce, [[Space]] odtwarza, [[N]] przechodzi do następnego wyniku, a [[Shift+N]] do poprzedniego. {{ui:layerCheck.view.mode}} pokazuje {{ui:layerCheck.view.mode.upTo}}, {{ui:layerCheck.view.mode.only}} albo {{ui:layerCheck.view.mode.range}}; warstwy, które dopiero przyjdą, mogą być widoczne jako blady cień. Tam, gdzie Layerling ma narzędzie na dany wynik, otwiera je przycisk: {{ui:finding.action.dropToPlate}}, {{ui:finding.action.layFlat}} albo {{ui:finding.action.supportRib}}. Po zmianie lista jest oznaczona jako nieaktualna, dopóki nie klikniesz {{ui:layerCheck.checkAgain}}. Zamknięcie okna przywraca kamerę tam, gdzie była. To nie jest podgląd slicera: podpory, wypełnienie i czas druku podaje twój slicer.
+Kliknij wynik: **widok warstw** otwiera się na pierwszej warstwie, której dotyczy, kamera przechodzi w to miejsce, miejsce jest malowane na warstwie na czerwono lub żółto, a warstwy pod nią pozostają widoczne. Suwak stoi pionowo obok profilu przekroju na całej wysokości; znaczniki z boku pokazują, gdzie są wyniki, a kliknięcie znacznika przenosi do niego. Na suwaku [[↑]], [[↓]], [[←]] i [[→]] przesuwają o jedną warstwę, [[Page Up]] i [[Page Down]] o dziesięć, [[Home]] i [[End]] przechodzą na końce, [[Spacja]] odtwarza, [[N]] przechodzi do następnego wyniku, a [[Shift+N]] do poprzedniego. {{ui:layerCheck.view.mode}} pokazuje {{ui:layerCheck.view.mode.upTo}}, {{ui:layerCheck.view.mode.only}} albo {{ui:layerCheck.view.mode.range}}; warstwy, które dopiero przyjdą, mogą być widoczne jako blady cień. Tam, gdzie Layerling ma narzędzie na dany wynik, otwiera je przycisk: {{ui:finding.action.dropToPlate}}, {{ui:finding.action.layFlat}} albo {{ui:finding.action.supportRib}}. Po zmianie lista jest oznaczona jako nieaktualna, dopóki nie klikniesz {{ui:layerCheck.checkAgain}}. Zamknięcie okna przywraca kamerę tam, gdzie była. To nie jest podgląd slicera: podpory, wypełnienie i czas druku podaje twój slicer.
 
 ## Gdy wszystko gotowe
 
-Wybierz {{ui:editor.export}}, a potem **STL** albo **3MF**. STL to najprostszy format. 3MF zachowuje nazwy i kolory poszczególnych brył, więc przydaje się, gdy drukujesz w kilku kolorach. Okno eksportu pokazuje też, ile gramów i metrów filamentu zużyłaby część wydrukowana jako pełna. Więcej w rozdziale [Pliki i zapis](chapter:files-and-saving).
+Wybierz {{ui:editor.export}}, a potem **STL** albo **3MF**. STL to najprostszy format. 3MF zachowuje nazwy i kolory poszczególnych brył, więc przydaje się, gdy drukujesz w kilku kolorach. Okno eksportu szacuje też, ile gramów i metrów filamentu zużyłaby część ze ściankami i wypełnieniem (a pod spodem pokazuje masę dla pełnego wydruku). Więcej w rozdziale [Pliki i zapis](chapter:files-and-saving).

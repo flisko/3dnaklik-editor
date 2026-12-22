@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { toCreasedNormals } from "@/lib/creasedNormals";
+import { DEFAULT_SCREW_HOLE_ANGLE, MAX_SCREW_HOLE_ANGLE, MIN_SCREW_HOLE_ANGLE, countersinkDepth, normalizeScrewHoleAngle } from "@/lib/screwHoleAngle";
 
 /*
  * Screw holes: cutters for a screw with a head that sits in the part.
@@ -44,9 +45,7 @@ export const DEFAULT_DOUBLE_COUNTERSINK_WIDTH = 6.6;
 export const DEFAULT_DOUBLE_COUNTERSINK_HEIGHT = 6;
 export const DEFAULT_SCREW_HOLE_SHAFT = 3.4;
 export const DEFAULT_SCREW_HOLE_HEAD_DEPTH = 3.2;
-export const DEFAULT_SCREW_HOLE_ANGLE = 90;
-export const MIN_SCREW_HOLE_ANGLE = 30;
-export const MAX_SCREW_HOLE_ANGLE = 150;
+export { DEFAULT_SCREW_HOLE_ANGLE, MAX_SCREW_HOLE_ANGLE, MIN_SCREW_HOLE_ANGLE, countersinkDepth, normalizeScrewHoleAngle };
 const DEFAULT_SEGMENTS = 48;
 /** The shaft stays at least this much narrower than the head, or the step vanishes. */
 const MAX_SHAFT_SHARE = 0.95;
@@ -60,7 +59,10 @@ function clamp(value: number, min: number, max: number) {
 
 export function normalizeScrewHoleShaft(value: number | undefined, headWidth: number) {
   const requested = Number.isFinite(value) ? (value as number) : DEFAULT_SCREW_HOLE_SHAFT;
-  return clamp(requested, Math.min(MIN_SHAFT, headWidth * 0.5), Math.max(MIN_SHAFT, headWidth * MAX_SHAFT_SHARE));
+  // Under a head of about 0.105 mm the 0.1 mm floor no longer bounds the top: the shaft stays within 95 % of the head
+  // there too, or it came out as wide as the head or wider (report round 37, 27.4).
+  const least = Math.min(MIN_SHAFT, headWidth * 0.5);
+  return clamp(requested, least, Math.max(least, headWidth * MAX_SHAFT_SHARE));
 }
 
 export function normalizeScrewHoleHeadDepth(value: number | undefined, height: number) {
@@ -117,15 +119,6 @@ export function normalizeScrewHoleChamfer(value: number | undefined, height: num
   return clamp(value as number, 0, maxScrewHoleChamfer(height, screwHoleHeadDepth, kind));
 }
 
-export function normalizeScrewHoleAngle(value: number | undefined) {
-  return clamp(Number.isFinite(value) ? (value as number) : DEFAULT_SCREW_HOLE_ANGLE, MIN_SCREW_HOLE_ANGLE, MAX_SCREW_HOLE_ANGLE);
-}
-
-/** Depth of the cone that opens from the shaft to the head diameter at this angle. */
-export function countersinkDepth(headWidth: number, shaft: number, angle: number) {
-  return Math.max(0, (headWidth - shaft) / 2 / Math.tan(THREE.MathUtils.degToRad(normalizeScrewHoleAngle(angle)) / 2));
-}
-
 type ProfilePoint = { r: number; y: number };
 
 export type ScrewHoleGeometryOptions = {
@@ -154,8 +147,10 @@ export type ScrewHoleGeometryOptions = {
  * the slot runs along the width (x), else along the depth (z).
  */
 export function screwHoleSlotMeasures(width: number, depth: number) {
-  const head = Math.max(0.01, Math.min(width, depth));
-  return { head, length: Math.abs(width - depth), alongX: width >= depth };
+  const safeW = Number.isFinite(width) ? width : 0.01;
+  const safeD = Number.isFinite(depth) ? depth : 0.01;
+  const head = Math.max(0.01, Math.min(safeW, safeD));
+  return { head, length: Math.abs(safeW - safeD), alongX: safeW >= safeD };
 }
 
 /**
@@ -170,30 +165,33 @@ export function screwHoleProfile(options: Omit<ScrewHoleGeometryOptions, "depth"
 }
 
 function flatScrewHoleProfile(options: Omit<ScrewHoleGeometryOptions, "depth">): ProfilePoint[] {
-  const height = Math.max(0.01, options.height);
+  const height = Math.max(0.01, Number.isFinite(options.height) ? options.height : 0.01);
+  const width = Math.max(0.01, Number.isFinite(options.width) ? options.width : 0.01);
+  const normalized = { ...options, width, height };
   const chamfer = normalizeScrewHoleChamfer(options.screwHoleChamfer, height, options.screwHoleHeadDepth, options.kind);
   if (chamfer > 0) {
     // A chamfered counterbore (Discussion #1632): the rim, the last corner, opens outwards at 45 degrees.
-    const profile = flushScrewHoleProfile(options);
+    const profile = flushScrewHoleProfile(normalized);
     const rim = profile[profile.length - 1];
     return [...profile.slice(0, -1), { r: rim.r, y: rim.y - chamfer }, { r: rim.r + chamfer, y: rim.y }];
   }
   const recess = normalizeScrewHoleRecess(options.screwHoleRecess, height, options.kind);
-  if (recess <= 0) return flushScrewHoleProfile(options);
+  if (recess <= 0) return flushScrewHoleProfile(normalized);
   // A recessed countersink (Discussion #1531): the flush profile in the shorter length, with a straight pocket as wide
   // as the head above it - and on the double countersink below it too.
-  const headRadius = Math.max(0.005, options.width / 2);
+  const headRadius = Math.max(0.005, width / 2);
   if (options.kind === "doubleCountersink") {
-    const inner = flushScrewHoleProfile({ ...options, height: height - 2 * recess }).map(({ r, y }) => ({ r, y: y + recess }));
+    const inner = flushScrewHoleProfile({ ...normalized, height: height - 2 * recess }).map(({ r, y }) => ({ r, y: y + recess }));
     return [{ r: headRadius, y: 0 }, ...inner, { r: headRadius, y: height }];
   }
-  return [...flushScrewHoleProfile({ ...options, height: height - recess }), { r: headRadius, y: height }];
+  return [...flushScrewHoleProfile({ ...normalized, height: height - recess }), { r: headRadius, y: height }];
 }
 
 function flushScrewHoleProfile({ kind, width, height, screwHoleShaft, screwHoleHeadDepth, screwHoleAngle }: Omit<ScrewHoleGeometryOptions, "depth">): ProfilePoint[] {
-  const safeHeight = Math.max(0.01, height);
-  const headRadius = Math.max(0.005, width / 2);
-  const shaftRadius = normalizeScrewHoleShaft(screwHoleShaft, width) / 2;
+  const safeHeight = Math.max(0.01, Number.isFinite(height) ? height : 0.01);
+  const safeWidth = Math.max(0.01, Number.isFinite(width) ? width : 0.01);
+  const headRadius = Math.max(0.005, safeWidth / 2);
+  const shaftRadius = normalizeScrewHoleShaft(screwHoleShaft, safeWidth) / 2;
   if (kind === "counterbore") {
     const stepY = safeHeight - normalizeScrewHoleHeadDepth(screwHoleHeadDepth, safeHeight);
     return [
@@ -238,15 +236,18 @@ function flushScrewHoleProfile({ kind, width, height, screwHoleShaft, screwHoleH
  * point's tip is the middle of the bottom cap, so the cap is its cone.
  */
 export function createScrewHoleGeometry(options: ScrewHoleGeometryOptions): THREE.BufferGeometry {
-  const slot = options.slot ? screwHoleSlotMeasures(options.width, options.depth) : null;
+  const rawSlot = options.slot ? screwHoleSlotMeasures(options.width, options.depth) : null;
+  const slot = rawSlot && rawSlot.length > 1e-6 ? rawSlot : null;
   // A slotted hole (Discussion #1531) has the profile of a round one as wide as its head, and no drill point.
   const outline = slot ? screwHoleProfile({ ...options, width: slot.head, drillPointAngle: undefined }) : screwHoleProfile(options);
   const tip = outline[0].r <= 0 ? outline[0] : null;
   const profile = tip ? outline.slice(1) : outline;
   const rings = profile.length;
-  const segments = Math.max(3, Math.round(options.sides ?? DEFAULT_SEGMENTS));
+  const segments = Math.max(3, Math.round(typeof options.sides === "number" && Number.isFinite(options.sides) ? options.sides : DEFAULT_SEGMENTS));
   // Width and depth may differ: the round body is stretched along z.
-  const stretch = slot ? 1 : Math.max(0.01, options.depth) / Math.max(0.01, options.width);
+  const safeW = Math.max(0.01, Number.isFinite(options.width) ? options.width : 0.01);
+  const safeD = Math.max(0.01, Number.isFinite(options.depth) ? options.depth : safeW);
+  const stretch = slot ? 1 : safeD / safeW;
   // Each ring, counter-clockwise from above as the angle grows. A slot's ring is its two half circles, each with both
   // of its ends, so the quads between them are the straight walls along the slot.
   const half = Math.max(2, Math.ceil(segments / 2));

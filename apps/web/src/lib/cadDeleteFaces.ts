@@ -1,7 +1,6 @@
 import type { OcctKernel, ShapeHandle, Vec3 } from "occt-wasm";
 import { cadTriangleFaces } from "@/lib/cadFacePick";
 import type { CadFaceInfo } from "@/lib/cadModifierTypes";
-import { isCadModifierWasmMemoryFault } from "@/lib/cadModifierRuntime";
 import { orientedFaceNormal } from "@/lib/cadShell";
 import { WALL_EDGE_ANGLE } from "@/lib/cadFaceWall";
 import { isKernelMemoryFault } from "@/lib/kernelFault";
@@ -22,8 +21,8 @@ function releaseAll(cad: OcctKernel, handles: ShapeHandle[]) {
   handles.forEach((handle) => {
     try {
       cad.release(handle);
-    } catch {
-      // already gone
+    } catch (error) {
+      if (isKernelMemoryFault(error)) throw error;
     }
   });
 }
@@ -68,7 +67,7 @@ export function deleteFacesSolid(cad: OcctKernel, solid: ShapeHandle, faces: Sha
     result = cad.defeature(solid, faces, DEFEATURE_TOLERANCE);
   } catch (error) {
     // A memory fault has to reach the worker, which restarts the kernel.
-    if (error instanceof Error && isCadModifierWasmMemoryFault(error.message, error.name)) throw error;
+    if (isKernelMemoryFault(error)) throw error;
     throw new Error(DELETE_FACES_UNCHANGED_MESSAGE);
   }
   const solids: ShapeHandle[] = [];
@@ -132,7 +131,8 @@ export function cadFaceList(cad: OcctKernel, solid: ShapeHandle): CadFaceInfo[] 
       const center = cad.getSurfaceCenterOfMass(face);
       const area = cad.getSurfaceArea(face);
       // getLength of a face is the length of its edges.
-      const width = (2 * area) / cad.getLength(face);
+      const perimeter = cad.getLength(face);
+      const width = perimeter > 0 ? (2 * area) / perimeter : 0;
       const info: CadFaceInfo = { id, kind, area, center: { x: center.x, y: center.y, z: center.z }, width, neighbours: [...neighbours[id]], bends: [] };
       if (kind === "plane") {
         const normal = orientedFaceNormal(cad, face, center);

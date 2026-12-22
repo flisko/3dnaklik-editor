@@ -5,7 +5,7 @@ summary: Alle toetsen in één overzicht, rechtstreeks uit het programma gehaald
 
 De sneltoetsen werken zolang het werkvlak de focus heeft. Terwijl je in een veld typt, houden ze zich afzijdig. Op de Mac geldt [[Cmd]] overal waar hier [[Ctrl]] staat. De toetsen heten zoals op het toetsenbord van je taal. Een letter is de letter op je toetsenbord; op een toetsenbord met een ander schrift (Cyrillisch, Grieks, Arabisch, Hebreeuws) telt de toets op de plaats van de Latijnse letter.
 
-In de editor opent {{ui:editor.keyboardShortcuts}} in het gebied {{ui:editor.group.help}} dezelfde lijst als venster. De printerknop in het venster ({{ui:shortcuts.print}}) drukt de lijst apart af, zwart op wit en in grote letters; het afdrukvenster van de browser biedt ook aan om hem als pdf op te slaan.
+In de editor opent {{ui:editor.keyboardShortcuts}} in het gebied {{ui:editor.group.help}} dezelfde lijst als venster. De printerknop in het venster ({{ui:shortcuts.print}}) drukt de lijst apart af, zwart op wit, de hele lijst op één kant van een A4- of Letter-vel in drie kolommen, om als spiekbriefje bij de hand te houden; het afdrukvenster van de browser biedt ook aan om hem als pdf op te slaan.
 
 Het veld bovenin het venster doorzoekt de lijst: het houdt alleen de sneltoetsen over waarvan de zin, de groep of de toetsen elk getypt woord bevatten, dus "ctrl+z" laat alleen die regels staan. Hoofdletters en accenten tellen niet, en één letter of cijfer vindt die toets en de woorden die ermee beginnen. De X aan het eind van het veld maakt het leeg; met een leeg veld is de hele lijst terug. De printerknop drukt af wat het venster toont, dus na een zoekopdracht alleen de gevonden sneltoetsen.
 
@@ -14,6 +14,8 @@ Het veld bovenin het venster doorzoekt de lijst: het houdt alleen de sneltoetsen
 ## Opdrachten zoeken
 
 Kun je een gereedschap niet vinden? Druk op [[Ctrl]]+[[K]] of klik op het vergrootglas in het gebied {{ui:editor.group.help}} en typ wat je zoekt: een gereedschap ("afronding", "spiegelen"), een vorm ("cilinder") of een opdracht ("exporteren", "ongedaan maken"). Kies met de pijltjestoetsen en druk op [[Enter]], of klik op het item.
+
+![Opdrachten zoeken, geopend over de editor.](shot:command-search)
 
 - De zoekfunctie begrijpt naast het Nederlandse woord ook het Engelse en het Duitse, en negeert hoofdletters en umlauts: "aushoehlen" vindt {{ui:editor.tool.hollow}}. De zoekfunctie werkt in elk schrift: een naam wordt gevonden zoals hij in de taal van de interface staat ("円柱" in het Japans). Tekens met volle en halve breedte, katakana en hiragana en accenten tellen als gelijk.
 - Elk item toont de toetsen die hetzelfde doen en de groep van het lint waarin het staat, zodat je leert waar het zit.

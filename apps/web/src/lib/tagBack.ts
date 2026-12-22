@@ -1,5 +1,6 @@
 import type { CrossSection, ManifoldToplevel } from "manifold-3d";
-import { textFont } from "@/lib/textFonts";
+import { shapeText } from "@/lib/arabicShaping";
+import { ensureJapaneseGlyphs, textFont } from "@/lib/textFonts";
 import type { TagBack } from "@/types/layerling";
 
 /**
@@ -144,6 +145,7 @@ export type BackInside = { region: CrossSection | null; clipped: boolean; size?:
  */
 export function fittedBackInside(runtime: ManifoldToplevel, keep: (section: CrossSection) => CrossSection, back: TagBack, middle: { x: number; z: number }, plate: CrossSection): BackInside {
   const room = backRoom(keep, plate);
+  if (room.isEmpty()) return { region: null, clipped: true, size: 0 };
   const moves = tagBackLines(back.text).length > 1;
   const text = (tenths: number) => tagBackRegion(runtime, keep, { ...back, size: tenths / 10 }, middle);
   const askedText = tagBackRegion(runtime, keep, back, middle);
@@ -193,20 +195,21 @@ export function normalizeTagBack(value: unknown): TagBack | undefined {
   const text = typeof raw.text === "string" ? raw.text.slice(0, MAX_BACK_LENGTH) : "";
   if (!tagBackLines(text).length) return undefined;
   const size = Number(raw.size);
+  const keptSize = round(Number.isFinite(size) ? Math.min(MAX_BACK_SIZE, Math.max(MIN_BACK_SIZE, size)) : DEFAULT_BACK_SIZE);
   const depth = Number(raw.depth);
   const fill = typeof raw.fill === "string" && /^#[0-9a-f]{6}$/i.test(raw.fill) ? raw.fill.toLowerCase() : undefined;
   const ownFont = typeof raw.ownFont === "string" && raw.ownFont ? raw.ownFont : undefined;
   const font = ownFont ?? (typeof raw.font === "string" && raw.font ? raw.font : undefined);
   return {
     text,
-    size: round(Number.isFinite(size) ? Math.min(MAX_BACK_SIZE, Math.max(MIN_BACK_SIZE, size)) : DEFAULT_BACK_SIZE),
+    size: keptSize,
     depth: round(Number.isFinite(depth) ? Math.min(MAX_BACK_DEPTH, Math.max(MIN_BACK_DEPTH, depth)) : DEFAULT_BACK_DEPTH),
     // The font the back was picked in wins over the tag's (ownFont); without one the tag's, or the usual, is used.
     ...(font ? { font } : {}),
     ...(ownFont ? { ownFont } : {}),
     ...(fill ? { fill } : {}),
     ...(raw.clipped === true ? { clipped: true } : {}),
-    ...(typeof raw.fitted === "number" && Number.isFinite(raw.fitted) && raw.fitted >= MIN_BACK_SIZE && raw.fitted < size ? { fitted: round(raw.fitted) } : {}),
+    ...(typeof raw.fitted === "number" && Number.isFinite(raw.fitted) && raw.fitted >= MIN_BACK_SIZE && raw.fitted < keptSize ? { fitted: round(raw.fitted) } : {}),
   };
 }
 
@@ -247,7 +250,9 @@ export function tagBackArgument(value: unknown, current: TagBack | null): { back
  * MIN_BACK_FLOOR is kept over it - and, laid in flush, under the pocket in the layer's top as well.
  */
 export function tagBackDepthFor(depth: number, bottomHeight: number, flushDepth = 0) {
-  const most = Math.max(MIN_BACK_DEPTH, bottomHeight - Math.max(0, flushDepth) - MIN_BACK_FLOOR);
+  const room = bottomHeight - Math.max(0, flushDepth) - MIN_BACK_FLOOR;
+  if (room <= 0) return 0;
+  const most = Math.max(MIN_BACK_DEPTH, room);
   return round(Math.min(most, Math.max(MIN_BACK_DEPTH, Number.isFinite(depth) ? depth : DEFAULT_BACK_DEPTH)));
 }
 
@@ -272,13 +277,19 @@ function capitalAtOne(font: ReturnType<typeof textFont>) {
 export function tagBackRegion(runtime: ManifoldToplevel, keep: (section: CrossSection) => CrossSection, back: TagBack, middle: { x: number; z: number }): CrossSection | null {
   const lines = tagBackLines(back.text);
   if (!lines.length) return null;
+  // Kana or kanji: fetch the Japanese face if it is not here yet (the view draws again when it is), as for the front.
+  ensureJapaneseGlyphs(back.text);
   const font = textFont(back.font);
+  const fontGlyphs = (font.data as { glyphs?: Record<string, unknown> }).glyphs ?? {};
   const scale = back.size / capitalAtOne(font);
   const pitch = back.size * LINE_PITCH;
   const pieces: CrossSection[] = [];
   lines.forEach((line, row) => {
     if (!line) return;
-    const glyphs = font.generateShapes(line, scale).map((glyph) => glyph.extractPoints(CURVE_SEGMENTS));
+    // Arabic and Hebrew shaped and turned round like the front's (displayTextOf): the mirroring below only turns the
+    // letters for reading from the back, it does not put a right-to-left line in reading order.
+    const drawn = shapeText(line, (char) => Boolean(fontGlyphs[char]));
+    const glyphs = font.generateShapes(drawn, scale).map((glyph) => glyph.extractPoints(CURVE_SEGMENTS));
     let minX = Infinity;
     let maxX = -Infinity;
     glyphs.forEach(({ shape }) => shape.forEach((point) => {
@@ -341,7 +352,7 @@ export function tagLayerSolid(region: CrossSection | null, pocket: CrossSection 
     const safeHeight = Math.max(1e-3, height);
     let solid;
     if (!region) {
-      if (!back) return null;
+      if (!back || backDepth <= 0) return null;
       solid = keep(back.extrude(Math.max(1e-3, backDepth)));
     } else {
       solid = keep(region.extrude(safeHeight));
@@ -350,7 +361,7 @@ export function tagLayerSolid(region: CrossSection | null, pocket: CrossSection 
         // The cuts reach a little past the faces they open in, so no face of them lies on one of the body's own.
         else solid = keep(solid.subtract(keep(keep(pocket.extrude(pocketDepth + 0.01)).translate([0, 0, safeHeight - pocketDepth]))));
       }
-      if (back) solid = keep(solid.subtract(keep(keep(back.extrude(backDepth + 0.01)).translate([0, 0, -0.01]))));
+      if (back && backDepth > 0) solid = keep(solid.subtract(keep(keep(back.extrude(backDepth + 0.01)).translate([0, 0, -0.01]))));
     }
     if (solid.status() !== "NoError" || solid.isEmpty() || solid.numTri() < 1) return null;
     const mesh = solid.getMesh();

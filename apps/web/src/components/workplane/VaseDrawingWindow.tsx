@@ -1,13 +1,14 @@
 "use client";
 
+import { loadProgramPart } from "@/lib/lazyPanel";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { numberLocale, t, type MessageKey } from "@/lib/i18n";
-import { importModelFiles } from "@/lib/modelImport";
 import { edgePath, snapToEdge } from "@/lib/pictureEdgePath";
 import { preparePicture, type PreparedPicture } from "@/lib/pictureTrace";
+import { displayShapeName } from "@/lib/shapeCatalog";
 import { useLanguage } from "@/lib/useLanguage";
 import { useMovablePanel, type MovablePanelOptions } from "@/lib/useMovablePanel";
 import type { VaseSettings } from "@/lib/vase/vase-geometry.mjs";
@@ -30,6 +31,8 @@ const MODES: Array<{ mode: DrawingMode; label: MessageKey }> = [
  * (z up): the drawing board takes a model vase's body form off it.
  */
 async function readMeshTriangles(name: string, bytes: Uint8Array) {
+  // The reading of model files loads when a file is read, not with the inspector (Antigravity round 22).
+  const { importModelFiles } = await loadProgramPart(() => import("@/lib/modelImport"));
   const result = await importModelFiles([new File([bytes as BlobPart], name)]);
   if (!result?.shapes.length) throw new Error(result?.failures[0]?.reason ?? t("status.importUnsupported"));
   const soup: number[] = [];
@@ -117,7 +120,7 @@ export function VaseDrawingWindow({
       <div className="edge-modifier-header movable" title={t("panel.moveHint")} {...movable.handleProps}>
         <div>
           <strong>{title}</strong>
-          <span>{shape.name}</span>
+          <span>{displayShapeName(shape)}</span>
         </div>
         <div className="panel-header-actions">
           <GuideHelpLink section="vase" />
@@ -211,6 +214,8 @@ function VaseDrawingHost({
       // there (Discussion #2232). A drag ends then, so its steps and its end are one step to undo.
       releasingRef.current = dragRef.current !== null;
       const quality = dragRef.current?.quality ?? drawing.quality;
+      // Bind the update callback to the shape being built so switching vases while a build runs never writes to the new vase.
+      const targetUpdate = callbacks.current.onUpdate;
       vaseDrawingPatchOffThread(shapeRef.current, { ...drawing, quality }, (patch) => {
         // A newer change came in the meantime (another drag began, or another tab): that one follows. A board that was
         // left still ends its own drag, unless another one is under way.
@@ -218,7 +223,7 @@ function VaseDrawingHost({
           if (!alive && release() && liveDrags === 0) callbacks.current.onInteractionActiveChange?.(false);
           return;
         }
-        callbacks.current.onUpdate(patch);
+        targetUpdate(patch);
         // This one is on the vase: the boards left before it have nothing more to wait for.
         let ended = false;
         for (const left of [...leftBoards]) ended = left() || ended;
@@ -251,7 +256,7 @@ function VaseDrawingHost({
         send(false);
       },
       tr: (key, params) => t(key as MessageKey, params),
-      note: vaseNote,
+      note: (text) => vaseNote(text),
       locale: numberLocale(),
       readMesh: readMeshTriangles,
       edgeLasso: EDGE_LASSO,

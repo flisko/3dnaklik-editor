@@ -1,4 +1,5 @@
 import { createLocalId } from "@/lib/localIds";
+import { changesLockedOutline } from "@/lib/sketchLock";
 import type { SketchPoint, SketchProfile, SketchSegment } from "@/types/layerling";
 
 /*
@@ -34,9 +35,12 @@ export function arcThroughThreePoints(start: SketchXZ, through: SketchXZ, end: S
   const ax = start.x, az = start.z;
   const bx = through.x, bz = through.z;
   const cx = end.x, cz = end.z;
+  if (!Number.isFinite(ax) || !Number.isFinite(az) || !Number.isFinite(bx) || !Number.isFinite(bz) || !Number.isFinite(cx) || !Number.isFinite(cz)) {
+    return null;
+  }
   const d = 2 * (ax * (bz - cz) + bx * (cz - az) + cx * (az - bz));
   const chord = Math.hypot(cx - ax, cz - az);
-  if (chord < EPSILON || Math.abs(d) < EPSILON * Math.max(1, chord * chord)) return null;
+  if (!Number.isFinite(d) || !Number.isFinite(chord) || chord < EPSILON || Math.abs(d) < EPSILON * Math.max(1, chord * chord)) return null;
   const a2 = ax * ax + az * az;
   const b2 = bx * bx + bz * bz;
   const c2 = cx * cx + cz * cz;
@@ -45,6 +49,7 @@ export function arcThroughThreePoints(start: SketchXZ, through: SketchXZ, end: S
     z: (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d,
   };
   const radius = Math.hypot(ax - center.x, az - center.z);
+  if (!Number.isFinite(center.x) || !Number.isFinite(center.z) || !Number.isFinite(radius) || !(radius > 0)) return null;
   const angle = (p: SketchXZ) => Math.atan2(p.z - center.z, p.x - center.x);
   const startAngle = angle(start);
   const ccw = (from: number, to: number) => {
@@ -57,6 +62,7 @@ export function arcThroughThreePoints(start: SketchXZ, through: SketchXZ, end: S
   const toThrough = ccw(startAngle, angle(through));
   // Counter-clockwise reaches the end past the third point, or else the arc runs the other way.
   const sweep = toThrough < toEnd ? toEnd : toEnd - 2 * Math.PI;
+  if (!Number.isFinite(startAngle) || !Number.isFinite(sweep)) return null;
   return { center, radius, startAngle, sweep };
 }
 
@@ -159,7 +165,8 @@ export function sketchProfileWithArc(
   const endPoint = end.pointId ? profile.points.find((point) => point.id === end.pointId) : undefined;
   if (startPoint && endPoint && startPoint.id === endPoint.id) return null;
 
-  const free = (within: SketchProfile, point: SketchPoint | undefined, slot: HandleSlot) => !point || curvesBy(within, point.id, slot).length === 0;
+  // A locked point keeps its handles (#653): the arc gets a point of its own there, as where three curves would meet.
+  const free = (within: SketchProfile, point: SketchPoint | undefined, slot: HandleSlot) => !point || (!point.locked && curvesBy(within, point.id, slot).length === 0);
   // Laid from `first` to `last`, the chain bends by the out handle of its first point and the in handle of its last.
   const layings = [
     { reverse: false, first: startPoint, last: endPoint },
@@ -173,7 +180,7 @@ export function sketchProfileWithArc(
       let turned: SketchProfile | null = profile;
       if (candidate.first && !free(turned, candidate.first, "handleOut")) turned = withSlotFreed(turned, candidate.first.id, "handleOut");
       if (turned && candidate.last && !free(turned, candidate.last, "handleIn")) turned = withSlotFreed(turned, candidate.last.id, "handleIn");
-      if (!turned || !free(turned, candidate.first, "handleOut") || !free(turned, candidate.last, "handleIn")) continue;
+      if (!turned || !free(turned, candidate.first, "handleOut") || !free(turned, candidate.last, "handleIn") || changesLockedOutline(profile, turned)) continue;
       base = turned;
       laying = candidate;
       break;

@@ -1,9 +1,11 @@
-import { listServerCustomShapes, readServerCustomShape } from "@/lib/customShapesServer";
+import { CUSTOM_SHAPES_FOLDER, listServerCustomShapes, readServerCustomShapeWithRevision } from "@/lib/customShapesServer";
 import { isAppleTouchDevice } from "@/lib/fileAccept";
-import { importLylProject } from "@/lib/lylProject";
 import { packCustomShapesBackup, type CustomShapeBackupItem } from "@/lib/myShapes";
-import { backupEntryPaths, backupFolderPaths, backupThumbnailPath, createBackupWriter, type BackupEntry } from "@/lib/projectBackup";
+import type { createBackupWriter } from "@/lib/projectBackup";
+import { backupEntryPaths, backupFolderPaths, backupThumbnailPath, type BackupEntry } from "@/lib/projectBackupNames";
 import { SHARED_PROJECTS_ENDPOINT } from "@/lib/sharedProjectsEndpoint";
+import { sharedProjectThumbnailUrl } from "@/lib/sharedProjectTarget";
+import type { WorkplaneShape } from "@/types/layerling";
 
 /*
  * The browser side of a backup: card pictures as PNG bytes, the ZIP handed over as a download, and
@@ -34,10 +36,11 @@ export const EXPORT_PICTURE_DEADLINE_MS = 2500;
  * when the view gives none. Square, as PrusaSlicer writes it: macOS Quick Look stretched the wide card picture into a
  * square, so it is set in the middle of one, the sides filled with its own background.
  */
-export async function exportThumbnail(format: string, shapes: readonly { id: string; hidden?: boolean; imagePlate?: unknown }[]): Promise<Uint8Array | undefined> {
+export async function exportThumbnail(format: string, shapes: readonly { id: string; kind?: string; hole?: boolean; hidden?: boolean; imagePlate?: unknown }[]): Promise<Uint8Array | undefined> {
   if (format !== "3mf") return undefined;
-  // Like the file: no hidden shapes, no reference images. Nothing left shows nothing (an empty list would show all).
-  const shown = shapes.filter((shape) => !shape.hidden && !shape.imagePlate);
+  // Like the file: no hidden shapes, no reference images, no rulers and no loose holes (the file holds none of them).
+  // Nothing left shows nothing (an empty list would show all).
+  const shown = shapes.filter((shape) => !shape.hidden && !shape.imagePlate && shape.kind !== "ruler" && !shape.hole);
   if (shown.length === 0) return undefined;
   // The whole picture (capture, decoding, drawing, PNG) waits at most this long: any of its steps can stand still in a hidden tab.
   return withinDeadline(squareThumbnail(shown.map((shape) => shape.id)), EXPORT_PICTURE_DEADLINE_MS);
@@ -153,7 +156,8 @@ export function downloadBackup(zip: Blob, fileName: string) {
 export function backupShareFile(zip: Blob, fileName: string, nav: Navigator | undefined = typeof navigator === "undefined" ? undefined : navigator): File | null {
   if (!nav || !isAppleTouchDevice(nav.userAgent, nav.maxTouchPoints)) return null;
   if (typeof nav.share !== "function" || typeof nav.canShare !== "function") return null;
-  const file = new File([zip], fileName, { type: "application/zip" });
+  // A backup is a ZIP; the design list (Discussion #2763) says it is a CSV.
+  const file = new File([zip], fileName, { type: zip.type || "application/zip" });
   try {
     return nav.canShare({ files: [file] }) ? file : null;
   } catch {
@@ -196,7 +200,7 @@ export function backupDoneKey(count: number, shapes: number) {
 
 type BackupWriter = ReturnType<typeof createBackupWriter>;
 
-type StoreDesign = { fileName: string; name: string; path?: string; thumbnailUrl?: string };
+type StoreDesign = { fileName: string; name: string; path?: string; revision?: string; thumbnailUrl?: string };
 
 /**
  * Every design of the server, in its folders, with its card picture, and the folders with nothing
@@ -206,8 +210,9 @@ type StoreDesign = { fileName: string; name: string; path?: string; thumbnailUrl
  */
 export async function writeServerBackup(writer: BackupWriter, fallbackName: string, onProgress: (index: number, total: number, name: string) => void) {
   const response = await fetch(`${SHARED_PROJECTS_ENDPOINT}?all=1`, { cache: "no-store" });
-  const payload = await response.json() as { projects?: StoreDesign[]; emptyFolders?: string[]; error?: string };
-  if (!response.ok) throw new Error(payload.error ?? `HTTP ${response.status}`);
+  const payload = await response.json().catch(() => null) as { projects?: StoreDesign[]; emptyFolders?: string[]; truncated?: boolean; error?: string } | null;
+  if (!response.ok) throw new Error(payload?.error ?? `HTTP ${response.status}`);
+  if (!payload) throw new Error(`HTTP ${response.status}`);
   // An older server answers `all=1` with the top folder only: a backup of that would quietly leave out the folders.
   if (!Array.isArray(payload.emptyFolders)) throw new Error("This server cannot list all of its designs yet");
   const designs = Array.isArray(payload.projects) ? payload.projects : [];
@@ -223,12 +228,24 @@ export async function writeServerBackup(writer: BackupWriter, fallbackName: stri
       skipped.push(designs[index].name);
       continue;
     }
-    writer.add(names[index], new Uint8Array(await file.arrayBuffer()));
-    const thumbnail = await projectThumbnailPngBytes(designs[index].thumbnailUrl).catch(() => null);
+    const bytes = await file.arrayBuffer().then((buffer) => new Uint8Array(buffer), () => null);
+    if (!bytes) {
+      skipped.push(designs[index].name);
+      continue;
+    }
+    writer.add(names[index], bytes);
+    // Ask for the picture at the revision just fetched: a save between `?all=1` and here makes the listed
+    // thumbnailUrl a 404, which would quietly drop the picture from the backup.
+    const revision = file.headers.get("etag")?.replace(/^W\//, "").replace(/^"|"$/g, "");
+    const listedUrl = designs[index].thumbnailUrl;
+    const thumbnailUrl = revision && (listedUrl || (designs[index].revision && revision !== designs[index].revision))
+      ? sharedProjectThumbnailUrl(SHARED_PROJECTS_ENDPOINT, { fileName: designs[index].fileName, path: designs[index].path, revision })
+      : listedUrl;
+    const thumbnail = await projectThumbnailPngBytes(thumbnailUrl).catch(() => null);
     if (thumbnail) writer.add(backupThumbnailPath(names[index]), thumbnail);
   }
   backupFolderPaths((payload.emptyFolders ?? []).map(folderNames)).forEach((name) => writer.add(name, new Uint8Array()));
-  return { count: designs.length - skipped.length, skipped };
+  return { count: designs.length - skipped.length, skipped, truncated: Boolean(payload.truncated) };
 }
 
 /**
@@ -238,14 +255,35 @@ export async function writeServerBackup(writer: BackupWriter, fallbackName: stri
  */
 export async function serverCustomShapesBackupEntries() {
   const listed = await listServerCustomShapes();
-  if (!listed || listed.shapes.length === 0) return { entries: [] as BackupEntry[], count: 0 };
+  if (!listed || listed.shapes.length === 0) return { entries: [] as BackupEntry[], count: 0, skipped: [] as string[] };
   // The fingerprint needs the mesh code, which the start page does not load otherwise.
   const { customShapeFingerprint } = await import("@/lib/customShapePackage");
   const shapes: CustomShapeBackupItem[] = [];
+  const skipped: string[] = [];
   for (const shape of listed.shapes) {
-    const bytes = await readServerCustomShape(shape);
-    const bodies = (await importLylProject(bytes)).shapes;
-    const thumbnail = await projectThumbnailPngBytes(shape.thumbnailUrl);
+    // One shape that cannot be read (damaged, or deleted meanwhile) is left out and named, as a design is in
+    // writeServerBackup; before, it cost the backup every other shape (Antigravity round 31).
+    let bytes: Uint8Array;
+    let revision: string | undefined;
+    let bodies: WorkplaneShape[];
+    try {
+      const downloaded = await readServerCustomShapeWithRevision(shape);
+      bytes = downloaded.bytes;
+      revision = downloaded.revision;
+      const { importLylProject } = await import("@/lib/lylProject");
+      bodies = (await importLylProject(bytes)).shapes;
+    } catch {
+      skipped.push(shape.name);
+      continue;
+    }
+    // Without its picture it is still kept. Ask for the picture at the revision just fetched, as writeServerBackup
+    // does: a save between listing and here makes shape.thumbnailUrl a 404.
+    const listedUrl = shape.thumbnailUrl;
+    const shapePath = shape.folder ? `${CUSTOM_SHAPES_FOLDER}/${shape.folder}` : CUSTOM_SHAPES_FOLDER;
+    const thumbnailUrl = revision && (listedUrl || (shape.revision && revision !== shape.revision))
+      ? sharedProjectThumbnailUrl(SHARED_PROJECTS_ENDPOINT, { fileName: shape.fileName, path: shapePath, revision })
+      : listedUrl;
+    const thumbnail = await projectThumbnailPngBytes(thumbnailUrl).catch(() => null);
     shapes.push({
       bytes,
       name: shape.name,
@@ -256,5 +294,5 @@ export async function serverCustomShapesBackupEntries() {
       ...(shape.folder ? { folder: shape.folder } : {}),
     });
   }
-  return { entries: packCustomShapesBackup(shapes, listed.folders), count: shapes.length };
+  return { entries: packCustomShapesBackup(shapes, listed.folders), count: shapes.length, skipped };
 }

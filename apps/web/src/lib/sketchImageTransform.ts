@@ -111,26 +111,34 @@ export function resizeImageLocal(start: SketchImage, handle: ResizeHandle, local
   const maxX = start.width / 2;
   const minZ = -start.depth / 2;
   const maxZ = start.depth / 2;
-  const aspect = start.width / Math.max(minimum, start.depth);
   let next: { x: number; z: number; width: number; depth: number };
   if (start.lockAspect !== false) {
+    const safeWidth = Math.max(minimum, start.width);
+    const safeDepth = Math.max(minimum, start.depth);
+    const minScale = minimum / Math.min(Math.max(1e-9, start.width), Math.max(1e-9, start.depth));
     if ((startsWest || startsEast) && (startsNorth || startsSouth)) {
       const fixedX = startsWest ? maxX : minX;
       const fixedZ = startsNorth ? maxZ : minZ;
-      const widthScale = Math.abs(local.x - fixedX) / Math.max(minimum, start.width);
-      const depthScale = Math.abs(local.z - fixedZ) / Math.max(minimum, start.depth);
-      const scale = Math.max(minimum / Math.min(start.width, start.depth), widthScale, depthScale);
-      const width = Math.max(minimum, start.width * scale);
-      const depth = Math.max(minimum, start.depth * scale);
+      const spanX = Math.max(0, startsWest ? fixedX - local.x : local.x - fixedX);
+      const spanZ = Math.max(0, startsNorth ? fixedZ - local.z : local.z - fixedZ);
+      const scale = Math.max(minScale, spanX / safeWidth, spanZ / safeDepth);
+      const width = start.width * scale;
+      const depth = start.depth * scale;
       next = { width, depth, x: fixedX + (startsWest ? -1 : 1) * width / 2, z: fixedZ + (startsNorth ? -1 : 1) * depth / 2 };
     } else if (startsWest || startsEast) {
       const fixedX = startsWest ? maxX : minX;
-      const width = Math.max(minimum, Math.abs(local.x - fixedX));
-      next = { width, depth: Math.max(minimum, width / aspect), x: fixedX + (startsWest ? -1 : 1) * width / 2, z: 0 };
+      const spanX = Math.max(0, startsWest ? fixedX - local.x : local.x - fixedX);
+      const scale = Math.max(minScale, spanX / safeWidth);
+      const width = start.width * scale;
+      const depth = start.depth * scale;
+      next = { width, depth, x: fixedX + (startsWest ? -1 : 1) * width / 2, z: 0 };
     } else {
       const fixedZ = startsNorth ? maxZ : minZ;
-      const depth = Math.max(minimum, Math.abs(local.z - fixedZ));
-      next = { depth, width: Math.max(minimum, depth * aspect), z: fixedZ + (startsNorth ? -1 : 1) * depth / 2, x: 0 };
+      const spanZ = Math.max(0, startsNorth ? fixedZ - local.z : local.z - fixedZ);
+      const scale = Math.max(minScale, spanZ / safeDepth);
+      const width = start.width * scale;
+      const depth = start.depth * scale;
+      next = { depth, width, z: fixedZ + (startsNorth ? -1 : 1) * depth / 2, x: 0 };
     }
   } else {
     let nextMinX = minX;
@@ -172,28 +180,32 @@ export function cropImage(start: SketchImage, handle: ResizeHandle, point: Vec2)
   // The whole picture in mm, as it would be with nothing cut away.
   const fullWidth = start.width / Math.max(MIN_CROP_REMAINDER, 1 - crop.left - crop.right);
   const fullDepth = start.depth / Math.max(MIN_CROP_REMAINDER, 1 - crop.top - crop.bottom);
+  // What is left shown: never less than the share normalizeImageCrop keeps, or the shown part would be squeezed
+  // into a narrower strip than its share and "Uncrop" would work out a picture too small (Antigravity round 26).
+  const minWidth = Math.max(MIN_IMAGE_SIZE, MIN_CROP_REMAINDER * fullWidth);
+  const minDepth = Math.max(MIN_IMAGE_SIZE, MIN_CROP_REMAINDER * fullDepth);
   let minX = -start.width / 2;
   let maxX = start.width / 2;
   let minZ = -start.depth / 2;
   let maxZ = start.depth / 2;
   const next = { ...crop };
   if (handle.includes("w")) {
-    const edge = Math.min(Math.max(local.x, minX - crop.left * fullWidth), maxX - MIN_IMAGE_SIZE);
+    const edge = Math.min(Math.max(local.x, minX - crop.left * fullWidth), maxX - minWidth);
     next.left = Math.max(0, crop.left + (edge - minX) / fullWidth);
     minX = edge;
   }
   if (handle.includes("e")) {
-    const edge = Math.max(Math.min(local.x, maxX + crop.right * fullWidth), minX + MIN_IMAGE_SIZE);
+    const edge = Math.max(Math.min(local.x, maxX + crop.right * fullWidth), minX + minWidth);
     next.right = Math.max(0, crop.right + (maxX - edge) / fullWidth);
     maxX = edge;
   }
   if (handle.includes("n")) {
-    const edge = Math.min(Math.max(local.z, minZ - crop.top * fullDepth), maxZ - MIN_IMAGE_SIZE);
+    const edge = Math.min(Math.max(local.z, minZ - crop.top * fullDepth), maxZ - minDepth);
     next.top = Math.max(0, crop.top + (edge - minZ) / fullDepth);
     minZ = edge;
   }
   if (handle.includes("s")) {
-    const edge = Math.max(Math.min(local.z, maxZ + crop.bottom * fullDepth), minZ + MIN_IMAGE_SIZE);
+    const edge = Math.max(Math.min(local.z, maxZ + crop.bottom * fullDepth), minZ + minDepth);
     next.bottom = Math.max(0, crop.bottom + (maxZ - edge) / fullDepth);
     maxZ = edge;
   }
@@ -229,13 +241,15 @@ export function imageCropViewBox(image: SketchImage): [number, number, number, n
  */
 export function calibrateImage(image: SketchImage, first: Vec2, second: Vec2, length: number): { x: number; z: number; width: number; depth: number } | null {
   const measured = Math.hypot(second.x - first.x, second.z - first.z);
-  if (!(measured > 1e-6) || !(length > 0)) return null;
+  if (!(measured > 1e-6) || !(length > 0) || !Number.isFinite(measured) || !Number.isFinite(length)) return null;
   const scale = length / measured;
-  const width = Math.max(MIN_IMAGE_SIZE, image.width * scale);
-  const depth = Math.max(MIN_IMAGE_SIZE, image.depth * scale);
+  const minScale = MIN_IMAGE_SIZE / Math.min(Math.max(1e-9, image.width), Math.max(1e-9, image.depth));
+  const effectiveScale = Math.max(scale, minScale);
+  const width = image.width * effectiveScale;
+  const depth = image.depth * effectiveScale;
   return {
-    x: first.x + (image.x - first.x) * scale,
-    z: first.z + (image.z - first.z) * scale,
+    x: first.x + (image.x - first.x) * effectiveScale,
+    z: first.z + (image.z - first.z) * effectiveScale,
     width,
     depth,
   };
@@ -244,4 +258,21 @@ export function calibrateImage(image: SketchImage, first: Vec2, second: Vec2, le
 /** Centred on an axis of the plate: x = 0 (the revolve axis) or z = 0, or both. */
 export function centreImage(axis: "x" | "z" | "both"): { x?: number; z?: number } {
   return axis === "x" ? { x: 0 } : axis === "z" ? { z: 0 } : { x: 0, z: 0 };
+}
+
+/** A sketch picture's brightness and contrast as shown and set: a value from a file that is no number counts as unchanged. */
+export function imageTone(image: Pick<SketchImage, "brightness" | "contrast">) {
+  const within = (value: unknown, min: number, max: number, unset: number) => (typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : unset);
+  return { brightness: within(image.brightness, -1, 1, 0), contrast: within(image.contrast, 0.1, 4, 1) };
+}
+
+/**
+ * The straight line a sketch picture's colours are shown through (#2914): out = slope * in + intercept, with
+ * brightness added first and contrast then turning around mid grey,
+ * so that lowering the brightness of a washed-out photo brings its pale edges into the range contrast can pull apart. Null when the picture is shown as it is.
+ */
+export function imageToneCurve(image: Pick<SketchImage, "brightness" | "contrast">): { slope: number; intercept: number } | null {
+  const { brightness, contrast: slope } = imageTone(image);
+  if (brightness === 0 && slope === 1) return null;
+  return { slope, intercept: 0.5 + slope * (brightness - 0.5) };
 }

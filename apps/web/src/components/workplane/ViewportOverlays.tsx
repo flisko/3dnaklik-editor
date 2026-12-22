@@ -1,8 +1,9 @@
 
 import { Axis3d, Crosshair, Eye, EyeOff, Maximize2, MousePointer2, Plus, Rows3, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type MutableRefObject, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
 import type { CameraTurn } from "@/lib/viewCubeTransition";
 import * as THREE from "three";
+import { distanceBetweenElements, type TapeElement } from "@/lib/tapeElements";
 import { disposeBoundsTree } from "three-mesh-bvh";
 import { noteCachedGeometryReleased } from "@/lib/cachedGeometryRelease";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -11,13 +12,14 @@ import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { type AppThemePalette, type ResolvedAppTheme } from "@/lib/appTheme";
 import { t, type MessageKey } from "@/lib/i18n";
-import { currentLengthUnitLabel, displayToMillimeters, formatLengthMm, formatMeasurementNumber, lengthDisplayUnit, millimetersToDisplay, parseMeasurementInput } from "@/lib/measurementUnits";
+import { currentLengthUnitLabel, currentZeroThresholdMm, displayToMillimeters, formatLengthMm, formatMeasurementNumber, lengthDisplayUnit, millimetersToDisplay, parseLengthInput } from "@/lib/measurementUnits";
 import { cornerRulerArmCursor, CORNER_RULER_DEFAULT_ARM_ELEVATION, computeCornerRulerRelativeCoordinates, cornerRulerArmsShown, cornerRulerAxisModes, cornerRulerElevationFieldBesideBody, cornerRulerDimensionMatchesFromCorner, cornerRulerFlatRotation, cornerRulerTicks, pointAlongRuler, rulerDimensionMatch, rulerLiesFlat, spreadCornerRulerFields, thinCornerRulerLabels, worldAxisNameOfDirection, type CornerRulerAxis, type CornerRulerAxisModes, type CornerRulerFrame, type CornerRulerMode, type RulerDimensionField, type RulerDimensionMatch, type RulerPose } from "@/lib/rulerDimensions";
 import { type PlacementPoint, type PlacementWorkplane } from "@/lib/placementWorkplane";
 import { capturePointer } from "@/lib/pointerCapture";
+import { markEscapeHandled } from "@/lib/escapeHandled";
 import { GuideHelpLink } from "@/components/GuideHelpLink";
 import { displayY, insideZ } from "@/lib/displayAxes";
-import { extrudeTwistPivot, isNonSolidShape, preservesEdgeTreatmentSize, resizedImportedMeshPositions, shapeDepth, shapeExtrudeDeformAt, shapeHasExtrudeDeform, shapeHasTaper, shapeOverallFootprintDimensions, shapeTaperScaleAt, shapeWidth } from "@/lib/workplaneShapes";
+import { extrudeTwistPivot, isNonSolidShape, mirrorSign, preservesEdgeTreatmentSize, resizedImportedMeshPositions, shapeDepth, shapeExtrudeDeformAt, shapeHasExtrudeDeform, shapeHasTaper, shapeOverallFootprintDimensions, shapeTaperScaleAt, shapeWidth } from "@/lib/workplaneShapes";
 import { type RotationAxis } from "@/components/workplane/TransformOverlay";
 import { type AlignAxes, type FrameCuboid } from "@/lib/alignFrame";
 import type { MeasurementAccuracy, MouseScheme, WorkplaneNote, WorkplaneShape, WorkplaneWorkspaceSettings } from "@/types/layerling";
@@ -29,6 +31,7 @@ import { roundEdgeMeasure } from "@/lib/tapeCircle";
 import { tapeLengthMover, type TapeLengthMover, type TapeLengthRefusal } from "@/lib/tapeLengthEdit";
 import { displayShapeName } from "@/lib/shapeCatalog";
 import { setPickRayFromCamera } from "@/lib/cameraRay";
+import { unselectedShapePivots } from "@/lib/rotationPivot";
 
 /** Light-blue chrome for origin-distance lines, matching `.origin-dimension-value`. */
 const ORIGIN_DIMENSION_LINE_COLOR = { light: "#6ec4e8", dark: "#8fd4f0" } as const;
@@ -42,6 +45,9 @@ export const RENDER_LAYER_HELPERS = 2;
 const RENDER_LAYER_SHAPES = 1;
 
 const MAX_SHARED_SHAPE_GEOMETRIES = 192;
+
+/** Points the shared geometries no body draws may hold together (each about 35 MB at a million). */
+const MAX_UNUSED_SHARED_GEOMETRY_VERTICES = 2_500_000;
 
 const MAX_SHARED_SHAPE_MATERIALS = 128;
 
@@ -65,6 +71,8 @@ export type ShapeRenderRecord = {
 export type ThreeState = {
   /** How far the orbit pivot may travel (the plate), as the camera clamp last saw it; the wheel zoom stays within it. */
   pivotLimits?: { halfWidth: number; halfDepth: number; minY: number; maxY: number };
+  /** Real 3D diagonal of all build plates, shown bodies and focus reach, in mm; drives camera reach and depth range. */
+  sceneSpan?: number;
   /** Where "Center view" last went: a part beyond the plate edge may be centred, so the pivot may reach as far as that part. */
   focusReach?: THREE.Box3 | null;
   /** Colour set on top of light/dark; only the canvas reads it. */
@@ -92,9 +100,18 @@ export type ThreeState = {
   /** The arms, ticks and arrows of the corner ruler as lines in the room, so a body can hide them (forum). */
   cornerRulerLayer: THREE.Group;
   modifierLayer: THREE.Group;
+  /** Quiet diagonal hatch marking overlapping coplanar faces against the current selection (#2902). */
+  flushHatchLayer: THREE.Group;
+  /** Throttling metadata for flush-hatch updates during interactive dragging. */
+  flushHatchLastSyncMs?: number;
+  flushHatchLastDurationMs?: number;
+  /** Last real selection synced to FlushHatch (distinct from rebuildShapes' shapeOutlineIds). */
+  flushHatchSelectedIds?: readonly string[];
   shapeRecords: Map<string, ShapeRenderRecord>;
   /** The pivot the user set for rotating; the rotation wheels sit on its axes. */
   rotationPivot?: THREE.Vector3 | null;
+  /** The setting that keeps the rotation arrows with the plate. */
+  rotationArrowsOnPlate?: boolean;
   officialShapeLayerActive: boolean;
   /**
    * The bodies drawn while the edge tools show them anew (officialShapeLayerActive): shapeRecords is empty then, and
@@ -162,12 +179,17 @@ type NoteOverlayItem = {
   attached: boolean;
   /** A reference point, not a note: shown as a mark with its coordinates. */
   point: boolean;
+  /** A guide line (#128): shown as a dashed 3D line with a small handle pin to inspect or delete it. */
+  line?: boolean;
   /** A request for the AI agent (#1191), and the answer it left. */
   forAi?: boolean;
   reply?: string;
   x: number;
   y: number;
   z: number;
+  x2?: number;
+  y2?: number;
+  z2?: number;
   screenX: number;
   screenY: number;
   behind: boolean;
@@ -217,6 +239,12 @@ export type TapeModel = {
   /** Unit normal of the surface the first point was placed on, while a measurement is under way (#589). */
   startNormal?: [number, number, number] | null;
   hover: TapeCandidate | null;
+  /** The element the measurement under way started on, highlighted until it is finished. */
+  startElement?: TapeElement | null;
+  /** The element under the pointer, which a click would take. */
+  hoverElement?: TapeElement | null;
+  /** "Distance between two elements" is on: the preview runs between the nearest points of the two. */
+  elements?: boolean;
   /** The measurements are kept but not drawn (#881). */
   hidden?: boolean;
 };
@@ -246,9 +274,13 @@ export type TapeOverlayState = {
     centre?: TapeCentreKind;
     centres?: Array<{ screenX: number; screenY: number }>;
     /** How thick the body is under the pointer, and where the line through it comes out (Discussion #1820). */
-    thickness?: { screenX: number; screenY: number; text: string };
+    thickness?: { x1: number; y1: number; screenX: number; screenY: number; endShown: boolean; text: string };
   } | null;
+  /** The measurement under way, drawn in light blue: its line to the pointer and the two elements it runs between. */
+  pending?: { line?: { x1: number; y1: number; x2: number; y2: number }; start?: TapeElementMark; target?: TapeElementMark } | null;
 };
+
+export type TapeElementMark = { path?: string; dot?: { x: number; y: number } };
 
 /**
  * What a centre the tape measure snaps to is the middle of (Discussion #610): a flat face, a round hole, or a round
@@ -315,8 +347,30 @@ export function quaternionForShape(shape: WorkplaneShape) {
   );
 }
 
+const viewScreenSizes = new WeakMap<THREE.WebGLRenderer, { setWidth: number; setHeight: number; width: number; height: number }>();
+const rendererSizeScratch = new THREE.Vector2();
+
+/**
+ * The canvas's size on the page. It is read from the layout once per size the renderer was given, not for every
+ * point: `projectToScreen` runs for hundreds of points a frame (section outlines, ruler ticks, snapping), and each
+ * `getBoundingClientRect` right after the view cube's style write made the browser lay the page out (Antigravity
+ * round 37). The canvas takes its CSS size from `renderer.setSize`, so its size only changes with that.
+ */
+export function viewScreenSize(state: ThreeState): { width: number; height: number } {
+  const renderer = state.renderer;
+  if (typeof renderer.getSize !== "function") return renderer.domElement.getBoundingClientRect();
+  renderer.getSize(rendererSizeScratch);
+  const cached = viewScreenSizes.get(renderer);
+  if (cached && cached.setWidth === rendererSizeScratch.x && cached.setHeight === rendererSizeScratch.y) return cached;
+  const rect = renderer.domElement.getBoundingClientRect();
+  const size = { setWidth: rendererSizeScratch.x, setHeight: rendererSizeScratch.y, width: rect.width, height: rect.height };
+  // A hidden view measures 0 x 0: that is not kept, or the view would project to nothing once shown again.
+  if (rect.width > 0 && rect.height > 0) viewScreenSizes.set(renderer, size);
+  return size;
+}
+
 export function projectToScreen(point: THREE.Vector3, state: ThreeState) {
-  const rect = state.renderer.domElement.getBoundingClientRect();
+  const rect = viewScreenSize(state);
   state.camera.updateMatrixWorld();
   const projected = point.clone().project(state.camera);
   return {
@@ -326,10 +380,17 @@ export function projectToScreen(point: THREE.Vector3, state: ThreeState) {
 }
 
 /** How far in front of a perspective camera a point is (negative: behind it); an orthographic camera has no behind. */
-function depthInFrontOfCamera(point: THREE.Vector3, state: ThreeState) {
+export function depthInFrontOfCamera(point: THREE.Vector3, state: ThreeState) {
   if (!(state.camera instanceof THREE.PerspectiveCamera)) return Number.POSITIVE_INFINITY;
   state.camera.updateMatrixWorld();
   return -point.clone().applyMatrix4(state.camera.matrixWorldInverse).z;
+}
+
+/** Projects a world point onto the viewport only when it lies in front of the camera; behind a perspective camera returns null. */
+export function projectToScreenInFront(point: THREE.Vector3, state: ThreeState): { x: number; y: number } | null {
+  if (!(depthInFrontOfCamera(point, state) > 0)) return null;
+  const screen = projectToScreen(point, state);
+  return Number.isFinite(screen.x) && Number.isFinite(screen.y) ? screen : null;
 }
 
 /**
@@ -402,17 +463,24 @@ export function syncMoveDimensionWorldLines(
 ) {
   const layer = state.moveDimensionLayer;
   const lift = session?.lift;
+  const camLook = lift ? state.camera.getWorldDirection(new THREE.Vector3()) : null;
   const signature = session
     ? [session.originX, session.originZ, session.planeY, session.deltaX, session.deltaZ, theme,
-        lift ? [lift.start.x, lift.start.y, lift.start.z, lift.axis.x, lift.axis.y, lift.axis.z, lift.delta].join(",") : ""].join(":")
+        lift
+          ? [
+              lift.start.x, lift.start.y, lift.start.z, lift.axis.x, lift.axis.y, lift.axis.z, lift.delta,
+              camLook!.x.toFixed(3), camLook!.y.toFixed(3), camLook!.z.toFixed(3),
+            ].join(",")
+          : ""].join(":")
     : "";
   if (layer.userData.moveDimensionSignature === signature) {
     return;
   }
   layer.userData.moveDimensionSignature = signature;
+  const hadChildren = layer.children.length > 0;
   disposeChildren(layer);
   if (!session || (Math.abs(session.deltaX) < 1e-9 && Math.abs(session.deltaZ) < 1e-9 && Math.abs(lift?.delta ?? 0) < 1e-9)) {
-    state.needsRender = true;
+    if (hadChildren) state.needsRender = true;
     return;
   }
 
@@ -448,9 +516,15 @@ export function syncMoveDimensionWorldLines(
     const arrowWidth = arrowLength * 0.72;
     const base = endpoint.clone().addScaledVector(direction, -arrowLength);
     // Flat on the workplane, or for the lift facing the camera, so the head is seen full.
-    const perpendicular = (axisY !== 0
-      ? direction.clone().cross(state.camera.getWorldDirection(new THREE.Vector3())).normalize()
-      : new THREE.Vector3(-direction.z, 0, direction.x)).multiplyScalar(arrowWidth / 2);
+    const perpendicular = (() => {
+      if (axisY === 0) return new THREE.Vector3(-direction.z, 0, direction.x);
+      const across = direction.clone().cross(state.camera.getWorldDirection(new THREE.Vector3()));
+      if (across.lengthSq() > 1e-6) return across.normalize();
+      const fallback = Math.hypot(direction.x, direction.z) > 1e-6
+        ? new THREE.Vector3(-direction.z, 0, direction.x)
+        : new THREE.Vector3(1, 0, 0);
+      return fallback.normalize();
+    })().multiplyScalar(arrowWidth / 2);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute(
       "position",
@@ -524,7 +598,7 @@ export function sharedOverlayLineMaterial(state: ThreeState, look: OverlayLineLo
     material.userData.cached = true;
     sharedOverlayMaterials.set(key, material);
   }
-  const rect = state.renderer.domElement.getBoundingClientRect();
+  const rect = viewScreenSize(state);
   material.resolution.set(Math.max(1, rect.width), Math.max(1, rect.height));
   return material;
 }
@@ -678,14 +752,14 @@ function tapePolylineLength(points: THREE.Vector3[]) {
 /** The axes a measurement runs along and, when there are two or more, its reach along each; one axis needs no breakdown. */
 function tapeAxesText(points: THREE.Vector3[], accuracy: MeasurementAccuracy) {
   const spans = tapeAxisSpans(points);
-  const axes = tapeAxisTag(spans, accuracy);
-  const deltas = tapeDeltaAxes(spans, accuracy).map((axis) => `Δ${axis} ${formatMeasure(spans[axis], accuracy)}`).join("   ");
+  const zero = currentZeroThresholdMm(accuracy);
+  const axes = tapeAxisTag(spans, accuracy, zero);
+  const deltas = tapeDeltaAxes(spans, accuracy, zero).map((axis) => `Δ${axis} ${formatMeasure(spans[axis], accuracy)}`).join("   ");
   return { axes, deltas };
 }
 
 /** Whether most of a measurement lies behind a body: three of five places along it. `ownShapeId`: the body both ends sit on, which never hides it. */
-function tapeMostlyHidden(points: THREE.Vector3[], state: ThreeState, ownShapeId?: string) {
-  // shortcut: 5 raycasts per measurement on every sync, like the corner ruler's labels; cache by camera if many measurements get slow.
+function tapeMostlyHidden(points: THREE.Vector3[], state: ThreeState, ownShapeId?: string, surfaces?: () => readonly THREE.Object3D[]) {
   const total = tapePolylineLength(points);
   if (total < 1e-9) return false;
   const at = (fraction: number) => {
@@ -697,7 +771,16 @@ function tapeMostlyHidden(points: THREE.Vector3[], state: ThreeState, ownShapeId
     }
     return points[points.length - 1];
   };
-  return [0.1, 0.3, 0.5, 0.7, 0.9].filter((fraction) => worldPointHidden(at(fraction), state, ownShapeId)).length >= 3;
+  // Up to 5 rays, stopping once three are hidden or three are seen.
+  let hidden = 0;
+  let seen = 0;
+  for (const fraction of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    if (worldPointHidden(at(fraction), state, ownShapeId, surfaces?.())) hidden += 1;
+    else seen += 1;
+    if (hidden >= 3) return true;
+    if (seen >= 3) return false;
+  }
+  return false;
 }
 
 function tapeCoordinates(world: THREE.Vector3, accuracy: MeasurementAccuracy) {
@@ -734,6 +817,9 @@ export function syncTapeOverlay(
   accuracy: MeasurementAccuracy,
   bodies: TapeLengthBodies,
 ) {
+  // The surfaces that can hide a measurement, gathered once for all of them in this frame.
+  let opaque: THREE.Mesh[] | undefined;
+  const surfaces = () => (opaque ??= opaqueShapeSurfaces(state));
   const projectedPoints = new Map<string, { screenX: number; screenY: number }>();
   // Hidden measurements stay in the model; nothing of them is drawn or can be hit.
   const points = (model.hidden ? [] : model.points).map((point) => {
@@ -803,33 +889,68 @@ export function syncTapeOverlay(
       deltas,
       midX: midScreen.x,
       midY: midScreen.y,
-      occluded: tapeMostlyHidden(worldPoints, state, ownShapeId),
+      occluded: tapeMostlyHidden(worldPoints, state, ownShapeId, surfaces),
     };
   });
   const hoverWorld = model.hover && !model.hidden ? tapePointWorld(state, model.hover) : null;
-  const hoverScreen = hoverWorld ? projectToScreen(hoverWorld, state) : null;
+  const hoverScreen = hoverWorld ? projectToScreenInFront(hoverWorld, state) : null;
   const hoverEdgePoints = model.hover?.edge && !model.hidden ? tapeEdgeWorldPoints(state, model.hover.edge) : [];
   // While the second point is being placed: what the measurement would read, axes and reach along each included.
   const startPoint = model.startPointId ? model.points.find((point) => point.id === model.startPointId) : undefined;
-  const startWorld = startPoint && hoverWorld ? tapePointWorld(state, startPoint) : null;
-  let preview: string | undefined;
-  if (startWorld && hoverWorld && startWorld.distanceTo(hoverWorld) > 1e-6) {
-    const { axes, deltas } = tapeAxesText([startWorld, hoverWorld], accuracy);
-    preview = `${axes} ${formatMeasure(startWorld.distanceTo(hoverWorld), accuracy)}${deltas ? `\n${deltas}` : ""}`;
+  let startWorld = startPoint && hoverWorld ? tapePointWorld(state, startPoint) : null;
+  let endWorld = hoverWorld;
+  const startElement = model.hidden ? null : model.startElement ?? null;
+  const hoverElement = model.hidden ? null : model.hoverElement ?? null;
+  if (model.elements && startElement && hoverElement) {
+    const between = distanceBetweenElements(startElement, hoverElement);
+    startWorld = new THREE.Vector3(...between.from);
+    endWorld = new THREE.Vector3(...between.to);
   }
+  let preview: string | undefined;
+  if (startWorld && endWorld && startWorld.distanceTo(endWorld) > 1e-6) {
+    const { axes, deltas } = tapeAxesText([startWorld, endWorld], accuracy);
+    preview = `${axes} ${formatMeasure(startWorld.distanceTo(endWorld), accuracy)}${deltas ? `\n${deltas}` : ""}`;
+  }
+  const previewLine = startWorld && endWorld ? projectSegmentToScreen(startWorld, endWorld, state) : null;
+  const elementMark = (element: TapeElement | null): TapeElementMark | undefined => {
+    if (!element) return undefined;
+    const world = (p: [number, number, number]) => new THREE.Vector3(...p);
+    if (element.kind === "face") {
+      const path = element.boundary.map(([a, b]) => screenRunsPath(projectPolylineToScreenRuns([world(a), world(b)], state))).join(" ").trim();
+      return path ? { path } : undefined;
+    }
+    const outline = element.kind === "line" ? element.path : element.outline;
+    const path = outline ? screenRunsPath(projectPolylineToScreenRuns(outline.map(world), state)) : "";
+    const dot = element.kind === "point" ? projectToScreenInFront(world(element.at), state) : null;
+    return path || dot ? { ...(path ? { path } : {}), ...(dot ? { dot: { x: dot.x, y: dot.y } } : {}) } : undefined;
+  };
+  const startMark = elementMark(startElement);
+  // A free point under the pointer is marked by the pointer's own mark already.
+  const targetMark = hoverElement && (hoverElement.kind !== "point" || hoverElement.outline) ? elementMark(hoverElement) : undefined;
+  const pending: TapeOverlayState["pending"] = previewLine || startMark || targetMark
+    ? {
+        ...(previewLine ? { line: { x1: previewLine.x1, y1: previewLine.y1, x2: previewLine.x2, y2: previewLine.y2 } } : {}),
+        ...(startMark ? { start: startMark } : {}),
+        ...(targetMark ? { target: targetMark } : {}),
+      }
+    : null;
   // The centres on offer near the pointer besides the one the point sits on, each with its mark.
   const centres = hoverWorld && model.hover?.centres?.length
     ? model.hover.centres.flatMap((centre) => {
         const world = new THREE.Vector3(centre.x, centre.y, centre.z);
         if (model.hover?.centre && world.distanceTo(hoverWorld) < 1e-3) return [];
-        const screen = projectToScreen(world, state);
-        return [{ screenX: screen.x, screenY: screen.y }];
+        const screen = projectToScreenInFront(world, state);
+        return screen ? [{ screenX: screen.x, screenY: screen.y }] : [];
       })
     : [];
   // Before the first point is placed, on a face: how thick the body is there (Discussion #1820).
-  const thicknessExit = hoverWorld && !startPoint && model.hover?.thickness
-    ? projectToScreen(new THREE.Vector3(...model.hover.thickness.exit), state)
+  const thicknessExitWorld = hoverWorld && !startPoint && !startElement && model.hover?.thickness
+    ? new THREE.Vector3(...model.hover.thickness.exit)
     : null;
+  const thicknessSegment = hoverWorld && thicknessExitWorld
+    ? projectSegmentToScreen(hoverWorld, thicknessExitWorld, state)
+    : null;
+  const thicknessEndShown = thicknessExitWorld ? depthInFrontOfCamera(thicknessExitWorld, state) > 0 : false;
   const next: TapeOverlayState = {
     points,
     segments,
@@ -840,19 +961,33 @@ export function syncTapeOverlay(
       preview,
       ...(model.hover?.centre ? { centre: model.hover.centre } : {}),
       ...(centres.length ? { centres } : {}),
-      ...(thicknessExit && model.hover?.thickness
-        ? { thickness: { screenX: thicknessExit.x, screenY: thicknessExit.y, text: formatMeasure(model.hover.thickness.value, accuracy) } }
+      ...(thicknessSegment && model.hover?.thickness
+        ? {
+            thickness: {
+              x1: thicknessSegment.x1,
+              y1: thicknessSegment.y1,
+              screenX: thicknessSegment.x2,
+              screenY: thicknessSegment.y2,
+              endShown: thicknessEndShown,
+              text: formatMeasure(model.hover.thickness.value, accuracy),
+            },
+          }
         : {}),
     } : null,
+    pending,
   };
   const previous = overlayRef.current;
   const unchanged =
     previous &&
+    JSON.stringify(previous.pending ?? null) === JSON.stringify(next.pending ?? null) &&
     previous.points.length === next.points.length &&
     previous.segments.length === next.segments.length &&
     previous.points.every((point, index) => {
       const candidate = next.points[index];
-      return point.id === candidate.id && point.coordinates === candidate.coordinates && Math.abs(point.screenX - candidate.screenX) < 0.2 && Math.abs(point.screenY - candidate.screenY) < 0.2;
+      return point.id === candidate.id
+        && point.coordinates === candidate.coordinates
+        && Boolean(point.behind) === Boolean(candidate.behind)
+        && (point.behind || (Math.abs(point.screenX - candidate.screenX) < 0.2 && Math.abs(point.screenY - candidate.screenY) < 0.2));
     }) &&
     previous.segments.every((segment, index) => {
       const candidate = next.segments[index];
@@ -878,6 +1013,9 @@ export function syncTapeOverlay(
         && previous.hover.edgeScreenPath === next.hover.edgeScreenPath
         && previous.hover.preview === next.hover.preview
         && previous.hover.thickness?.text === next.hover.thickness?.text
+        && previous.hover.thickness?.endShown === next.hover.thickness?.endShown
+        && Math.abs((previous.hover.thickness?.x1 ?? 0) - (next.hover.thickness?.x1 ?? 0)) < 0.2
+        && Math.abs((previous.hover.thickness?.y1 ?? 0) - (next.hover.thickness?.y1 ?? 0)) < 0.2
         && Math.abs((previous.hover.thickness?.screenX ?? 0) - (next.hover.thickness?.screenX ?? 0)) < 0.2
         && Math.abs((previous.hover.thickness?.screenY ?? 0) - (next.hover.thickness?.screenY ?? 0)) < 0.2
         && previous.hover.centre === next.hover.centre
@@ -927,29 +1065,53 @@ export function syncNoteOverlay(
     }
     return;
   }
-  const rect = state.renderer.domElement.getBoundingClientRect();
+  const rect = viewScreenSize(state);
   state.camera.updateMatrixWorld();
-  // Only notes are numbered; the reference points among them are not.
+  // Only notes are numbered; the reference points and guide lines among them are not.
   let noteNumber = 0;
   const next: NoteOverlayState = {
     notes: notes.map((note) => {
-      const projected = noteWorldPosition(state, note).project(state.camera);
+      const isLine = note.kind === "line" && typeof note.x2 === "number" && typeof note.y2 === "number" && typeof note.z2 === "number";
+      let screenX = 0;
+      let screenY = 0;
+      let behind = false;
+      if (isLine) {
+        const start = new THREE.Vector3(note.x, note.y, note.z);
+        const end = new THREE.Vector3(note.x2 as number, note.y2 as number, note.z2 as number);
+        const clipped = projectSegmentToScreen(start, end, state);
+        if (clipped) {
+          screenX = (clipped.x1 + clipped.x2) / 2;
+          screenY = (clipped.y1 + clipped.y2) / 2;
+        } else {
+          behind = true;
+        }
+      } else {
+        const world = noteWorldPosition(state, note);
+        behind = !(depthInFrontOfCamera(world, state) > 0);
+        const projected = behind ? null : world.project(state.camera);
+        screenX = projected && Number.isFinite(projected.x) ? ((projected.x + 1) / 2) * rect.width : 0;
+        screenY = projected && Number.isFinite(projected.y) ? ((1 - projected.y) / 2) * rect.height : 0;
+      }
       return {
         id: note.id,
-        index: note.kind === "point" ? 0 : ++noteNumber,
+        index: note.kind === "point" || isLine ? 0 : ++noteNumber,
         text: note.text,
         collapsed: Boolean(note.collapsed),
         attached: Boolean(note.anchor),
         point: note.kind === "point",
+        line: isLine,
         forAi: Boolean(note.forAi),
         reply: note.reply ?? "",
         x: note.x,
         y: note.y,
         z: note.z,
-        screenX: ((projected.x + 1) / 2) * rect.width,
-        screenY: ((1 - projected.y) / 2) * rect.height,
-        behind: projected.z > 1,
-        flipped: ((projected.x + 1) / 2) * rect.width + NOTE_CARD_REACH > rect.width,
+        x2: isLine ? note.x2 : undefined,
+        y2: isLine ? note.y2 : undefined,
+        z2: isLine ? note.z2 : undefined,
+        screenX,
+        screenY,
+        behind,
+        flipped: screenX + NOTE_CARD_REACH > rect.width,
       };
     }),
   };
@@ -964,11 +1126,15 @@ export function syncNoteOverlay(
         && note.collapsed === candidate.collapsed
         && note.attached === candidate.attached
         && note.point === candidate.point
+        && note.line === candidate.line
         && note.forAi === candidate.forAi
         && note.reply === candidate.reply
         && note.x === candidate.x
         && note.y === candidate.y
         && note.z === candidate.z
+        && note.x2 === candidate.x2
+        && note.y2 === candidate.y2
+        && note.z2 === candidate.z2
         && note.behind === candidate.behind
         && note.flipped === candidate.flipped
         && Math.abs(note.screenX - candidate.screenX) < 0.2
@@ -978,6 +1144,90 @@ export function syncNoteOverlay(
     overlayRef.current = next;
     setOverlay(next);
   }
+}
+
+export type UnselectedPivotMarker = {
+  id: string;
+  x: number;
+  y: number;
+};
+
+export type UnselectedPivotsOverlayState = {
+  markers: UnselectedPivotMarker[];
+};
+
+/**
+ * Projects the own pivots of unselected bodies onto the viewport (Discussion #140).
+ * Cheap per frame: skips everything when hidden or when no unselected body has a pivot,
+ * and leaves React state alone when positions moved by less than 0.2 px.
+ */
+export function syncUnselectedPivotsOverlay(
+  state: ThreeState,
+  shapes: readonly WorkplaneShape[],
+  selectedIds: readonly string[],
+  visible: boolean,
+  overlayRef: MutableRefObject<UnselectedPivotsOverlayState | null>,
+  setOverlay: (overlay: UnselectedPivotsOverlayState | null) => void,
+) {
+  if (!visible) {
+    if (overlayRef.current !== null) {
+      overlayRef.current = null;
+      setOverlay(null);
+    }
+    return;
+  }
+  const pivots = unselectedShapePivots(shapes, selectedIds);
+  if (pivots.length === 0) {
+    if (overlayRef.current !== null) {
+      overlayRef.current = null;
+      setOverlay(null);
+    }
+    return;
+  }
+  const markers: UnselectedPivotMarker[] = [];
+  const scratch = new THREE.Vector3();
+  for (const { id, point } of pivots) {
+    scratch.set(point.x, point.y, point.z);
+    const screen = projectToScreenInFront(scratch, state);
+    if (screen) markers.push({ id, x: screen.x, y: screen.y });
+  }
+  if (markers.length === 0) {
+    if (overlayRef.current !== null) {
+      overlayRef.current = null;
+      setOverlay(null);
+    }
+    return;
+  }
+  const previous = overlayRef.current;
+  const unchanged = previous !== null
+    && previous.markers.length === markers.length
+    && previous.markers.every((entry, index) => {
+      const candidate = markers[index];
+      return entry.id === candidate.id
+        && Math.abs(entry.x - candidate.x) < 0.2
+        && Math.abs(entry.y - candidate.y) < 0.2;
+    });
+  if (!unchanged) {
+    const next: UnselectedPivotsOverlayState = { markers };
+    overlayRef.current = next;
+    setOverlay(next);
+  }
+}
+
+/** Faint, non-interactive markers showing where unselected bodies have their own rotation pivots (Discussion #140). */
+export function UnselectedPivotsOverlay({ overlay }: { overlay: UnselectedPivotsOverlayState }) {
+  return (
+    <div className="unselected-pivots-overlay" aria-hidden="true">
+      {overlay.markers.map((marker) => (
+        <span
+          key={marker.id}
+          className="rotation-pivot-marker faint"
+          data-shape-id={marker.id}
+          style={{ "--overlay-x": `${marker.x}px`, "--overlay-y": `${marker.y}px` } as CSSProperties}
+        />
+      ))}
+    </div>
+  );
 }
 
 /**
@@ -1048,14 +1298,16 @@ function NoteText({
         onChange(event.target.value);
       }}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
         // Enter keeps the text, Escape takes it back to how it was; Shift+Enter starts a new line.
-        if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+        if (event.key === "Enter" && !event.shiftKey) {
           event.preventDefault();
           event.stopPropagation();
           event.currentTarget.blur();
         } else if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
+          markEscapeHandled(event.nativeEvent);
           if (shown !== originalRef.current) {
             setDraft(originalRef.current);
             onChange(originalRef.current);
@@ -1079,13 +1331,20 @@ export function PointCoordinateField({ label, value, workspace, onCommit }: {
   // Escape leaves the field: its blur runs at once, with the text typed still in this render's draft, and must not hand
   // it on (it set the value Escape was meant to cancel; Antigravity, round 21).
   const cancelledRef = useRef(false);
+  const editedRef = useRef(false);
   const commit = () => {
     if (cancelledRef.current) {
       cancelledRef.current = false;
+      editedRef.current = false;
       setDraft(null);
       return;
     }
-    const parsed = parseMeasurementInput(draft ?? shown);
+    if (!editedRef.current) {
+      setDraft(null);
+      return;
+    }
+    editedRef.current = false;
+    const parsed = parseLengthInput(draft ?? shown, workspace);
     if (Number.isFinite(parsed)) onCommit(displayToMillimeters(parsed, workspace));
     setDraft(null);
   };
@@ -1096,15 +1355,22 @@ export function PointCoordinateField({ label, value, workspace, onCommit }: {
         type="text"
         // A coordinate may be below zero: the decimal keypad of a phone has no minus sign.
         inputMode="text"
+        data-wheel-step="length"
         value={draft ?? shown}
         onFocus={(event) => {
           cancelledRef.current = false;
+          editedRef.current = false;
           setDraft(shown);
           event.currentTarget.select();
         }}
-        onChange={(event) => setDraft(event.currentTarget.value)}
+        onInput={() => { editedRef.current = true; }}
+        onChange={(event) => {
+          editedRef.current = true;
+          setDraft(event.currentTarget.value);
+        }}
         onBlur={commit}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") {
             event.preventDefault();
             event.stopPropagation();
@@ -1112,7 +1378,9 @@ export function PointCoordinateField({ label, value, workspace, onCommit }: {
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
+            markEscapeHandled(event.nativeEvent);
             cancelledRef.current = true;
+            editedRef.current = false;
             setDraft(null);
             event.currentTarget.blur();
           }
@@ -1147,6 +1415,7 @@ export function NoteOverlay({
   pointCardOffsets,
   onPointCardOffsetChange,
   onRemoveAllPoints,
+  onRemoveAllGuideLines,
   coveredPivot,
 }: {
   overlay: NoteOverlayState;
@@ -1158,6 +1427,7 @@ export function NoteOverlay({
   pointCardOffsets: Record<string, PointCardOffset>;
   onPointCardOffsetChange: (noteId: string, offset: PointCardOffset, final: boolean) => void;
   onRemoveAllPoints?: () => void;
+  onRemoveAllGuideLines?: () => void;
   workspace: WorkplaneWorkspaceSettings;
   onPointChange: (noteId: string, patch: { x?: number; y?: number; z?: number }) => void;
   editingId: string | null;
@@ -1178,6 +1448,7 @@ export function NoteOverlay({
   // The card or pin touched last stands in front of the others, whatever its place in the list (#329).
   const [frontId, setFrontId] = useState<string | null>(null);
   const pointCount = overlay.notes.filter((note) => note.point).length;
+  const lineCount = overlay.notes.filter((note) => note.line).length;
   return (
     <div className="note-overlay" aria-label={t("editor.tool.note")}>
       {overlay.notes.map((note) => {
@@ -1192,24 +1463,37 @@ export function NoteOverlay({
           >
             <button
               type="button"
-              className={`note-pin ${note.attached ? "attached" : ""} ${note.point ? "point-pin" : ""} ${note.point && coveredPivot && sameReferencePoint(note, coveredPivot) ? "under-pivot" : ""}`}
-              title={note.point ? t("point.move") : t("note.move")}
-              aria-label={note.point ? t("point.title") : `${t("editor.tool.note")} ${note.index}`}
-              onPointerDown={(event) => onPinPointerDown(event, note.id)}
-              onPointerMove={(event) => onPinPointerMove(event, note.id)}
-              onPointerUp={(event) => onPinPointerUp(event, note.id)}
+              className={`note-pin ${note.attached ? "attached" : ""} ${note.point || note.line ? "point-pin" : ""} ${note.line ? "guide-line-pin" : ""} ${note.point && coveredPivot && sameReferencePoint(note, coveredPivot) ? "under-pivot" : ""}`}
+              title={note.line ? t("guideLine.pinHint") : note.point ? t("point.move") : t("note.move")}
+              aria-label={note.line ? t("guideLine.cardTitle") : note.point ? t("point.title") : `${t("editor.tool.note")} ${note.index}`}
+              onPointerDown={(event) => {
+                if (note.line) {
+                  event.stopPropagation();
+                  return;
+                }
+                onPinPointerDown(event, note.id);
+              }}
+              onPointerMove={(event) => { if (!note.line) onPinPointerMove(event, note.id); }}
+              onPointerUp={(event) => { if (!note.line) onPinPointerUp(event, note.id); }}
               // A drag the system calls off (a gesture, a palm, a pen out of range) ends as one let go: the move becomes one step.
-              onPointerCancel={(event) => onPinPointerUp(event, note.id)}
-              onLostPointerCapture={(event) => onPinPointerUp(event, note.id)}
+              onPointerCancel={(event) => { if (!note.line) onPinPointerUp(event, note.id); }}
+              onLostPointerCapture={(event) => { if (!note.line) onPinPointerUp(event, note.id); }}
               onClick={() => onToggle(note.id)}
             >
-              {note.point ? <Crosshair size={15} strokeWidth={2.6} aria-hidden="true" /> : note.index}
+              {note.line ? (
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <line x1="2" y1="12" x2="12" y2="2" stroke="currentColor" strokeWidth="2.4" strokeDasharray="3 2" strokeLinecap="round" />
+                </svg>
+              ) : note.point ? <Crosshair size={15} strokeWidth={2.6} aria-hidden="true" /> : note.index}
             </button>
-            {open && note.point ? (() => {
+            {open && note.line ? (() => {
               const offset = pointCardOffsets[note.id] ?? pointCardOffset;
+              const alongX = typeof note.z2 === "number" && Math.abs(note.z2 - note.z) < 1e-4;
+              const alongZ = typeof note.x2 === "number" && Math.abs(note.x2 - note.x) < 1e-4;
+              const fmt = (value: number) => formatLengthMm(value, workspace.accuracy, workspace);
               return (
               <div
-                className="note-card point-card"
+                className="note-card point-card guide-line-card"
                 style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
                 onPointerDown={(event) => event.stopPropagation()}
               >
@@ -1217,6 +1501,7 @@ export function NoteOverlay({
                   className="point-card-handle"
                   title={t("panel.moveHint")}
                   onPointerDown={(event) => {
+                    if (event.button !== 0) return;
                     capturePointer(event.currentTarget, event.pointerId);
                     pointCardDrag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: offset };
                   }}
@@ -1230,6 +1515,81 @@ export function NoteOverlay({
                     if (!drag || drag.pointerId !== event.pointerId) return;
                     pointCardDrag.current = null;
                     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                    onPointCardOffsetChange(note.id, { x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }, true);
+                  }}
+                  onPointerCancel={(event) => {
+                    const drag = pointCardDrag.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    pointCardDrag.current = null;
+                    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                    onPointCardOffsetChange(note.id, { x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }, true);
+                  }}
+                  onLostPointerCapture={(event) => {
+                    const drag = pointCardDrag.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    pointCardDrag.current = null;
+                    onPointCardOffsetChange(note.id, { x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }, true);
+                  }}
+                  onDoubleClick={() => onPointCardOffsetChange(note.id, { x: 0, y: 0 }, true)}
+                >
+                  {t("guideLine.cardTitle")}
+                </strong>
+                <div className="guide-line-coords">
+                  {alongZ ? <span>{t("prop.positionX")}: {fmt(note.x)}</span> : null}
+                  {alongX ? <span>{t("prop.positionY")}: {fmt(displayY(note.z))}</span> : null}
+                  <span>{t("prop.positionZ")}: {fmt(note.y)}</span>
+                </div>
+                <div className="note-card-actions">
+                  <span className="note-hint">{t("point.hint")}</span>
+                  <span className="note-card-end">
+                    <GuideHelpLink section="referencePoints" className="note-help-link" iconSize={16} />
+                    <button type="button" className="note-action danger" onClick={() => onRemove(note.id)}>{t("common.delete")}</button>
+                  </span>
+                </div>
+                {lineCount > 1 && onRemoveAllGuideLines ? (
+                  <button type="button" className="note-action danger point-delete-all" onClick={onRemoveAllGuideLines}>{t("guideLine.deleteAll", { count: lineCount })}</button>
+                ) : null}
+              </div>
+              );
+            })() : open && note.point ? (() => {
+              const offset = pointCardOffsets[note.id] ?? pointCardOffset;
+              return (
+              <div
+                className="note-card point-card"
+                style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <strong
+                  className="point-card-handle"
+                  title={t("panel.moveHint")}
+                  onPointerDown={(event) => {
+                    if (event.button !== 0) return;
+                    capturePointer(event.currentTarget, event.pointerId);
+                    pointCardDrag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, origin: offset };
+                  }}
+                  onPointerMove={(event) => {
+                    const drag = pointCardDrag.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    onPointCardOffsetChange(note.id, { x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }, false);
+                  }}
+                  onPointerUp={(event) => {
+                    const drag = pointCardDrag.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    pointCardDrag.current = null;
+                    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                    onPointCardOffsetChange(note.id, { x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }, true);
+                  }}
+                  onPointerCancel={(event) => {
+                    const drag = pointCardDrag.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    pointCardDrag.current = null;
+                    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+                    onPointCardOffsetChange(note.id, { x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }, true);
+                  }}
+                  onLostPointerCapture={(event) => {
+                    const drag = pointCardDrag.current;
+                    if (!drag || drag.pointerId !== event.pointerId) return;
+                    pointCardDrag.current = null;
                     onPointCardOffsetChange(note.id, { x: drag.origin.x + event.clientX - drag.startX, y: drag.origin.y + event.clientY - drag.startY }, true);
                   }}
                   onDoubleClick={() => onPointCardOffsetChange(note.id, { x: 0, y: 0 }, true)}
@@ -1377,17 +1737,29 @@ export function TapeOverlay({
             onPointerMove={(event) => onPointPointerMove(event, point.id)}
             onPointerUp={(event) => onPointPointerUp(event, point.id)}
             onPointerCancel={(event) => onPointPointerUp(event, point.id)}
+            onLostPointerCapture={(event) => onPointPointerUp(event, point.id)}
             onPointerEnter={() => setHoveredPointId(point.id)}
             onPointerLeave={() => setHoveredPointId((current) => (current === point.id ? null : current))}
           />
         ))}
         {active && overlay.hover?.edgeScreenPath ? <path className="tape-hover-edge" d={overlay.hover.edgeScreenPath} fill="none" /> : null}
+        {active && overlay.pending ? (
+          <g className="tape-pending">
+            {[overlay.pending.start, overlay.pending.target].map((mark, index) => (mark ? (
+              <g key={index} className={index === 0 ? "tape-element start" : "tape-element target"}>
+                {mark.path ? <path d={mark.path} fill="none" /> : null}
+                {mark.dot ? <circle cx={mark.dot.x} cy={mark.dot.y} r="6" /> : null}
+              </g>
+            ) : null))}
+            {overlay.pending.line ? <line className="tape-pending-line" x1={overlay.pending.line.x1} y1={overlay.pending.line.y1} x2={overlay.pending.line.x2} y2={overlay.pending.line.y2} /> : null}
+          </g>
+        ) : null}
         {/* A centre on offer is a cross in a circle, unlike a corner; the one the point sits on is drawn in full (Discussion #610). */}
         {/* Through the body from the point under the pointer to where the material ends: the thickness read there (Discussion #1820). */}
         {active && overlay.hover?.thickness ? (
           <>
-            <line className="tape-thickness-line" x1={overlay.hover.screenX} y1={overlay.hover.screenY} x2={overlay.hover.thickness.screenX} y2={overlay.hover.thickness.screenY} />
-            <circle className="tape-thickness-end" cx={overlay.hover.thickness.screenX} cy={overlay.hover.thickness.screenY} r="3" />
+            <line className="tape-thickness-line" x1={overlay.hover.thickness.x1} y1={overlay.hover.thickness.y1} x2={overlay.hover.thickness.screenX} y2={overlay.hover.thickness.screenY} />
+            {overlay.hover.thickness.endShown ? <circle className="tape-thickness-end" cx={overlay.hover.thickness.screenX} cy={overlay.hover.thickness.screenY} r="3" /> : null}
           </>
         ) : null}
         {active ? overlay.hover?.centres?.map((centre, index) => <TapeCentreMark key={`centre-${index}`} x={centre.screenX} y={centre.screenY} />) : null}
@@ -1569,8 +1941,9 @@ export function syncRulerDimensionOverlay(
           : new THREE.Vector3(labelAlong.x, labelAlong.y, labelAlong.z).addScaledVector(axisAcross, labelAcross);
         const handleAt = pointAlongRuler(rulerPose, match.alongOffset + match.extentAlong / 2);
         const handleWorld = new THREE.Vector3(handleAt.x, topY + 6, handleAt.z);
-        const labelScreen = projectToScreen(labelWorld, state);
-        const handleScreen = projectToScreen(handleWorld, state);
+        const labelScreen = projectToScreenInFront(labelWorld, state);
+        if (!labelScreen) return;
+        const handleScreen = projectToScreenInFront(handleWorld, state);
         items.push({
           key: `${ruler.id}:${candidate.id}`,
           rulerId: ruler.id,
@@ -1580,9 +1953,9 @@ export function syncRulerDimensionOverlay(
           label: formatMeasure(match.extentAlong, accuracy),
           labelX: labelScreen.x,
           labelY: labelScreen.y,
-          handleX: handleScreen.x,
-          handleY: handleScreen.y,
-          hasHandle: flat,
+          handleX: handleScreen?.x ?? 0,
+          handleY: handleScreen?.y ?? 0,
+          hasHandle: flat && handleScreen !== null,
         });
       });
     });
@@ -1645,6 +2018,7 @@ export function RulerDimensionOverlay({
               onPointerMove={onHandlePointerMove}
               onPointerUp={onHandlePointerUp}
               onPointerCancel={onHandlePointerUp}
+              onLostPointerCapture={onHandlePointerUp}
             >
               <Plus size={12} strokeWidth={3} aria-hidden="true" />
             </button>
@@ -1690,6 +2064,7 @@ type CornerRulerOverlayItem = {
   modes: Record<CornerRulerAxis, CornerRulerMode>;
   handleX: number;
   handleY: number;
+  handleBehind?: boolean;
   /**
    * Where the arms end on the screen, and how long they are: their ends are dragged to make them longer or shorter
    * (Discussion #1469). `grip` is false for an arm switched off, and for the third arm while it points almost at the
@@ -1711,9 +2086,9 @@ type CornerRulerOverlayItem = {
     xValue: number;
     zValue: number;
     elevationValue: number;
-    xLabel: { x: number; y: number; text: string };
-    zLabel: { x: number; y: number; text: string };
-    elevationLabel: { x: number; y: number; text: string };
+    xLabel: { x: number; y: number; text: string; behind?: boolean };
+    zLabel: { x: number; y: number; text: string; behind?: boolean };
+    elevationLabel: { x: number; y: number; text: string; behind?: boolean };
   } | null;
 };
 
@@ -1731,13 +2106,15 @@ function cornerRulerNeighborLabel(
   state: ThreeState,
   accuracy: MeasurementAccuracy,
   occlude: boolean,
-): CornerRulerNeighborLabel {
+  surfaces?: () => readonly THREE.Object3D[],
+): CornerRulerNeighborLabel | null {
   const acrossSign = match.acrossOffset >= 0 ? 1 : -1;
   const labelAcross = acrossSign * (CORNER_RULER_ARM_WIDTH / 2 + 16);
   const labelAlong = pointAlongRuler(armPose, match.alongOffset);
   const labelWorld = new THREE.Vector3(labelAlong.x + acrossAxis.x * labelAcross, topY + 6, labelAlong.z + acrossAxis.z * labelAcross);
-  const labelScreen = projectToScreen(labelWorld, state);
-  return { key, x: labelScreen.x, y: labelScreen.y, text: formatMeasure(match.extentAlong, accuracy), hidden: occlude && worldPointHidden(labelWorld, state) };
+  const labelScreen = projectToScreenInFront(labelWorld, state);
+  if (!labelScreen) return null;
+  return { key, x: labelScreen.x, y: labelScreen.y, text: formatMeasure(match.extentAlong, accuracy), hidden: occlude && worldPointHidden(labelWorld, state, undefined, surfaces?.()) };
 }
 
 /**
@@ -1762,6 +2139,9 @@ export function syncCornerRulerToolOverlay(
   const items: CornerRulerOverlayItem[] = [];
   const worldRulers: CornerRulerWorldLines[] = [];
   if (state) {
+    // The surfaces that can hide a number, gathered once for all the hiding tests of this frame, and only when one is asked.
+    let opaque: THREE.Mesh[] | undefined;
+    const surfaces = () => (opaque ??= opaqueShapeSurfaces(state));
     const topY = shapes.reduce((max, shape) => Math.max(max, (shape.elevation ?? 0) + shape.height), 0);
     // Mehrere markierte Koerper zaehlen zusammen wie einer: gemessen wird
     // ihre gemeinsame Umrissbox, wie beim Abstand zum Nullpunkt.
@@ -1778,7 +2158,9 @@ export function syncCornerRulerToolOverlay(
       const yAxis = new THREE.Vector3(ruler.frame.normal.x, ruler.frame.normal.y, ruler.frame.normal.z).normalize();
       const corner = new THREE.Vector3(ruler.corner.x, ruler.corner.y, ruler.corner.z);
 
-      const handleScreen = projectToScreen(corner, state);
+      const cornerInFront = projectToScreenInFront(corner, state);
+      const handleBehind = cornerInFront === null;
+      const handleScreen = cornerInFront ?? { x: 0, y: 0 };
       // A body in front of the ruler hides its lines, unless the ruler was told to stay in view.
       const occlude = ruler.occlude !== false;
       const lines: CornerRulerWorldLines = { id: ruler.id, occlude, lift: yAxis.toArray() as [number, number, number], arms: [], ticks: [], arrows: [], guides: [] };
@@ -1795,15 +2177,18 @@ export function syncCornerRulerToolOverlay(
       if (shown.x) pushSegment(lines.arms, corner, xArmEnd);
       if (shown.z) pushSegment(lines.arms, corner, zArmEnd);
       if (shown.elevation) pushSegment(lines.arms, corner, elevationArmEnd);
-      const xEndHandle = projectToScreen(xArmEnd, state);
-      const zEndHandle = projectToScreen(zArmEnd, state);
-      const elevationEndHandle = projectToScreen(elevationArmEnd, state);
+      const xEndInFront = projectToScreenInFront(xArmEnd, state);
+      const zEndInFront = projectToScreenInFront(zArmEnd, state);
+      const elevationEndInFront = projectToScreenInFront(elevationArmEnd, state);
+      const xEndHandle = xEndInFront ?? { x: 0, y: 0 };
+      const zEndHandle = zEndInFront ?? { x: 0, y: 0 };
+      const elevationEndHandle = elevationEndInFront ?? { x: 0, y: 0 };
       // Looking along the third arm its end lies on the corner's handle and would take its clicks.
-      const elevationEndClear = Math.hypot(elevationEndHandle.x - handleScreen.x, elevationEndHandle.y - handleScreen.y) > CORNER_RULER_END_CLEARANCE_PX;
+      const elevationEndClear = elevationEndInFront !== null && (handleBehind || Math.hypot(elevationEndHandle.x - handleScreen.x, elevationEndHandle.y - handleScreen.y) > CORNER_RULER_END_CLEARANCE_PX);
 
       const labels: CornerRulerLabelScreen[] = [];
       const buildTicks = (axisDir: THREE.Vector3, acrossDir: THREE.Vector3, length: number) => {
-        const armLabels: CornerRulerLabelScreen[] = [];
+        const armLabels: Array<Omit<CornerRulerLabelScreen, "hidden"> & { world: THREE.Vector3 }> = [];
         cornerRulerTicks(length, currentLengthUnitLabel()).forEach((tick) => {
           const base = corner.clone().addScaledVector(axisDir, tick.offset);
           pushSegment(lines.ticks, base, base.clone().addScaledVector(acrossDir, armWidth * tick.height));
@@ -1811,12 +2196,13 @@ export function syncCornerRulerToolOverlay(
             const labelWorld = base.clone().addScaledVector(acrossDir, armWidth * 0.95);
             if (depthInFrontOfCamera(labelWorld, state) > 0) {
               const labelScreen = projectToScreen(labelWorld, state);
-              armLabels.push({ x: labelScreen.x, y: labelScreen.y, text: tick.label, hidden: occlude && worldPointHidden(labelWorld, state) });
+              armLabels.push({ x: labelScreen.x, y: labelScreen.y, text: tick.label, world: labelWorld });
             }
           }
         });
-        // Zoomed out the numbers' plates would cover each other: every 2nd, 5th ... (Discussion #1704).
-        labels.push(...thinCornerRulerLabels(armLabels));
+        // Zoomed out the numbers' plates would cover each other: every 2nd, 5th ... (Discussion #1704). Whether a
+        // body hides a number is asked only for the numbers kept: the thinning looks at the places alone.
+        labels.push(...thinCornerRulerLabels(armLabels).map(({ world, ...label }) => ({ ...label, hidden: occlude && worldPointHidden(world, state, undefined, surfaces()) })));
       };
       // Die Teilstriche zeigen nach aussen (weg vom jeweils anderen Arm),
       // wie bei vergleichbaren Programmen - nicht in die Ecke hinein, wo sonst platzierte
@@ -1841,49 +2227,48 @@ export function syncCornerRulerToolOverlay(
         const world = (point: { x: number; y: number; z: number }) => new THREE.Vector3(point.x, point.y, point.z);
         const xEndWorld = world(coords.xEndpointOnAxis);
         const zEndWorld = world(coords.zEndpointOnAxis);
-        const xEndScreen = projectToScreen(xEndWorld, state);
-        const zEndScreen = projectToScreen(zEndWorld, state);
         const elevBaseWorld = world(coords.elevationBasePoint);
         const elevTargetWorld = world(coords.elevationTargetPoint);
-        const elevBaseScreen = projectToScreen(elevBaseWorld, state);
-        const elevTargetScreen = projectToScreen(elevTargetWorld, state);
+        const xArrow = projectSegmentToScreen(corner, xEndWorld, state);
+        const zArrow = projectSegmentToScreen(corner, zEndWorld, state);
+        const elevArrow = projectSegmentToScreen(elevBaseWorld, elevTargetWorld, state);
 
-        const dxX = xEndScreen.x - handleScreen.x;
-        const dyX = xEndScreen.y - handleScreen.y;
+        const dxX = xArrow ? xArrow.x2 - xArrow.x1 : 0;
+        const dyX = xArrow ? xArrow.y2 - xArrow.y1 : 0;
         const lenX = Math.hypot(dxX, dyX) || 1;
         const normX = { x: -dyX / lenX, y: dxX / lenX };
         const sideX = normX.y >= 0 ? 1 : -1;
-        const xLabelPos = {
-          x: (handleScreen.x + xEndScreen.x) / 2 + normX.x * 22 * sideX,
-          y: (handleScreen.y + xEndScreen.y) / 2 + normX.y * 22 * sideX,
-        };
+        const xLabelPos = xArrow ? {
+          x: (xArrow.x1 + xArrow.x2) / 2 + normX.x * 22 * sideX,
+          y: (xArrow.y1 + xArrow.y2) / 2 + normX.y * 22 * sideX,
+        } : { x: 0, y: 0 };
 
-        const dxZ = zEndScreen.x - handleScreen.x;
-        const dyZ = zEndScreen.y - handleScreen.y;
+        const dxZ = zArrow ? zArrow.x2 - zArrow.x1 : 0;
+        const dyZ = zArrow ? zArrow.y2 - zArrow.y1 : 0;
         const lenZ = Math.hypot(dxZ, dyZ) || 1;
         const normZ = { x: -dyZ / lenZ, y: dxZ / lenZ };
         const sideZ = normZ.x <= 0 ? 1 : -1;
-        const zLabelPos = {
-          x: (handleScreen.x + zEndScreen.x) / 2 + normZ.x * 22 * sideZ,
-          y: (handleScreen.y + zEndScreen.y) / 2 + normZ.y * 22 * sideZ,
-        };
+        const zLabelPos = zArrow ? {
+          x: (zArrow.x1 + zArrow.x2) / 2 + normZ.x * 22 * sideZ,
+          y: (zArrow.y1 + zArrow.y2) / 2 + normZ.y * 22 * sideZ,
+        } : { x: 0, y: 0 };
 
-        let elevationLabelPos = {
-          x: (elevBaseScreen.x + elevTargetScreen.x) / 2 + 28,
-          y: (elevBaseScreen.y + elevTargetScreen.y) / 2,
-        };
+        let elevationLabelPos = elevArrow ? {
+          x: (elevArrow.x1 + elevArrow.x2) / 2 + 28,
+          y: (elevArrow.y1 + elevArrow.y2) / 2,
+        } : { x: 0, y: 0 };
         // At height 0 the middle of the height arrow is the body's corner, so the number lay on the body
         // (#1279). The body's outline on the screen moves it out beside the body and keeps it clear there.
-        const bodyScreen = cornerRulerBodyScreenBox(bounds, corner, xAxis, yAxis, zAxis, state);
-        if (bodyScreen) {
-          elevationLabelPos = cornerRulerElevationFieldBesideBody(elevationLabelPos, (elevBaseScreen.x + elevTargetScreen.x) / 2, bodyScreen);
+        const bodyScreen = elevArrow ? cornerRulerBodyScreenBox(bounds, corner, xAxis, yAxis, zAxis, state) : null;
+        if (bodyScreen && elevArrow) {
+          elevationLabelPos = cornerRulerElevationFieldBesideBody(elevationLabelPos, (elevArrow.x1 + elevArrow.x2) / 2, bodyScreen);
         }
 
         // A body at the corner leaves no distance: the three fields would sit on each other and on the ruler's
         // buttons (#777), so they step aside. Where there is room they stay at the middle of their arrows.
         const [xFieldPos, zFieldPos, elevationFieldPos] = spreadCornerRulerFields(
           [xLabelPos, zLabelPos, elevationLabelPos],
-          [{ x: handleScreen.x, y: handleScreen.y + 2, halfWidth: 34, halfHeight: 30 }],
+          handleBehind ? [] : [{ x: handleScreen.x, y: handleScreen.y + 2, halfWidth: 34, halfHeight: 30 }],
           undefined,
           [undefined, undefined, bodyScreen ? [bodyScreen] : undefined],
         );
@@ -1892,9 +2277,9 @@ export function syncCornerRulerToolOverlay(
           xValue: coords.x,
           zValue: coords.z,
           elevationValue: coords.elevation,
-          xLabel: { x: xFieldPos.x, y: xFieldPos.y, text: formatMeasure(coords.x, accuracy) },
-          zLabel: { x: zFieldPos.x, y: zFieldPos.y, text: formatMeasure(coords.z, accuracy) },
-          elevationLabel: { x: elevationFieldPos.x, y: elevationFieldPos.y, text: formatMeasure(coords.elevation, accuracy) },
+          xLabel: { x: xFieldPos.x, y: xFieldPos.y, text: formatMeasure(coords.x, accuracy), ...(xArrow ? {} : { behind: true }) },
+          zLabel: { x: zFieldPos.x, y: zFieldPos.y, text: formatMeasure(coords.z, accuracy), ...(zArrow ? {} : { behind: true }) },
+          elevationLabel: { x: elevationFieldPos.x, y: elevationFieldPos.y, text: formatMeasure(coords.elevation, accuracy), ...(elevArrow ? {} : { behind: true }) },
         };
         // The numbers' arrows, and the guide lines along the floor to the body (not up in the air at its middle).
         pushSegment(lines.arrows, corner, xEndWorld);
@@ -1930,18 +2315,20 @@ export function syncCornerRulerToolOverlay(
           },
         );
         if (armX && shown.x) {
-          neighborLabels.push(cornerRulerNeighborLabel(
+          const label = cornerRulerNeighborLabel(
             `${ruler.id}:${candidate.id}:x`,
             { x: ruler.corner.x, z: ruler.corner.z, rotation: flatRotation, length: ruler.armLengthX, crossWidth: armWidth },
-            zAxis, armX, topY, state, accuracy, occlude,
-          ));
+            zAxis, armX, topY, state, accuracy, occlude, surfaces,
+          );
+          if (label) neighborLabels.push(label);
         }
         if (armZ && shown.z) {
-          neighborLabels.push(cornerRulerNeighborLabel(
+          const label = cornerRulerNeighborLabel(
             `${ruler.id}:${candidate.id}:z`,
             { x: ruler.corner.x, z: ruler.corner.z, rotation: flatRotation + 90, length: ruler.armLengthZ, crossWidth: armWidth },
-            xAxis, armZ, topY, state, accuracy, occlude,
-          ));
+            xAxis, armZ, topY, state, accuracy, occlude, surfaces,
+          );
+          if (label) neighborLabels.push(label);
         }
       });
 
@@ -1951,9 +2338,10 @@ export function syncCornerRulerToolOverlay(
         modes,
         handleX: handleScreen.x,
         handleY: handleScreen.y,
+        ...(handleBehind ? { handleBehind } : {}),
         ends: {
-          x: { x: xEndHandle.x, y: xEndHandle.y, text: `${formatMeasure(ruler.armLengthX, accuracy)} ${currentLengthUnitLabel()}`, grip: shown.x },
-          z: { x: zEndHandle.x, y: zEndHandle.y, text: `${formatMeasure(ruler.armLengthZ, accuracy)} ${currentLengthUnitLabel()}`, grip: shown.z },
+          x: { x: xEndHandle.x, y: xEndHandle.y, text: `${formatMeasure(ruler.armLengthX, accuracy)} ${currentLengthUnitLabel()}`, grip: shown.x && xEndInFront !== null },
+          z: { x: zEndHandle.x, y: zEndHandle.y, text: `${formatMeasure(ruler.armLengthZ, accuracy)} ${currentLengthUnitLabel()}`, grip: shown.z && zEndInFront !== null },
           elevation: { x: elevationEndHandle.x, y: elevationEndHandle.y, text: `${formatMeasure(armLengthElevation, accuracy)} ${currentLengthUnitLabel()}`, grip: shown.elevation && elevationEndClear },
         },
         arms: shown,
@@ -1980,6 +2368,23 @@ export function syncCornerRulerToolOverlay(
   setOverlay(next);
 }
 
+function sameNumbers(a: readonly number[], b: readonly number[]) {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) return false;
+  }
+  return true;
+}
+
+function sameCornerRulerWorldLines(a: CornerRulerWorldLines[], b: CornerRulerWorldLines[]) {
+  return a.length === b.length && a.every((ruler, index) => {
+    const other = b[index];
+    return ruler.id === other.id && ruler.occlude === other.occlude && sameNumbers(ruler.lift, other.lift)
+      && sameNumbers(ruler.arms, other.arms) && sameNumbers(ruler.ticks, other.ticks)
+      && sameNumbers(ruler.arrows, other.arrows) && sameNumbers(ruler.guides, other.guides);
+  });
+}
+
 /** The lines of one ruler in the room: every list holds segments as x1 y1 z1 x2 y2 z2. `lift` is the ruler plane's normal. */
 type CornerRulerWorldLines = {
   id: string;
@@ -2002,30 +2407,92 @@ const CORNER_RULER_LINE_LIFT = 0.05;
  * Whether a body stands between the camera and the point. What the section view cuts away, see-through bodies
  * and holes hide nothing; neither does `ignoredShapeId`, the body a measurement runs across.
  */
-export function worldPointHidden(point: THREE.Vector3, state: ThreeState, ignoredShapeId?: string) {
+function isTransparentMaterial(material: THREE.Material | THREE.Material[] | null | undefined) {
+  if (!material) return false;
+  return Array.isArray(material) ? material.length > 0 && material.every((entry) => entry.transparent) : Boolean(material.transparent);
+}
+
+/**
+ * The bodies' surfaces that can hide a point: visible meshes of the shape layer that are not see-through. A caller
+ * testing many points in one frame (the protractor, the corner snap) collects them once and hands them to
+ * `worldPointHidden`, instead of each call walking the whole shape layer again.
+ */
+export function opaqueShapeSurfaces(state: ThreeState): THREE.Mesh[] {
+  const surfaces: THREE.Mesh[] = [];
+  state.shapeLayer.traverseVisible((object) => {
+    if (object instanceof THREE.Mesh && !isTransparentMaterial(object.material)) surfaces.push(object);
+  });
+  return surfaces;
+}
+
+/** Active clipping planes cutting the scene: the section plane and any renderer-wide planes (e.g. layer view's lower cut). */
+export function activeClippingPlanes(state: Pick<ThreeState, "sectionPlane" | "renderer">): THREE.Plane[] {
+  const globalPlanes = state.renderer?.clippingPlanes;
+  if (!state.sectionPlane && (!globalPlanes || globalPlanes.length === 0)) return [];
+  const planes: THREE.Plane[] = [];
+  if (state.sectionPlane) planes.push(state.sectionPlane);
+  if (globalPlanes?.length) {
+    for (let i = 0; i < globalPlanes.length; i += 1) {
+      planes.push(globalPlanes[i]);
+    }
+  }
+  return planes;
+}
+
+/** Whether any active clipping plane (section view or layer view's lower cut on renderer.clippingPlanes) cuts `point` away. */
+export function pointCutAway(state: Pick<ThreeState, "sectionPlane" | "renderer">, point: THREE.Vector3): boolean {
+  if (state.sectionPlane && state.sectionPlane.distanceToPoint(point) < -0.001) return true;
+  const globalPlanes = state.renderer?.clippingPlanes;
+  if (globalPlanes?.length) {
+    for (let i = 0; i < globalPlanes.length; i += 1) {
+      if (globalPlanes[i].distanceToPoint(point) < -0.001) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether any clipping plane is currently active on the scene or renderer. */
+export function hasActiveClipping(state: Pick<ThreeState, "sectionPlane" | "renderer">): boolean {
+  return Boolean(state.sectionPlane || state.renderer?.clippingPlanes?.length);
+}
+
+const hiddenTestHits: THREE.Intersection[] = [];
+
+export function worldPointHidden(point: THREE.Vector3, state: ThreeState, ignoredShapeId?: string, surfaces?: readonly THREE.Object3D[]) {
   state.camera.updateMatrixWorld();
   const ndc = point.clone().project(state.camera);
   if (!Number.isFinite(ndc.x) || !Number.isFinite(ndc.y) || Math.abs(ndc.x) > 1.2 || Math.abs(ndc.y) > 1.2) return false;
-  const raycaster = state.raycaster;
+  const raycaster = state.raycaster as THREE.Raycaster & { firstHitOnly?: boolean };
   const previousLayers = raycaster.layers.mask;
+  const previousFirstHitOnly = raycaster.firstHitOnly;
   setPickRayFromCamera(raycaster, new THREE.Vector2(ndc.x, ndc.y), state.camera);
   raycaster.layers.set(RENDER_LAYER_SHAPES);
+  if (hasActiveClipping(state) && previousFirstHitOnly) raycaster.firstHitOnly = false;
   const along = point.clone().sub(raycaster.ray.origin).dot(raycaster.ray.direction);
   const savedFar = raycaster.far;
   raycaster.far = Math.max(0, along - 0.5);
   // Only the bodies' surfaces can hide a point: their edge lines are left out of the ray, as testing a ray against
-  // every point of a dense mesh's lines took most of the time (Discussion #2464).
-  const surfaces: THREE.Object3D[] = [];
-  state.shapeLayer.traverseVisible((object) => {
-    if (object instanceof THREE.Mesh) surfaces.push(object);
-  });
-  const hit = raycaster.intersectObjects(surfaces, false).some((entry) => entry.object instanceof THREE.Mesh
-    && entry.object.visible
-    && !(entry.object.material as THREE.Material).transparent
-    && (!state.sectionPlane || state.sectionPlane.distanceToPoint(entry.point) >= -0.001)
-    && (!ignoredShapeId || entry.object.userData.shapeId !== ignoredShapeId));
-  raycaster.far = savedFar;
-  raycaster.layers.mask = previousLayers;
+  // every point of a dense mesh's lines took most of the time (Discussion #2464). See-through ones, and the body a
+  // measurement runs across, are left out before the ray. One surface at a time, stopping at the first that hides
+  // the point (Antigravity round 37): each surface gives the same hits as when all were cast at once.
+  let hit = false;
+  try {
+    for (const object of surfaces ?? opaqueShapeSurfaces(state)) {
+      if (!(object instanceof THREE.Mesh) || !object.visible || isTransparentMaterial(object.material)) continue;
+      if (ignoredShapeId && object.userData.shapeId === ignoredShapeId) continue;
+      hiddenTestHits.length = 0;
+      raycaster.intersectObject(object, false, hiddenTestHits);
+      if (hiddenTestHits.some((entry) => !pointCutAway(state, entry.point))) {
+        hit = true;
+        break;
+      }
+    }
+  } finally {
+    hiddenTestHits.length = 0;
+    raycaster.far = savedFar;
+    raycaster.layers.mask = previousLayers;
+    raycaster.firstHitOnly = previousFirstHitOnly;
+  }
   return hit;
 }
 
@@ -2036,11 +2503,13 @@ export function worldPointHidden(point: THREE.Vector3, state: ThreeState, ignore
  */
 export function syncCornerRulerWorldLines(state: ThreeState, rulers: CornerRulerWorldLines[], theme: ResolvedAppTheme = "light") {
   const layer = state.cornerRulerLayer;
-  const signature = `${theme}:${JSON.stringify(rulers)}`;
-  if (layer.userData.cornerRulerSignature === signature) return;
-  layer.userData.cornerRulerSignature = signature;
+  // Compared number by number: a JSON string of every tick's coordinates was built in each frame the view moved
+  // (Antigravity round 37).
+  const previous = layer.userData.cornerRulerLines as { theme: ResolvedAppTheme; rulers: CornerRulerWorldLines[] } | undefined;
+  if (previous && previous.theme === theme && sameCornerRulerWorldLines(previous.rulers, rulers)) return;
+  layer.userData.cornerRulerLines = { theme, rulers };
   disposeChildren(layer);
-  const rect = state.renderer.domElement.getBoundingClientRect();
+  const rect = viewScreenSize(state);
   const addLines = (ruler: CornerRulerWorldLines, points: number[], style: { color: string; width: number; opacity: number; dashed?: boolean; order: number }) => {
     if (!points.length) return;
     const lifted = points.slice();
@@ -2051,26 +2520,34 @@ export function syncCornerRulerWorldLines(state: ThreeState, rulers: CornerRuler
     }
     const geometry = new LineSegmentsGeometry();
     geometry.setPositions(lifted);
-    const material = new LineMaterial({
-      color: style.color,
-      linewidth: style.width,
-      worldUnits: false,
-      transparent: true,
-      opacity: style.opacity,
-      depthTest: ruler.occlude,
-      depthWrite: false,
-      alphaToCoverage: false,
-    });
-    if (style.dashed) {
-      material.dashed = true;
-      material.dashSize = 2.5;
-      material.gapSize = 2;
+    // One material per look, kept (marked cached, so disposeChildren leaves it): a new one at every step of a
+    // drag let three.js drop the compiled shaders with the old one and compile them again (Antigravity round 31).
+    const key = `ruler:${style.color}:${style.width}:${style.opacity}:${style.dashed ? 1 : 0}:${ruler.occlude ? 1 : 0}`;
+    let material = sharedOverlayMaterials.get(key) as LineMaterial | undefined;
+    if (!material) {
+      material = new LineMaterial({
+        color: style.color,
+        linewidth: style.width,
+        worldUnits: false,
+        transparent: true,
+        opacity: style.opacity,
+        depthTest: ruler.occlude,
+        depthWrite: false,
+        alphaToCoverage: false,
+      });
+      if (style.dashed) {
+        material.dashed = true;
+        material.dashSize = 2.5;
+        material.gapSize = 2;
+      }
+      // Lines on a plane that a plate or a body also lies in: the lines win the tie.
+      material.polygonOffset = true;
+      material.polygonOffsetFactor = -2;
+      material.polygonOffsetUnits = -4;
+      material.toneMapped = false;
+      material.userData.cached = true;
+      sharedOverlayMaterials.set(key, material);
     }
-    // Lines on a plane that a plate or a body also lies in: the lines win the tie.
-    material.polygonOffset = true;
-    material.polygonOffsetFactor = -2;
-    material.polygonOffsetUnits = -2;
-    material.toneMapped = false;
     material.resolution.set(Math.max(1, rect.width), Math.max(1, rect.height));
     const object = new LineSegments2(geometry, material);
     if (style.dashed) object.computeLineDistances();
@@ -2138,16 +2615,19 @@ export function CornerRulerToolOverlay({
       <svg className="corner-ruler-guides" width="100%" height="100%" aria-hidden="true">
         {overlay.items.map((item) => (
           <g key={item.id} className="corner-ruler-group">
-            <circle
-              className="corner-ruler-handle"
-              cx={item.handleX}
-              cy={item.handleY}
-              r="6"
-              onPointerDown={(event) => onHandlePointerDown(event, item.id)}
-              onPointerMove={(event) => onHandlePointerMove(event, item.id)}
-              onPointerUp={(event) => onHandlePointerUp(event, item.id)}
-              onPointerCancel={(event) => onHandlePointerUp(event, item.id)}
-            />
+            {!item.handleBehind ? (
+              <circle
+                className="corner-ruler-handle"
+                cx={item.handleX}
+                cy={item.handleY}
+                r="6"
+                onPointerDown={(event) => onHandlePointerDown(event, item.id)}
+                onPointerMove={(event) => onHandlePointerMove(event, item.id)}
+                onPointerUp={(event) => onHandlePointerUp(event, item.id)}
+                onPointerCancel={(event) => onHandlePointerUp(event, item.id)}
+                onLostPointerCapture={(event) => onHandlePointerUp(event, item.id)}
+              />
+            ) : null}
             {(["x", "z", "elevation"] as const).filter((arm) => item.ends[arm].grip).map((arm) => (
               <circle
                 key={arm}
@@ -2161,6 +2641,7 @@ export function CornerRulerToolOverlay({
                 onPointerMove={(event) => onArmEndPointerMove(event, item.id, arm)}
                 onPointerUp={(event) => onArmEndPointerUp(event, item.id, arm)}
                 onPointerCancel={(event) => onArmEndPointerUp(event, item.id, arm)}
+                onLostPointerCapture={(event) => onArmEndPointerUp(event, item.id, arm)}
               >
                 <title>{t("ruler.armEnd", { length: item.ends[arm].text })}</title>
               </circle>
@@ -2186,6 +2667,7 @@ export function CornerRulerToolOverlay({
               {(["x", "z", "elevation"] as const).map((axis) => {
                 const selected = item.selectedCoordinate!;
                 const label = axis === "x" ? selected.xLabel : axis === "z" ? selected.zLabel : selected.elevationLabel;
+                if (label.behind) return null;
                 const value = axis === "x" ? selected.xValue : axis === "z" ? selected.zValue : selected.elevationValue;
                 const middle = item.modes[axis] === "midpoint";
                 const axisName = item.axisNames[axis];
@@ -2217,10 +2699,12 @@ export function CornerRulerToolOverlay({
               })}
             </>
           ) : null}
-          <button
-            type="button"
-            className="corner-ruler-mode-toggle"
-            style={{ left: item.handleX - 16, top: item.handleY - 14 }}
+          {!item.handleBehind ? (
+            <>
+              <button
+                type="button"
+                className="corner-ruler-mode-toggle"
+                style={{ left: item.handleX - 16, top: item.handleY - 14 }}
             aria-label={t("aria.toggleCornerRulerMode")}
             title={item.mode === "midpoint" ? t("ruler.mode.midpoint") : t("ruler.mode.endpoint")}
             onPointerDown={(event) => event.stopPropagation()}
@@ -2302,17 +2786,19 @@ export function CornerRulerToolOverlay({
               </button>
             );
           }) : null}
-          <button
-            type="button"
-            className="corner-ruler-delete"
-            style={{ left: item.handleX + 16, top: item.handleY - 14 }}
-            aria-label={t("aria.deleteCornerRuler")}
-            title={t("aria.deleteCornerRuler")}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={() => onDelete(item.id)}
-          >
-            <X size={10} strokeWidth={3} aria-hidden="true" />
-          </button>
+              <button
+                type="button"
+                className="corner-ruler-delete"
+                style={{ left: item.handleX + 16, top: item.handleY - 14 }}
+                aria-label={t("aria.deleteCornerRuler")}
+                title={t("aria.deleteCornerRuler")}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => onDelete(item.id)}
+              >
+                <X size={10} strokeWidth={3} aria-hidden="true" />
+              </button>
+            </>
+          ) : null}
         </span>
       ))}
     </div>
@@ -2322,14 +2808,14 @@ export function CornerRulerToolOverlay({
 export function syncOriginDimensionWorldLines(state: ThreeState, frame: OriginDimensionFrame | null, theme: ResolvedAppTheme) {
   const layer = state.originDimensionLayer;
   const signature = frame
-    ? [frame.origin.x, frame.origin.y, frame.origin.z, frame.distanceX, frame.distanceZ, theme].join(":")
+    ? [frame.origin.x, frame.origin.y, frame.origin.z, frame.distanceX, frame.distanceZ, frame.distanceHeight ?? null, frame.heightFoot?.toArray().join(",") ?? "", theme].join(":")
     : "";
   if (layer.userData.originDimensionSignature === signature) {
     return;
   }
   layer.userData.originDimensionSignature = signature;
   disposeChildren(layer);
-  if (!frame || (frame.distanceX === null && frame.distanceZ === null)) {
+  if (!frame || (frame.distanceX === null && frame.distanceZ === null && (frame.distanceHeight ?? null) === null)) {
     state.needsRender = true;
     return;
   }
@@ -2358,14 +2844,16 @@ export function syncOriginDimensionWorldLines(state: ThreeState, frame: OriginDi
     const arrowLength = Math.min(1.1, Math.max(0.26, magnitude * 0.5));
     const arrowWidth = arrowLength * 0.72;
     const base = endpoint.clone().addScaledVector(direction, -arrowLength);
-    const perpendicular = new THREE.Vector3(-direction.z, 0, direction.x).multiplyScalar(arrowWidth / 2);
+    // Across the line and level; a line straight up or down (the height) takes X across.
+    const level = Math.hypot(direction.x, direction.z) > 1e-6;
+    const perpendicular = (level ? new THREE.Vector3(-direction.z, 0, direction.x).normalize() : new THREE.Vector3(1, 0, 0)).multiplyScalar(arrowWidth / 2);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute(
       "position",
       new THREE.Float32BufferAttribute([
         endpoint.x, endpoint.y, endpoint.z,
-        base.x + perpendicular.x, base.y, base.z + perpendicular.z,
-        base.x - perpendicular.x, base.y, base.z - perpendicular.z,
+        base.x + perpendicular.x, base.y + perpendicular.y, base.z + perpendicular.z,
+        base.x - perpendicular.x, base.y - perpendicular.y, base.z - perpendicular.z,
       ], 3),
     );
     const arrow = new THREE.Mesh(geometry, sharedOverlayArrowMaterial(solidColor));
@@ -2375,20 +2863,21 @@ export function syncOriginDimensionWorldLines(state: ThreeState, frame: OriginDi
     layer.add(arrow);
   };
 
-  const addLeg = (endpoint: THREE.Vector3 | null) => {
+  const addLeg = (endpoint: THREE.Vector3 | null, from: THREE.Vector3 = origin) => {
     if (!endpoint) return;
-    const delta = endpoint.clone().sub(origin);
+    const delta = endpoint.clone().sub(from);
     const length = delta.length();
     if (length < 1e-9) return;
     const direction = delta.multiplyScalar(1 / length);
     const overrun = Math.min(2, Math.max(0.5, length * 0.15));
-    const start = origin.clone().addScaledVector(direction, -overrun);
+    const start = from.clone().addScaledVector(direction, -overrun);
     addSegment(solidPoints, start, endpoint);
     addArrow(endpoint, direction, length);
   };
 
   addLeg(frame.xEndpoint);
   addLeg(frame.zEndpoint);
+  if (frame.heightFoot && frame.heightEnd) addLeg(frame.heightEnd, frame.heightFoot);
 
   addWideSegments(solidPoints, solidColor, 1.45, 1, 1001);
   state.needsRender = true;
@@ -2421,14 +2910,24 @@ const importedShapeProjectionBoundsCache = new WeakMap<object, Array<{ shape: Wo
 
 const MAX_PROJECTION_BOUNDS_PER_MESH = 16;
 
+/**
+ * Fields the measured bounds do not read: where the body stands, and its name, colour, marks and switches. With
+ * the id among the compared fields every copy of a mesh had an entry of its own, and twenty copies measured in
+ * one pass pushed each other out of the sixteen places, measuring all their points again every time
+ * (Antigravity round 31).
+ */
+const PROJECTION_BOUNDS_SKIP = new Set(["x", "z", "elevation", "id", "name", "color", "gridfinityLabelColor", "paint", "locked", "shapeLocked",
+  "hidden", "transparent", "multicolor", "finish", "listFolder", "formulas", "pinnedSizes", "pinnedSelections"]);
+
 function sameShapeApartFromPosition(a: WorkplaneShape, b: WorkplaneShape) {
   if (a === b) return true;
   const left = a as unknown as Record<string, unknown>;
   const right = b as unknown as Record<string, unknown>;
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
-  for (const key of keys) {
-    if (key === "x" || key === "z" || key === "elevation") continue;
-    if (left[key] !== right[key]) return false;
+  for (const key in left) {
+    if (!PROJECTION_BOUNDS_SKIP.has(key) && left[key] !== right[key]) return false;
+  }
+  for (const key in right) {
+    if (!PROJECTION_BOUNDS_SKIP.has(key) && !(key in left) && right[key] !== undefined) return false;
   }
   return true;
 }
@@ -2496,6 +2995,9 @@ function importedShapeProjectionBounds(
   }
   const taperHeight = Math.max(1e-6, taperMaxY - taperMinY);
 
+  const mirrorX = mirrorSign(shape.mirrorX);
+  const mirrorY = mirrorSign(shape.mirrorY);
+  const mirrorZ = mirrorSign(shape.mirrorZ);
   for (let index = 0; index + 2 < positions.length; index += 3) {
     const localY = positions[index + 1] * scaleY;
     const normalizedHeight = (tapered || deformed) ? (localY - taperMinY) / taperHeight : 0;
@@ -2515,7 +3017,7 @@ function importedShapeProjectionBounds(
       localZ = twistedZ + deform.offsetZ;
     }
     point
-      .set(localX, localY - shape.height / 2, localZ)
+      .set(localX * mirrorX, (localY - shape.height / 2) * mirrorY, localZ * mirrorZ)
       .applyQuaternion(quaternion);
     projected.set(point.dot(xAxis), point.dot(yAxis), point.dot(zAxis));
     min.min(projected);
@@ -2617,6 +3119,13 @@ export type OriginDimensionFrame = {
   distanceZ: number | null;
   xEndpoint: THREE.Vector3 | null;
   zEndpoint: THREE.Vector3 | null;
+  /**
+   * The height of the bottom over the plate or workplane, below it negative (Discussion #2623); null when it stands
+   * on it. Measured from `heightFoot`, on the plate where the X and Y distances meet, to `heightEnd`.
+   */
+  distanceHeight?: number | null;
+  heightFoot?: THREE.Vector3 | null;
+  heightEnd?: THREE.Vector3 | null;
 };
 
 export function setObjectRenderLayer(object: THREE.Object3D, layer: number) {
@@ -2646,15 +3155,60 @@ function disposeSharedShapeGeometry(geometry: THREE.BufferGeometry) {
   geometry.dispose();
 }
 
-/** `keep`: a geometry just put in and not yet taken by its mesh, which must not go first. */
-export function trimSharedShapeGeometryCache(keep?: string) {
-  while (sharedShapeGeometryCache.size > MAX_SHARED_SHAPE_GEOMETRIES) {
-    const removable = [...sharedShapeGeometryCache.entries()].find(([key, entry]) => entry.users === 0 && key !== keep);
-    if (!removable) return;
-    const [key, entry] = removable;
+function sharedGeometryVertexCount(geometry: THREE.BufferGeometry) {
+  let count = geometry.getAttribute("position")?.count ?? 0;
+  const edges = sharedEdgesGeometryCache.get(geometry);
+  if (edges && edges.size > 0) {
+    // calmEdgesGeometry aliases CALM_EDGES_KEY (-1) to the same EdgesGeometry stored under its threshold; count each unique buffer once.
+    const seen = new Set<THREE.BufferGeometry>();
+    for (const entry of edges.values()) {
+      if (seen.has(entry)) continue;
+      seen.add(entry);
+      count += entry.getAttribute("position")?.count ?? 0;
+    }
+  }
+  return count;
+}
+
+/**
+ * At least the points of the unused shared geometries: raised whenever one becomes unused (put in, or let go
+ * by its last mesh), set to the true sum whenever it is counted. Only above the budget are they counted, so
+ * letting go of the bodies of a large scene does not walk the whole cache for each of them.
+ */
+let unusedSharedVerticesBound = 0;
+
+/**
+ * Keeps the shared geometries no body draws (users 0) within MAX_SHARED_SHAPE_GEOMETRIES entries and within
+ * MAX_UNUSED_SHARED_GEOMETRY_VERTICES points: a count alone let 192 states of a large mesh (each edit of a
+ * 300k-triangle body is a new one) hold their arrays and search trees (Antigravity round 31). The oldest go
+ * first (sharedShapeGeometry puts a geometry it hands out again at the end). `nowUnused`: the points of a
+ * geometry that has just become unused.
+ */
+function trimSharedGeometries(keep: string | undefined, nowUnused: number) {
+  unusedSharedVerticesBound += nowUnused;
+  if (sharedShapeGeometryCache.size <= MAX_SHARED_SHAPE_GEOMETRIES && unusedSharedVerticesBound <= MAX_UNUSED_SHARED_GEOMETRY_VERTICES) return;
+  let unusedVertices = 0;
+  let keptVertices = 0;
+  for (const [key, entry] of sharedShapeGeometryCache) {
+    if (entry.users !== 0) continue;
+    if (key === keep) keptVertices = sharedGeometryVertexCount(entry.geometry);
+    else unusedVertices += sharedGeometryVertexCount(entry.geometry);
+  }
+  const over = () => sharedShapeGeometryCache.size > MAX_SHARED_SHAPE_GEOMETRIES || unusedVertices + keptVertices > MAX_UNUSED_SHARED_GEOMETRY_VERTICES;
+  for (const [key, entry] of sharedShapeGeometryCache) {
+    if (!over()) break;
+    if (entry.users !== 0 || key === keep) continue;
     sharedShapeGeometryCache.delete(key);
+    unusedVertices -= sharedGeometryVertexCount(entry.geometry);
     disposeSharedShapeGeometry(entry.geometry);
   }
+  unusedSharedVerticesBound = unusedVertices + keptVertices;
+}
+
+/** `keep`: a geometry just put in and not yet taken by its mesh, which must not go first. */
+export function trimSharedShapeGeometryCache(keep?: string) {
+  const added = keep === undefined ? undefined : sharedShapeGeometryCache.get(keep);
+  trimSharedGeometries(keep, added && added.users === 0 ? sharedGeometryVertexCount(added.geometry) : 0);
 }
 
 export function releaseSharedShapeGeometry(mesh: THREE.Mesh | THREE.LineSegments) {
@@ -2665,17 +3219,41 @@ export function releaseSharedShapeGeometry(mesh: THREE.Mesh | THREE.LineSegments
   if (entry && entry.geometry === mesh.geometry) {
     entry.users = Math.max(0, entry.users - 1);
   }
-  trimSharedShapeGeometryCache();
+  trimSharedGeometries(undefined, entry && entry.users === 0 ? sharedGeometryVertexCount(entry.geometry) : 0);
 }
 
 export function trimSharedShapeMaterialCache() {
-  while (sharedShapeMaterialCache.size > MAX_SHARED_SHAPE_MATERIALS) {
-    const removable = [...sharedShapeMaterialCache.entries()].find(([, entry]) => entry.users === 0);
-    if (!removable) return;
-    const [key, entry] = removable;
+  if (sharedShapeMaterialCache.size <= MAX_SHARED_SHAPE_MATERIALS) return;
+  for (const [key, entry] of sharedShapeMaterialCache) {
+    if (sharedShapeMaterialCache.size <= MAX_SHARED_SHAPE_MATERIALS) return;
+    if (entry.users !== 0) continue;
     sharedShapeMaterialCache.delete(key);
     entry.material.dispose();
   }
+}
+
+/**
+ * Lets go of every shared geometry and material no body draws any more. The editor calls it once it has closed
+ * (after its view has taken its bodies out): what the closed design drew no longer waits in these caches for the
+ * next design or the start page (Antigravity round 31). Returns how many geometries and materials went.
+ */
+export function pruneUnusedSharedViewportResources() {
+  let geometries = 0;
+  let materials = 0;
+  for (const [key, entry] of sharedShapeGeometryCache) {
+    if (entry.users !== 0) continue;
+    sharedShapeGeometryCache.delete(key);
+    disposeSharedShapeGeometry(entry.geometry);
+    geometries += 1;
+  }
+  for (const [key, entry] of sharedShapeMaterialCache) {
+    if (entry.users !== 0) continue;
+    sharedShapeMaterialCache.delete(key);
+    entry.material.dispose();
+    materials += 1;
+  }
+  unusedSharedVerticesBound = 0;
+  return { geometries, materials };
 }
 
 export function releaseSharedShapeMaterials(mesh: THREE.Mesh | THREE.LineSegments) {
@@ -2691,7 +3269,8 @@ export function releaseSharedShapeMaterials(mesh: THREE.Mesh | THREE.LineSegment
 export function disposeMaterialResource(material: THREE.Material) {
   if (material.userData.cached) return;
   const map = "map" in material ? (material.map as THREE.Texture | null) : null;
-  if (map) map.dispose();
+  // A texture kept in a module cache (the point marks' dots) is drawn again by the next scene (Antigravity round 25).
+  if (map && !map.userData.cached) map.dispose();
   material.dispose();
 }
 

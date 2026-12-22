@@ -24,6 +24,7 @@ import { PointerKind } from "@/components/PointerKind";
 import { NewVersionNotice } from "@/components/NewVersionNotice";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
 import { BRAND_PALETTE, BRAND_STYLESHEET_HREF, BRAND_STYLESHEET_ID } from "@/lib/appTheme";
+import { BRAND_LOGO_FAVICON_BOOT_SCRIPT } from "@/lib/brandLogo";
 import { DOM_MUTATION_GUARD_SCRIPT } from "@/lib/domMutationGuard";
 import { EDITOR_PROFILE_ELEMENT_ID, parseEditorProfile } from "@/lib/editorProfile";
 import { START_BOOT_SCRIPT } from "@/lib/forkLanding";
@@ -32,6 +33,7 @@ import { FRAMED_SCROLL_GUARD_SCRIPT } from "@/lib/framedScrollGuard";
 import { LANGUAGE_BOOT_SCRIPT } from "@/lib/i18n";
 import { SHAPE_COLORS_BOOT_SCRIPT } from "@/lib/shapeColors";
 import { SIMPLE_MODE_BOOT_SCRIPT } from "@/lib/simpleMode";
+import { STORAGE_STAND_IN_SCRIPT } from "@/lib/storageStandIn";
 import { TOOLBAR_SIZE_BOOT_SCRIPT } from "@/lib/toolbarSize";
 import { VIEW_CUBE_POSITION_BOOT_SCRIPT } from "@/lib/viewCubePosition";
 
@@ -79,6 +81,8 @@ export default function RootLayout({
     // thing, so it does not translate a language into itself, and names people gave stay out of it (translate="no").
     <html lang="en" data-theme="dark" data-palette={BRAND_PALETTE} style={{ colorScheme: "dark" }} suppressHydrationWarning>
       <head>
+        {/* First of all: a browser that refuses its storage throws wherever a setting is read. */}
+        <script dangerouslySetInnerHTML={{ __html: STORAGE_STAND_IN_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: LANGUAGE_BOOT_SCRIPT }} />
         {/* 3DnaKlik: what this visit shows first, before the first paint (lib/forkLanding.ts START_BOOT_SCRIPT). */}
         <script dangerouslySetInnerHTML={{ __html: START_BOOT_SCRIPT }} />
@@ -103,6 +107,7 @@ export default function RootLayout({
         <link rel="preload" href="/assets/3dnaklik/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body suppressHydrationWarning>
+        <script dangerouslySetInnerHTML={{ __html: BRAND_LOGO_FAVICON_BOOT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_SCRIPT }} />
         <HtmlSettingsRestore />
         <PointerKind />

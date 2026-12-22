@@ -40,10 +40,10 @@ Za darmo, bez konta, bez instalacji: otwórz **https://layerling.com/** i buduj.
 
 ## Co możesz zrobić
 
-- **Buduj tak, jak to znasz** – przeciągaj kształty na płytę, zamieniaj je w otwory, grupuj, wyrównuj, przyciągaj do innych części, przeciągnięcie z Alt robi kopię. Wpisuj dokładne wymiary i położenia, gdy ich potrzebujesz, ustawiaj płaszczyznę roboczą na dowolnej ścianie, stawiaj kształty na skośnych ścianach.
+- **Buduj tak, jak to znasz** – przeciągaj kształty na płytę, zamieniaj je w otwory, grupuj, wyrównuj, przyciągaj do innych części, przeciągnięcie z Alt robi kopię. Wpisuj dokładne wymiary i położenia, gdy ich potrzebujesz, ustawiaj płaszczyznę roboczą na dowolnej ścianie, stawiaj kształty na skośnych ścianach. Foldery utrzymują porządek na długiej liście obiektów.
 - **Wykończ krawędzie** – sfazuj albo zaokrąglij każdą krawędź, także wklęsło, a później zmień ją lub usuń. Geometria pozostaje dokładna.
 - **Rysuj i formuj** – szkice z dokładnymi długościami i kątami, wyciągane, obracane, prowadzone wzdłuż ścieżki albo łączone przejściem w bryły; zdjęcie odrysowane w linie. Wydrąż bryłę do równej ścianki, podziel ją płaszczyzną albo rozciągnij w tym miejscu, odsuń, wykrój, otocz, wyznacz część wspólną.
-- **Części, które do siebie pasują** – gwinty (metryczne, UNC/UNF, G i NPT), śruby, nakrętki i otwory gwintowane, otwory na wkładki wtapiane i magnesy, pokrywki zatrzaskowe lub z zaczepem, zawiasy drukowane w całości, koła zębate i koła pasowe GT2 oraz sprawdzenie luzów przed drukiem.
+- **Części, które do siebie pasują** – gwinty (metryczne, UNC/UNF, G i NPT), śruby, nakrętki i otwory gwintowane, otwory na wkładki wtapiane i magnesy, pokrywki zatrzaskowe, z zaczepem lub z uszczelką, zawiasy i prowadniki kabli drukowane w całości, koła zębate (w tym przekładnie ślimakowe z wklęsłą ślimacznicą), koła pasowe GT2, z rowkiem klinowym i linowe (z opcjonalnymi pierścieniami oporowymi lub gniazdami na łożyska kulkowe) oraz sprawdzenie luzów przed drukiem.
 - **Gotowi pomocnicy** – ponad sto kształtów i narzędzi: pojemniki i podstawki Gridfinity, płytki Raspberry Pi i wycięcia na złącza, wentylatory, sprężyny, wazony, wzory otworów i tekstury powierzchni, formy odlewnicze, foremki do ciastek, figurki flexi, plakietki z imieniem.
 - **Drukuj dobrze** – ponad 230 płyt drukarek, kilka płyt na jeden projekt, zaznaczone nawisy, sprawdzanie wydruku, które znajduje cienkie ścianki i wiszące części, żebra podporowe oraz malowanie kolorami do druku wielokolorowego.
 - **Pliki do środka, pliki na zewnątrz** – importuj STL, OBJ, 3MF, STEP, SVG i DXF, a pobraną siatkę zamień w dokładną bryłę. Eksportuj STL, 3MF i OBJ z kolorami, STEP, SVG, DXF oraz rysunek 1:1 jako PDF.
@@ -194,7 +194,7 @@ Obraz uruchamia `node apps/web/server.js` w trybie produkcyjnym, więc mostek MC
 
 Aby trzymać każdy projekt w tym folderze, a żadnego w przeglądarce, jest pełny poradnik po angielsku i niemiecku z własnym plikiem compose i skryptem aktualizacji, który sprawdza konfigurację, robi kopię zapasową folderu i cofa nieudaną aktualizację: [docs/docker](docs/docker/README.md), autorstwa Jürgena Kellera. Z `LAYERLING_NEW_DESIGNS_ON_SERVER: "always"` wszystko, co tworzy projekt, trafia do folderu na serwerze: kafelek, otwarcie albo import pliku, przywrócenie kopii zapasowej (z jej folderami), duplikowanie i stan wzięty z historii, a Nowy folder na stronie startowej tworzy folder na serwerze.
 
-Aby wybrać motyw kolorów, który ludzie dostają przy pierwszej wizycie, ustaw `LAYERLING_DEFAULT_THEME` na `system`, `light`, `dark` albo `graphite` (w ten sam sposób, w `compose.yml` albo w środowisku `npm run start`). Kto już kiedyś otworzył layerling, zachowuje motyw, który ma jego przeglądarka, a każdy może go nadal zmienić przełącznikiem motywu. Bez tego ustawienia motyw podąża za systemem. Kopia serwowana jako zwykłe pliki nie ma serwera, który by to odczytał, więc tam to nie działa.
+Aby wybrać motyw kolorów, który ludzie dostają przy pierwszej wizycie, ustaw `LAYERLING_DEFAULT_THEME` na `system`, `light`, `dark`, `graphite` albo `silver` (w ten sam sposób, w `compose.yml` albo w środowisku `npm run start`). Kto już kiedyś otworzył layerling, zachowuje motyw, który ma jego przeglądarka, a każdy może go nadal zmienić przełącznikiem motywu. Bez tego ustawienia motyw podąża za systemem. Kopia serwowana jako zwykłe pliki nie ma serwera, który by to odczytał, więc tam to nie działa.
 
 Na zajęcia albo warsztaty z dziećmi `LAYERLING_SIMPLE_MODE` uruchamia layerling w trybie prostym: wstążka zachowuje narzędzia, których używa warsztat, biblioteka kształtów krótką listę, przyciski są większe, a strona startowa pokazuje projekty bez aktualności, bez tekstu powitalnego i bez odnośników poza layerling. `true` to punkt wyjścia dla osób, które nie wybrały same (w ustawieniach jest przełącznik, a wyjście z trybu wymaga przytrzymania przez dwie sekundy), a `always` obowiązuje wszystkich i zabiera przełącznik. Odnośnik zakończony `?mode=simple` włącza go na urządzeniu, które go otworzy, a `?mode=full` wyłącza. Ustawia się go tak samo jak pozostałe, a kopia serwowana jako zwykłe pliki nie ma serwera, który by go odczytał (odnośnik i ustawienie działają tam nadal).
 
@@ -321,6 +321,17 @@ kontenera. Ten folder zajmuje wtedy miejsce `store`. On też musi istnieć i mie
 Jedna rzecz do zapamiętania przy wdrażaniu: jeśli kopiujesz eksport opcją, która usuwa wszystko, co nadmiarowe (`rsync
 --delete`, `robocopy /MIR`, WinSCP `-delete`), wyklucz wprost `store`, inaczej każda aktualizacja wymaże projekty.
 
+### Szkoły i zajęcia w klasie
+
+Na lekcjach, warsztatach i w pracowniach makerspace powyższe opcje łączą się w kompletną konfigurację szkolną na własnym serwerze (zobacz też [layerling w szkołach i na zajęciach](https://layerling.com/instrukcja/offline-and-install.html#using-layerling-in-schools-and-classes) w instrukcji):
+
+- **Uproszczony interfejs i widok w stylu Tinkercada:** Ustaw `LAYERLING_SIMPLE_MODE=always` (albo otwórz `?mode=simple`), aby uzyskać okrojony pasek narzędzi z większymi przyciskami i bez zewnętrznych odnośników, albo użyj `LAYERLING_EDITOR_PROFILE` ([Profile edytora](#profile-edytora)), aby dobrać dokładny zestaw narzędzi na wstążce i ustawienia domyślne dla danej klasy. W ustawieniach **Klasyczny wygląd** odwzorowuje siatkę, linie krawędzi i górne oświetlenie z Tinkercada, a **Zaznacz przed przesunięciem** chroni przed przypadkowym przeciągnięciem.
+- **Centralny zapis zamiast danych lokalnych w przeglądarce:** Podłącz `LAYERLING_SHARED_PROJECTS_DIR` i ustaw `LAYERLING_NEW_DESIGNS_ON_SERVER=always` ([`docs/docker`](docs/docker/README.md)), aby każdy projekt zapisywał się jako plik `.lyl` na serwerze szkolnym lub w chmurze, a nie w poszczególnych przeglądarkach w pracowni.
+- **Lekcje startowe i częściowe projekty:** Umieść częściowy plik `.lyl` – z przypiętymi **Notatkami** na płaszczyźnie roboczej lub bryłach oraz kartami pracy w sekcji **Załączniki** (`.md`, `.txt`, obrazy lub PDF) – we wspólnym folderze, skąd uczniowie wybiorą **Otwórz kopię**, albo rozdaj plik `.lyl` bezpośrednio.
+- **Foldery dla poszczególnych uczniów i dostęp dla nauczyciela:** W zaufanej sieci lokalnej w klasie podfoldery dla klas lub uczniów pozwalają nauczycielowi otworzyć dowolny projekt ze strony startowej. Aby uczniowie logowali się indywidualnie, postaw przed layerlingiem odwrotne proxy z uwierzytelnianiem (HTTP Basic Auth albo szkolne SSO, takie jak Authelia, oauth2-proxy czy Cloudflare Access) i ustaw `LAYERLING_USER_HEADER`: każdy uczeń widzi tylko własny folder `.users/<user>/`, a nauczyciel może przeglądać, przygotowywać pliki startowe i otwierać dowolny plik `.users/<user>/*.lyl` na serwerze. Wbudowane kody klas, konta uczniów w samym layerlingu ani listy ukończonych samouczków LMS nie wchodzą w skład programu.
+- **Dostęp dla nauczyciela:** Wpisz w `LAYERLING_TEACHERS` nazwy logowania nauczycieli, oddzielone przecinkami (na przykład `LAYERLING_TEACHERS=nauczyciel@szkola.pl`). Ich karta serwera pokaże wtedy folder **Uczniowie** z folderami wszystkich uczniów, tylko do odczytu: otwarcie projektu ucznia tworzy kopię we własnym folderze nauczyciela, a plik ucznia pozostaje bez zmian.
+- **Narzędzie klasowe wokół layerling:** Strona osadzająca Twoją kopię w `<iframe>` może otworzyć projekt zalogowanego użytkownika i dowiedzieć się o zapisaniu projektu, jeśli podasz jej adres źródłowy w `LAYERLING_EMBED_HOST_ORIGINS` (na przykład `LAYERLING_EMBED_HOST_ORIGINS=https://klasa.example.org`, kilka oddzielonych przecinkami). Wyłączone, gdy puste; zobacz [`docs/EMBEDDING.md`](docs/EMBEDDING.md).
+
 ## Praca nad layerling
 
 Ta droga jest dla Ciebie, jeśli chcesz zmieniać kod.
@@ -399,7 +410,7 @@ serwer włączy ją tokenem dostępu ([zobacz niżej](#dostęp-klienta-ai-do-kop
    `node scripts/layerling-mcp-server.mjs`.
 
 Najważniejsze narzędzia to `layerling_list_editors`, `layerling_read_scene`, `layerling_list_objects`,
-`layerling_create_shape`, `layerling_update_object`, `layerling_list_edges`, `layerling_apply_edge_treatment`,
+`layerling_shape_settings`, `layerling_create_shape`, `layerling_update_object`, `layerling_list_edges`, `layerling_apply_edge_treatment`,
 `layerling_hollow_object`, `layerling_make_lid`, `layerling_make_mold`, `layerling_offset_object`, `layerling_cut_out`, `layerling_punch`, `layerling_array_objects`, `layerling_set_section_view` i `layerling_capture_image`.
 
 ### Claude Code
@@ -540,6 +551,17 @@ powodem, dla którego ten istnieje.
 
 Tinkercad jest znakiem towarowym firmy Autodesk, Inc. layerling jest niezależnym projektem i nie jest powiązany z Autodesk, popierany ani sponsorowany przez tę firmę.
 
+### Nazwa layerling i oficjalna strona
+
+Kod jest wolnym oprogramowaniem na licencji AGPL: możesz go kopiować, zmieniać i uruchamiać, o ile przestrzegasz licencji.
+Licencja nie daje ci prawa do używania nazwy „layerling”, jej logo ani wyglądu dla innego produktu (zob. sekcję 7e
+licencji, która dopuszcza to zastrzeżenie). Jeśli publikujesz fork lub kopię, nadaj jej proszę własną nazwę i własne logo
+i wyraźnie napisz, że to niezależna wersja, a nie oficjalna.
+
+Jedyną oficjalną stroną jest **https://layerling.com**. Inne strony, które używają tej nazwy lub osadzają edytor, nie są
+prowadzone przez ten projekt i nie możemy ręczyć za to, co robią. layerling nie wymaga konta i nie ma kont w mediach
+społecznościowych: profil, który nazywa się „layerling official”, to nie my.
+
 ## Licencja
 
 Copyright (C) 2026 layerling contributors.
@@ -551,3 +573,5 @@ layerling jest zmodyfikowaną wersją SketchForge-3D i jest udostępniany na lic
 Jeśli modyfikujesz layerling i pozwalasz ludziom korzystać ze zmodyfikowanej wersji przez sieć, sekcja 13 licencji wymaga, abyś
 zaoferował im odpowiadający jej kod źródłowy. Panel ma do tego odnośnik **Source**: ustaw
 `NEXT_PUBLIC_SOURCE_CODE_URL` podczas budowania na publiczny adres źródeł, z których powstał Twój build.
+
+Tłumaczenie angielskiego brajla stopnia 2 (UEB) korzysta z [liblouis](https://github.com/liblouis/liblouis) 3.40.0 (zbudowanego bez zmian do WebAssembly w `apps/web/public/liblouis/`), na licencji **GNU Lesser General Public License v2.1 or later** (`LGPL-2.1-or-later`; zob. `apps/web/public/liblouis/COPYING.LESSER`).

@@ -7,11 +7,11 @@
  * A backup that cannot be made never stops a save: it says so and the save goes on.
  */
 
-import { unzipSync } from "fflate";
 import {
   BACKUP_STORE_LIMIT_BYTES,
   backupsKeptFor,
   backupsToDrop,
+  FILE_BACKUP_SETTINGS_STORAGE_KEY,
   folderBackupName,
   folderBackupsToRemove,
   fullBackupFolderName,
@@ -24,10 +24,12 @@ import {
   type FileBackupMeta,
   type FileBackupSettings,
 } from "@/lib/fileBackupRules";
-import { LYL_MEDIA_TYPE, LYL_THUMBNAIL_FILE } from "@/lib/lylProject";
+import { LYL_MEDIA_TYPE, LYL_THUMBNAIL_FILE } from "@/lib/lylConstants";
 import { FILE_STUCK_MS, fileStuckMs, isPickerCancelled, withinTime, type LylFileHandle } from "@/lib/lylFileAccess";
 import { rememberFolderBackup } from "@/lib/backupState";
 import { designContentOffThread } from "@/lib/designContentOffThread";
+import { createLocalId } from "@/lib/localIds";
+import { sha256Hex } from "@/lib/projectAssets";
 
 const DB_NAME = "layerling-file-backups";
 const DB_VERSION = 1;
@@ -36,7 +38,7 @@ const BYTES = "bytes";
 const HANDLES = "handles";
 const FOLDER_KEY = "folder";
 
-const SETTINGS_KEY = "layerling.fileBackups.settings";
+const SETTINGS_KEY = FILE_BACKUP_SETTINGS_STORAGE_KEY;
 /** Fired on the window when the settings changed, so an open editor and the start page follow. */
 export const FILE_BACKUP_SETTINGS_EVENT = "layerling:file-backup-settings";
 /** Fired on the window when a backup was added or deleted, so an open list shows it. */
@@ -62,7 +64,9 @@ export function writeFileBackupSettings(settings: FileBackupSettings) {
   } catch {
     // Without storage the defaults stay; nothing else depends on it.
   }
-  window.dispatchEvent(new CustomEvent(FILE_BACKUP_SETTINGS_EVENT, { detail: normalized }));
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    window.dispatchEvent(new CustomEvent(FILE_BACKUP_SETTINGS_EVENT, { detail: normalized }));
+  }
   return normalized;
 }
 
@@ -76,15 +80,31 @@ function openDatabase(): Promise<IDBDatabase> {
       return;
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION);
+    let settled = false;
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(META)) db.createObjectStore(META, { keyPath: "id" });
       if (!db.objectStoreNames.contains(BYTES)) db.createObjectStore(BYTES);
       if (!db.objectStoreNames.contains(HANDLES)) db.createObjectStore(HANDLES);
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Could not open the backups"));
-    request.onblocked = () => reject(new Error("The backups are busy in another tab"));
+    request.onsuccess = () => {
+      if (settled) {
+        request.result.close();
+        return;
+      }
+      settled = true;
+      resolve(request.result);
+    };
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(request.error ?? new Error("Could not open the backups"));
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("The backups are busy in another tab"));
+    };
   });
 }
 
@@ -126,13 +146,35 @@ export async function readFileBackupBytes(id: string): Promise<Uint8Array | null
   return value instanceof Uint8Array ? value : new Uint8Array(await value.arrayBuffer());
 }
 
+/** Deletes `file:*` handles no longer referenced by any backup record, keeping `FOLDER_KEY` intact. */
+function pruneOrphanedFileHandles(transaction: IDBTransaction) {
+  const metaRequest = transaction.objectStore(META).getAll() as IDBRequest<FileBackupMeta[]>;
+  metaRequest.onsuccess = () => {
+    const referenced = new Set(
+      (metaRequest.result ?? [])
+        .map((entry) => entry?.groupKey)
+        .filter((key): key is string => typeof key === "string" && key.startsWith("file:")),
+    );
+    const cursorRequest = transaction.objectStore(HANDLES).openCursor();
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) return;
+      if (typeof cursor.key === "string" && cursor.key.startsWith("file:") && !referenced.has(cursor.key)) {
+        cursor.delete();
+      }
+      cursor.continue();
+    };
+  };
+}
+
 export async function deleteFileBackups(ids: readonly string[]) {
   if (ids.length === 0) return;
-  await transact([META, BYTES], "readwrite", (transaction) => {
+  await transact([META, BYTES, HANDLES], "readwrite", (transaction) => {
     ids.forEach((id) => {
       transaction.objectStore(META).delete(id);
       transaction.objectStore(BYTES).delete(id);
     });
+    pruneOrphanedFileHandles(transaction);
   });
   changed();
 }
@@ -142,12 +184,16 @@ export async function deleteFileBackups(ids: readonly string[]) {
  * copies in it stay where they are.
  */
 export async function deleteAllFileBackups() {
-  const folder = await storedFolder();
   await transact([META, BYTES, HANDLES], "readwrite", (transaction) => {
     transaction.objectStore(META).clear();
     transaction.objectStore(BYTES).clear();
-    transaction.objectStore(HANDLES).clear();
-    if (folder) transaction.objectStore(HANDLES).put(folder, FOLDER_KEY);
+    const cursorRequest = transaction.objectStore(HANDLES).openCursor();
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) return;
+      if (cursor.key !== FOLDER_KEY) cursor.delete();
+      cursor.continue();
+    };
   });
   changed();
 }
@@ -204,7 +250,8 @@ async function groupKeyForFile(handle: ComparableHandle | null, fileName: string
   for (const entry of await storedHandles()) {
     if (await sameEntry(entry.handle, handle)) return entry.key;
   }
-  const key = `file:${crypto.randomUUID()}`;
+  // crypto.randomUUID and crypto.subtle are missing on a plain-http address in the LAN (Antigravity round 25).
+  const key = `file:${createLocalId("group")}`;
   try {
     await transact([HANDLES], "readwrite", (transaction) => {
       transaction.objectStore(HANDLES).put(handle, key);
@@ -242,11 +289,6 @@ export async function fileBackupsOfDesign(projectId: string | null, fileHandle: 
 // ---------------------------------------------------------------------------------------------------------------
 // Making a backup.
 
-async function sha256(bytes: Uint8Array) {
-  const digest = await crypto.subtle.digest("SHA-256", bytes as unknown as ArrayBuffer);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 function base64(bytes: Uint8Array) {
   let binary = "";
   for (let index = 0; index < bytes.length; index += 0x8000) binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
@@ -254,9 +296,13 @@ function base64(bytes: Uint8Array) {
 }
 
 /** The picture in a .lyl package, as a data URL, or null for a package without one (or an old JSON design). */
-export function thumbnailOfPackage(bytes: Uint8Array): string | null {
+export async function thumbnailOfPackage(bytes: Uint8Array): Promise<string | null> {
   try {
-    const files = unzipSync(bytes, { filter: (file) => file.name === LYL_THUMBNAIL_FILE });
+    const { unzipBoundedEntries } = await import("@/lib/boundedUnzip");
+    const files = unzipBoundedEntries(bytes, {
+      filter: (file) => file.name === LYL_THUMBNAIL_FILE,
+      maxTotalBytes: 16 * 1024 * 1024,
+    });
     const png = files[LYL_THUMBNAIL_FILE];
     return png && png.byteLength > 0 ? `data:image/png;base64,${base64(png)}` : null;
   } catch {
@@ -311,12 +357,12 @@ export async function addFileBackup(input: FileBackupInput): Promise<FileBackupR
     ? await groupKeyForFile((input.fileHandle as ComparableHandle | null | undefined) ?? null, fileName)
     : snapshotGroupKey(input.projectId ?? "");
   // The design, not the bytes: a save writes a new picture and time even when nothing else changed.
-  const hash = await sha256(input.bytes.byteLength <= CONTENT_COMPARE_LIMIT ? await designContentOffThread(input.bytes) : input.bytes);
+  const hash = await sha256Hex(input.bytes.byteLength <= CONTENT_COMPARE_LIMIT ? await designContentOffThread(input.bytes) : input.bytes);
   const all = await listFileBackups();
   const newest = newestInGroup(all, groupKey, input.kind);
   if (newest && newest.hash === hash) return { backup: null, folder: "none" };
   const meta: FileBackupMeta = {
-    id: crypto.randomUUID(),
+    id: createLocalId("backup"),
     kind: input.kind,
     createdAt: at.getTime(),
     projectId: input.projectId,
@@ -325,7 +371,7 @@ export async function addFileBackup(input: FileBackupInput): Promise<FileBackupR
     groupKey,
     size: input.bytes.byteLength,
     hash,
-    thumbnail: thumbnailOfPackage(input.bytes),
+    thumbnail: await thumbnailOfPackage(input.bytes),
   };
   const folderName = input.kind === "overwrite" ? (fileName ?? input.projectName) : input.projectName;
   // A package larger than half of all the room the backups have would push out nearly every other one: it goes into
@@ -335,13 +381,14 @@ export async function addFileBackup(input: FileBackupInput): Promise<FileBackupR
   }
   const drop = backupsToDrop([...all, meta], meta);
   try {
-    await transact([META, BYTES], "readwrite", (transaction) => {
+    await transact(drop.length > 0 ? [META, BYTES, HANDLES] : [META, BYTES], "readwrite", (transaction) => {
       transaction.objectStore(META).put(meta);
       transaction.objectStore(BYTES).put(new Blob([input.bytes as unknown as ArrayBuffer]), meta.id);
       drop.forEach((id) => {
         transaction.objectStore(META).delete(id);
         transaction.objectStore(BYTES).delete(id);
       });
+      if (drop.length > 0) pruneOrphanedFileHandles(transaction);
     });
   } catch (error) {
     // The browser would not keep it - its storage full, most often: the backup folder still gets its copy, so a full
@@ -402,8 +449,15 @@ export async function allowBackupFolder(): Promise<boolean> {
   const folder = await storedFolder();
   if (!folder) return false;
   if (!folder.queryPermission) return true;
-  if ((await folder.queryPermission({ mode: "readwrite" })) === "granted") return true;
-  return folder.requestPermission ? (await folder.requestPermission({ mode: "readwrite" })) === "granted" : false;
+  try {
+    if ((await folder.queryPermission({ mode: "readwrite" })) === "granted") return true;
+    const granted = folder.requestPermission ? (await folder.requestPermission({ mode: "readwrite" })) === "granted" : false;
+    // Allowed again here, in the settings or on a save: the start page's shield and notice follow (#2518).
+    if (granted) changed();
+    return granted;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -550,10 +604,15 @@ async function writeIntoBackupFolder(name: string, kind: FileBackupKind, bytes: 
     // Only names this pattern made are counted and removed; anything else in the folder stays, and an empty file
     // keeps no place.
     if (folder.keys) {
-      const { names, empty } = await folderNames(folder, (fileName) => isFolderBackupOf(fileName, name, kind));
-      for (const old of folderBackupsToRemove(names, name, kind, keep, empty)) {
+      try {
+        const { names, empty } = await folderNames(folder, (fileName) => isFolderBackupOf(fileName, name, kind));
+        for (const old of folderBackupsToRemove(names, name, kind, keep, empty)) {
+          if (guard.gaveUp) return "failed";
+          await folder.removeEntry(old).catch(() => undefined);
+        }
+      } catch {
+        // Pruning failed, but the backup itself was already written and verified.
         if (guard.gaveUp) return "failed";
-        await folder.removeEntry(old).catch(() => undefined);
       }
     }
     return "written";
@@ -585,10 +644,15 @@ export async function writeFullBackupIntoFolder(zip: Blob, at: Date = new Date()
       // Only names this pattern made are counted and removed; anything else in the folder stays, and an empty file
       // keeps no place.
       if (folder.keys) {
-        const { names, empty } = await folderNames(folder, isFullBackupFolderName);
-        for (const old of fullBackupsToRemove(names, undefined, empty)) {
+        try {
+          const { names, empty } = await folderNames(folder, isFullBackupFolderName);
+          for (const old of fullBackupsToRemove(names, undefined, empty)) {
+            if (guard.gaveUp) return "failed";
+            await folder.removeEntry(old).catch(() => undefined);
+          }
+        } catch {
+          // Pruning failed, but the backup itself was already written and verified.
           if (guard.gaveUp) return "failed";
-          await folder.removeEntry(old).catch(() => undefined);
         }
       }
       return "written";

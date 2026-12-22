@@ -30,7 +30,7 @@ Gdy layerling jest otwarty w kilku kartach, pilnują się nawzajem: jeśli inna 
 
 ## Język i wygląd
 
-Język wybierasz w prawym górnym rogu, z listy języków. Motyw kolorów obok niego oferuje {{ui:theme.short.system}} (podąża za systemem operacyjnym), {{ui:theme.short.light}}, {{ui:theme.short.dark}} i {{ui:theme.short.graphite}}, czyli neutralną ciemną szarość.
+Język wybierasz w prawym górnym rogu, z listy języków. Motyw kolorów obok niego oferuje {{ui:theme.short.system}} (podąża za systemem operacyjnym), {{ui:theme.short.light}}, {{ui:theme.short.silver}}, {{ui:theme.short.dark}} i {{ui:theme.short.graphite}}, czyli neutralną ciemną szarość.
 
 Jeśli potrzebujesz tylko kilku, {{ui:common.languageChoose}} na końcu listy zostawia tylko zaznaczone; {{ui:common.languageShowAll}} przywraca wszystkie.
 
@@ -43,6 +43,17 @@ layerling to wolne oprogramowanie (AGPL-3.0) i można go uruchomić na własnym 
 - **Eksport statyczny:** wynikiem są zwykłe pliki, które może serwować każdy serwer WWW. Muszą leżeć w katalogu głównym adresu (`https://layerling.example.com/` albo `http://192.168.0.5:8080/`), a nie w podfolderze ani otwierane z dysku. README podaje kroki. Z zapisywalnym folderem `store` obok `index.html` i PHP na serwerze staje się też wspólnym magazynem projektów.
 
 Most MCP dla asystentów AI istnieje tylko w serwerze deweloperskim albo w kopii, którą hostujesz samodzielnie i która go włącza, zobacz [Budowanie z AI](chapter:ai-with-mcp).
+
+## layerling w szkołach i na zajęciach
+
+layerling nie wymaga konta ani rejestracji, więc klasa może od razu zacząć pracę w przeglądarce albo w zainstalowanej aplikacji offline. Wbudowane kody klas, loginy uczniów czy listy ukończonych samouczków celowo nie są częścią layerlinga, ale jego ustawienia i opcje serwerowe pokrywają typowe scenariusze szkolne:
+
+- **Znajome sterowanie i uproszczony pasek narzędzi:** {{ui:workspace.classicLook}} ustawia białą płaszczyznę roboczą, siatkę milimetrową, linie krawędzi i górne światło znane z Tinkercada, a {{ui:workspace.selectBeforeMoving}} zapobiega przypadkowemu przesunięciu. Dla młodszych klas {{ui:workspace.simpleMode}} (odnośnik zakończony `?mode=simple` albo `LAYERLING_SIMPLE_MODE=always` na serwerze) ogranicza wstążkę i bibliotekę kształtów do najważniejszych narzędzi, powiększa przyciski i usuwa zewnętrzne odnośniki ze strony startowej. Na własnym serwerze `LAYERLING_EDITOR_PROFILE` pozwala dobrać poszczególne narzędzia wstążki i wartości domyślne osobno dla każdej klasy.
+- **Projekty startowe i instrukcje do lekcji:** plik `.lyl` mieści nie tylko bryły 3D i ich historię, ale też przypięte [notatki](chapter:measuring-and-notes) na płaszczyźnie roboczej lub na częściach oraz [{{ui:editor.attachments}}](chapter:files-and-saving) (karty pracy jako `.md`, `.txt`, obrazy lub PDF). Rozdaj uczniom częściowy plik startowy `.lyl` do otwarcia albo umieść go we wspólnym folderze na serwerze, skąd uczniowie wybiorą {{ui:dashboard.openCopy}}, żeby każdy pracował na własnej kopii bez zmieniania szablonu.
+- **Centralny zapis w sieci szkolnej lub na serwerze:** na współdzielonych komputerach w pracowni, gdzie pamięć przeglądarki jest czyszczona albo uczniowie zmieniają stanowiska, uruchom layerling z `LAYERLING_SHARED_PROJECTS_DIR` oraz `LAYERLING_NEW_DESIGNS_ON_SERVER=always` (zobacz [`docs/docker`](https://github.com/henmedia/layerling/blob/main/docs/docker/README.md)), aby opcja {{ui:dashboard.newOnServer}} była na stałe włączona i każdy projekt zapisywał się jako plik `.lyl` na serwerze.
+- **Osobne foldery dla uczniów i wgląd nauczyciela:** w zaufanej sieci lokalnej w klasie podfoldery dla poszczególnych klas lub uczniów we wspólnym folderze na serwerze pozwalają nauczycielowi otworzyć dowolny projekt prosto ze strony startowej, gdy ktoś potrzebuje pomocy. Tam, gdzie uczniowie mają się logować i widzieć tylko własne pliki, postaw przed layerlingiem odwrotne proxy z uwierzytelnianiem (HTTP Basic Auth albo szkolne SSO, takie jak Authelia, oauth2-proxy czy Cloudflare Access) i ustaw `LAYERLING_USER_HEADER`: każdy uczeń dostaje odizolowany folder `.users/<user>/`, a nauczyciel może przeglądać, kopiować materiały startowe i otwierać dowolny plik `.users/<user>/*.lyl` z katalogu na serwerze.
+- **Dostęp dla nauczyciela:** Wpisz w `LAYERLING_TEACHERS` nazwy logowania nauczycieli, oddzielone przecinkami (na przykład `LAYERLING_TEACHERS=nauczyciel@szkola.pl`). Ich karta serwera pokaże wtedy folder {{ui:shared.studentsFolder}} z folderami wszystkich uczniów, tylko do odczytu: otwarcie projektu ucznia tworzy kopię we własnym folderze nauczyciela, a plik ucznia pozostaje bez zmian.
+- **Gotowe narzędzie dla klas:** [classling](https://github.com/ProggroP/classling) to niezależny projekt (AGPL-3.0), nie jest częścią layerlinga i nie testowaliśmy go. Nauczyciele tworzą klasy z kodem, uczniowie logują się kodem klasy i pseudonimem, bez e-maila, a nauczyciele rozdają projekty startowe i widzą prace wszystkich. Działa na zwykłym hostingu PHP przed niezmodyfikowanym eksportem layerlinga i używa `LAYERLING_USER_HEADER` oraz `LAYERLING_TEACHERS`.
 
 ## Pomoc i opinie
 

@@ -16,13 +16,24 @@ import type { SketchProfile, SketchRevolveSettings, SketchStroke, WorkplaneShape
 
 /** How much wider and deeper the sketch's closed outlines reach than the body that was built from them. */
 function sketchMargin(profile: SketchProfile, frame: { width: number; depth: number }) {
-  const points = orderedCadSketchPaths(profile).filter((path) => path.closed).flatMap(sampledPath);
-  if (!points.length) return { x: 0, z: 0 };
-  const xs = points.map((point) => point.x);
-  const zs = points.map((point) => point.z);
+  const paths = orderedCadSketchPaths(profile);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const path of paths) {
+    if (!path.closed) continue;
+    for (const point of sampledPath(path)) {
+      if (point.x < minX) minX = point.x;
+      if (point.x > maxX) maxX = point.x;
+      if (point.z < minZ) minZ = point.z;
+      if (point.z > maxZ) maxZ = point.z;
+    }
+  }
+  if (!Number.isFinite(minX)) return { x: 0, z: 0 };
   return {
-    x: Math.max(0, Math.max(...xs) - Math.min(...xs) - frame.width),
-    z: Math.max(0, Math.max(...zs) - Math.min(...zs) - frame.depth),
+    x: Math.max(0, maxX - minX - frame.width),
+    z: Math.max(0, maxZ - minZ - frame.depth),
   };
 }
 
@@ -100,13 +111,32 @@ function mappedSketchProfile(
   };
 }
 
+/** The midpoint of the sketch's points, about which `stretchedSketchProfile` scales it. */
+function sketchPointsMidpoint(profile: SketchProfile) {
+  if (!profile.points.length) return { x: 0, z: 0 };
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const point of profile.points) {
+    if (point.x < minX) minX = point.x;
+    if (point.x > maxX) maxX = point.x;
+    if (point.z < minZ) minZ = point.z;
+    if (point.z > maxZ) maxZ = point.z;
+  }
+  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
+}
+
+/** A point in the sketch moved by the same stretch `stretchedSketchProfile` applies. */
+export function stretchedSketchPoint(profile: SketchProfile, point: { x: number; z: number }, x: number, z: number) {
+  const center = sketchPointsMidpoint(profile);
+  return { x: center.x + (point.x - center.x) * x, z: center.z + (point.z - center.z) * z };
+}
+
 /** The sketch stretched about the middle of its points by `x` across and `z` along. */
 export function stretchedSketchProfile(profile: SketchProfile, x: number, z: number): SketchProfile {
-  const xs = profile.points.map((point) => point.x);
-  const zs = profile.points.map((point) => point.z);
-  const centerX = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : 0;
-  const centerZ = zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 0;
-  const map = (point: { x: number; z: number }) => ({ x: centerX + (point.x - centerX) * x, z: centerZ + (point.z - centerZ) * z });
+  const center = sketchPointsMidpoint(profile);
+  const map = (point: { x: number; z: number }) => ({ x: center.x + (point.x - center.x) * x, z: center.z + (point.z - center.z) * z });
   return mappedSketchProfile(profile, map, x, z, profile.stroke ? { ...profile.stroke } : undefined);
 }
 
@@ -172,11 +202,14 @@ export function scaledRevolveSketchProfile(
   heightScale: number,
   anchorZ?: number,
 ): SketchProfile {
-  const zs = profile.points.map((point) => point.z);
+  let maxZ = -Infinity;
+  for (const point of profile.points) {
+    if (point.z > maxZ) maxZ = point.z;
+  }
   const z0 = anchorZ !== undefined && Number.isFinite(anchorZ)
     ? anchorZ
-    : zs.length
-      ? Math.max(...zs) + (profile.stroke ? profile.stroke.width / 2 : 0)
+    : Number.isFinite(maxZ)
+      ? maxZ + (profile.stroke ? profile.stroke.width / 2 : 0)
       : 0;
   const map = (point: { x: number; z: number }) => ({
     x: point.x * radiusScale,

@@ -5,6 +5,7 @@ import { capturePointer } from "@/lib/pointerCapture";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import type * as THREE from "three";
 import type { ThreeState } from "@/components/workplane/ViewportOverlays";
+import { stopCameraTurn } from "@/components/workplane/cameraRig";
 import { t } from "@/lib/i18n";
 import { useLanguage } from "@/lib/useLanguage";
 import { pivotBoxCorners, scrollAxisMetrics, scrollDistance, scrollViewAlong, viewScrollFrame, wheelScrollFraction, type ScrollAxisMetrics } from "@/lib/viewScroll";
@@ -180,7 +181,21 @@ export function ViewScrollbars({ threeRef }: { threeRef: MutableRefObject<ThreeS
     if (repeat.current.interval !== null) window.clearInterval(repeat.current.interval);
     repeat.current = { timer: null, interval: null };
   };
-  useEffect(() => stopRepeat, []);
+  useEffect(() => {
+    const clearOnBlur = () => {
+      stopRepeat();
+      if (drag.current) {
+        drag.current = null;
+        trackX.current?.classList.remove("dragging");
+        trackY.current?.classList.remove("dragging");
+      }
+    };
+    window.addEventListener("blur", clearOnBlur);
+    return () => {
+      window.removeEventListener("blur", clearOnBlur);
+      stopRepeat();
+    };
+  }, []);
 
   /** Slides the view along a bar by a part of what it shows: positive goes right, or down. */
   const step = (axis: Axis, fraction: number) => {
@@ -188,7 +203,7 @@ export function ViewScrollbars({ threeRef }: { threeRef: MutableRefObject<ThreeS
     if (!now) return;
     const direction = axis === "x" ? now.frame.right : now.frame.up.clone().negate();
     const size = axis === "x" ? now.frame.width : now.frame.height;
-    now.state.cameraTurn = null;
+    stopCameraTurn(now.state);
     scrollViewAlong(now.state, direction, fraction * size);
     now.state.needsRender = true;
   };
@@ -239,7 +254,7 @@ export function ViewScrollbars({ threeRef }: { threeRef: MutableRefObject<ThreeS
     if (!current || current.pointerId !== event.pointerId || !state) return;
     const px = (current.axis === "x" ? event.clientX : event.clientY) - current.startPx;
     const wanted = scrollDistance(current.metrics, current.window, px / Math.max(current.trackPx, 1));
-    state.cameraTurn = null;
+    stopCameraTurn(state);
     scrollViewAlong(state, current.direction, wanted - current.moved);
     current.moved = wanted;
     state.needsRender = true;

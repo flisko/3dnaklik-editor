@@ -15,15 +15,29 @@ describe("error messages for people", () => {
     expect(localizedError("OBJ contains a degenerate face")).toBe(MESSAGES_DE["error.objBroken"]);
   });
 
+  it("says a 3MF of 0 bytes is empty, not damaged (#2510)", () => {
+    setLanguage("de");
+    expect(localizedError("3MF file is empty (0 bytes)")).toBe(MESSAGES_DE["error.threemfZeroBytes"]);
+    expect(localizedError("3MF file could not be unzipped — is the file corrupt?")).toBe(MESSAGES_DE["error.threemfUnzip"]);
+  });
+
   it("shows the kernel's errors for Hirth joints, Gridfinity, STEP bodies, profiles, lofts and flat exports in German", () => {
     setLanguage("de");
     const cases: Array<[string, keyof typeof MESSAGES_DE]> = [
       ["The exact Hirth joint is not valid after placing it", "error.exactBodyInvalid"],
       ["The exact Gridfinity body does not match the shape (width)", "error.exactBodyInvalid"],
+      ["The exact picture frame does not match the shape (volume)", "error.exactBodyInvalid"],
+      ["The exact building part is not valid after placing it", "error.exactBodyInvalid"],
+      ["The exact latch is not valid after placing it", "error.exactBodyInvalid"],
       ["The imported STEP body does not match the shape (depth)", "error.exactBodyInvalid"],
       ["The Hirth joint is not a valid solid", "error.solidNotValid"],
+      ["The grating platform has no pieces", "error.solidNotValid"],
+      ["The caged ladder came out as no solid", "error.solidNotValid"],
+      ["The entry stairs is not a valid solid", "error.solidNotValid"],
       ["The rounded ends of the box frame are not valid", "error.solidNotValid"],
       ["The bore's flat lies outside it", "error.solidNotValid"],
+      ["The bore's splines lie outside it", "error.solidNotValid"],
+      ["The splined bore did not close into a valid solid", "error.solidNotValid"],
       ["The bore came out as 12 solids", "error.solidNotValid"],
       ["The Gridfinity body is not a valid solid", "error.solidNotValid"],
       ["The Hirth joint's crown sewed into 2 shells", "error.solidNotValid"],
@@ -40,6 +54,8 @@ describe("error messages for people", () => {
       ["SVG top view contains no visible edges", "error.svgProjectionEmpty"],
       ["The profile outline has a zero-length line", "error.primitiveDimensions"],
       ["A loft to a point cannot be turned, tilted, smoothed or chamfered", "error.primitiveDimensions"],
+      ["The loft's bottom lip is not valid", "error.primitiveDimensions"],
+      ["The loft's top lip is not valid", "error.primitiveDimensions"],
       ["A sweep bend axis is not a unit vector", "error.primitiveDimensions"],
       ["The tapered sides did not close into one shell (2)", "error.solidNotValid"],
       ["The loft through its sections with its opening did not become one solid", "error.solidNotValid"],
@@ -105,6 +121,11 @@ describe("error messages for people", () => {
     setLanguage("de");
     expect(localizedError("That folder name is not allowed")).toBe(MESSAGES_DE["error.folderNameNotAllowed"]);
     expect(localizedError("This shared project is currently being changed by someone else")).toBe(MESSAGES_DE["error.sharedBusy"]);
+    expect(localizedError("The store folder itself cannot be moved")).toBe(MESSAGES_DE["error.storeFolderMove"]);
+    expect(localizedError("The custom shapes folder cannot be moved")).toBe(MESSAGES_DE["error.shapesFolderMove"]);
+    expect(localizedError("A folder cannot be moved into itself")).toBe(MESSAGES_DE["error.folderMoveIntoSelf"]);
+    expect(localizedError("That folder is already in this folder")).toBe(MESSAGES_DE["error.folderAlreadyHere"]);
+    expect(localizedError("The project already has that name")).toBe(MESSAGES_DE["error.sharedSameName"]);
     const made = localizedError("The shared folder /data from LAYERLING_SHARED_PROJECTS_DIR cannot be created (EACCES: permission denied, mkdir '/data'). Mount a writable folder at /data, or set LAYERLING_SHARED_PROJECTS_DIR to the folder you mounted. In Docker, apply a changed setting with \"docker compose up -d\"; \"restart\" keeps the old one.");
     expect(made).toContain("/data");
     expect(made).toContain("LAYERLING_SHARED_PROJECTS_DIR");

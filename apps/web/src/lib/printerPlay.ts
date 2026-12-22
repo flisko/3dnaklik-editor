@@ -1,3 +1,4 @@
+import { parseLengthInput } from "@/lib/measurementUnits";
 import type { ShapeCustomization, ShapeKind } from "@/types/layerling";
 
 /*
@@ -38,9 +39,8 @@ export const PRINTER_PLAYS_STORAGE_KEY = "layerling.printerPlays";
  */
 export function normalizePrinterPlay(value: unknown): number | null {
   if (typeof value !== "number" && typeof value !== "string") return null;
-  const text = typeof value === "string" ? value.trim().replace(",", ".") : value;
-  if (text === "") return null;
-  const number = Number(text);
+  if (typeof value === "string" && !value.trim()) return null;
+  const number = parseLengthInput(value);
   if (!Number.isFinite(number) || number < MIN_PRINTER_PLAY) return null;
   return roundPlay(Math.min(MAX_PRINTER_PLAY, number));
 }
@@ -81,7 +81,8 @@ export type PrinterPlaySettingId =
   | "vase.fitClearance"
   | "vase.lidClearance"
   | "split.connectorClearance"
-  | "shaftBore.clearance";
+  | "shaftBore.clearance"
+  | "bearing.clearance";
 
 /** Where a shape keeps the setting (`key`) and what the inspector calls its row (`property`). */
 type PrinterPlayShapeField = { kind: ShapeKind; key: keyof ShapeCustomization; property: string };
@@ -147,6 +148,9 @@ export const PRINTER_PLAY_SETTINGS: readonly PrinterPlaySetting[] = [
   // The bore of a pulley, gear or Hirth joint round a bought motor shaft (Discussion #2436): a steel shaft, not a printed
   // pin, so the play the fit test measures does not fit it. It starts at 0, the room is the person's, as in Cut out.
   { id: "shaftBore.clearance", takes: null },
+  // Print-in-place plain bearing (Discussion #2894): radial clearance between inner and outer rings starts from the
+  // printer's play when measured (per side), falling back to 0.4 mm when not measured.
+  { id: "bearing.clearance", takes: "perSide", shape: { kind: "bearing", key: "bearingClearance", property: "bearingClearance" } },
 ];
 
 function settingOf(id: PrinterPlaySettingId) {
@@ -234,7 +238,7 @@ export function normalizePrinterPlays(value: unknown): Record<string, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const plays: Record<string, number> = {};
   for (const [printer, play] of Object.entries(value as Record<string, unknown>)) {
-    const kept = printer.trim() ? normalizePrinterPlay(play) : null;
+    const kept = printer.trim().length > 0 && printer.length <= 200 && printer !== "__proto__" ? normalizePrinterPlay(play) : null;
     if (kept !== null) plays[printer] = kept;
   }
   return plays;
@@ -281,19 +285,23 @@ function notify() {
   listeners.forEach((listener) => listener());
 }
 
+function hasOwnPlay(plays: Record<string, number>, printer: string): boolean {
+  return Object.prototype.hasOwnProperty.call(plays, printer);
+}
+
 /**
  * Whose play a printer gets: "printer" when it has one of its own, "general" when it uses the play kept without a
  * printer (it has none of its own, or no printer is chosen), null when neither is measured.
  */
 export function printerPlaySource(printer: string): "printer" | "general" | null {
-  if (printer && printerPlays()[printer] !== undefined) return "printer";
+  if (printer && hasOwnPlay(printerPlays(), printer)) return "printer";
   return generalPlay() === null ? null : "general";
 }
 
 /** The play for this printer ("" for none): its own, else the play kept without a printer, else null. */
 export function getPrinterPlayFor(printer: string): number | null {
-  const own = printer ? printerPlays()[printer] : undefined;
-  return own !== undefined ? own : generalPlay();
+  const plays = printerPlays();
+  return printer && hasOwnPlay(plays, printer) ? plays[printer] : generalPlay();
 }
 
 /**
@@ -304,7 +312,7 @@ export function getPrinterPlayFor(printer: string): number | null {
 export function setPrinterPlayFor(printer: string, value: unknown): number | null {
   const play = normalizePrinterPlay(value);
   const plays = { ...printerPlays() };
-  if (printer && (play !== null || plays[printer] !== undefined)) {
+  if (printer && (play !== null || hasOwnPlay(plays, printer))) {
     if (play === null) delete plays[printer];
     else plays[printer] = play;
     unsavedPlays = savePrinterPlays(plays) ? null : plays;
@@ -313,6 +321,16 @@ export function setPrinterPlayFor(printer: string, value: unknown): number | nul
   }
   notify();
   return getPrinterPlayFor(printer);
+}
+
+/**
+ * Puts these plays per printer in place of the ones kept now, as a settings file brings them: a printer not among
+ * them goes back to the play without a printer. That play itself is left alone (setPrinterPlayFor("", …) sets it).
+ */
+export function replacePrinterPlays(value: unknown) {
+  const plays = normalizePrinterPlays(value);
+  unsavedPlays = savePrinterPlays(plays) ? null : plays;
+  notify();
 }
 
 /** The printer the open design prints on (its settings' Printer, "" for none): the tools start from its play. */
@@ -342,7 +360,10 @@ export function setPrinterPlay(value: unknown): number | null {
 export function subscribeToPrinterPlay(listener: () => void) {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === PRINTER_PLAY_STORAGE_KEY || event.key === PRINTER_PLAYS_STORAGE_KEY || event.key === null) listener();
+    if (event.key !== PRINTER_PLAY_STORAGE_KEY && event.key !== PRINTER_PLAYS_STORAGE_KEY && event.key !== null) return;
+    if (event.key === PRINTER_PLAY_STORAGE_KEY || event.key === null) unsavedGeneral = null;
+    if (event.key === PRINTER_PLAYS_STORAGE_KEY || event.key === null) unsavedPlays = null;
+    listener();
   };
   if (typeof window !== "undefined") window.addEventListener("storage", onStorage);
   return () => {

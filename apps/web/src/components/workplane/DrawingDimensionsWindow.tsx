@@ -21,7 +21,10 @@ import { MAX_DRAWING_DIMENSIONS, type DrawingDimension, type DrawingDimensionKin
 import { drawingLabelsInLanguage } from "@/lib/drawingLabels";
 import type { DrawingPoint } from "@/lib/drawingProjection";
 import { t, type MessageKey } from "@/lib/i18n";
+import { pressedKey } from "@/lib/keyPressed";
 import { useLanguage } from "@/lib/useLanguage";
+import { localizedError } from "@/lib/userErrors";
+import { useModalDialog } from "@/lib/useModalDialog";
 import { useMovablePanel, type MovablePanelOptions } from "@/lib/useMovablePanel";
 
 type ViewId = DimensionView["id"];
@@ -37,6 +40,15 @@ type Hit =
   | { kind: "rim"; center: DrawingPoint; diameter: number }
   | { kind: "edge"; a: DrawingPoint; b: DrawingPoint }
   | { kind: "dimension"; index: number };
+
+/** Whether two hits are the same, so moving the pointer along one edge does not draw the window again. */
+function sameHit(a: Hit | null, b: Hit | null): boolean {
+  if (!a || !b) return a === b;
+  if (a.kind === "point" && b.kind === "point") return a.at[0] === b.at[0] && a.at[1] === b.at[1];
+  if (a.kind === "rim" && b.kind === "rim") return a.center[0] === b.center[0] && a.center[1] === b.center[1] && a.diameter === b.diameter;
+  if (a.kind === "edge" && b.kind === "edge") return a.a[0] === b.a[0] && a.a[1] === b.a[1] && a.b[0] === b.b[0] && a.b[1] === b.b[1];
+  return a.kind === "dimension" && b.kind === "dimension" && a.index === b.index;
+}
 
 const WINDOW: MovablePanelOptions = {
   floatingStyle: { right: "auto", bottom: "auto" },
@@ -136,11 +148,25 @@ export function DrawingDimensionsWindow({
   useEffect(() => {
     let cancelled = false;
     setLoadError(null);
+    // What the export draws changed (another body picked in the view): a dimension begun on the old views would join
+    // a corner of what was drawn before to one of what is drawn now.
+    setPending(null);
+    setHover(null);
     // After the window is painted: drawing the views takes a moment on a large part.
     const timer = window.setTimeout(() => {
       loadRef.current().then(
-        (next) => { if (!cancelled) setSource(next); },
-        (error: unknown) => { if (!cancelled) setLoadError(error instanceof Error ? error.message : String(error)); },
+        (next) => {
+          if (cancelled) return;
+          setSource(next);
+          setPending(null);
+        },
+        (error: unknown) => {
+          if (cancelled) return;
+          // The old views no longer say which dimensions fit: they would offer to remove the wrong ones as stale.
+          setSource(null);
+          setPending(null);
+          setLoadError(localizedError(error instanceof Error ? error.message : String(error)));
+        },
       );
     }, 30);
     return () => { cancelled = true; window.clearTimeout(timer); };
@@ -161,6 +187,8 @@ export function DrawingDimensionsWindow({
   const staleCount = views.length ? fitting.filter((entry) => !entry).length : 0;
 
   const preview = view && pending && pointer ? previewDimension(view.id, pending, pointer, orientation) : null;
+  // The view's lines, hidden ones first so the visible ones are drawn over them: sorted once per view, not per move.
+  const drawnLines = useMemo(() => (view ? [...view.projection.lines].sort((a, b) => Number(b.hidden) - Number(a.hidden)) : []), [view]);
 
   // Screen pixels per mm of the board, measured once it is shown and whenever it changes size.
   const [pixelsPerMm, setPixelsPerMm] = useState(0);
@@ -174,21 +202,18 @@ export function DrawingDimensionsWindow({
     observer.observe(svg);
     return () => observer.disconnect();
   }, [boardShown, viewId]);
-  const scale = () => {
-    const matrix = svgRef.current?.getScreenCTM();
-    return matrix ? Math.abs(matrix.a) || 1 : pixelsPerMm || 1;
-  };
+  // A move reads the board's matrix once and hands it on (Antigravity round 25).
+  const scale = (matrix = svgRef.current?.getScreenCTM()) => (matrix ? Math.abs(matrix.a) || 1 : pixelsPerMm || 1);
   /** The pointer in the stored frame of the view shown. */
-  const toStored = (event: { clientX: number; clientY: number }): DrawingPoint | null => {
-    const svg = svgRef.current, matrix = svg?.getScreenCTM();
-    if (!svg || !matrix || !view) return null;
+  const toStored = (event: { clientX: number; clientY: number }, matrix = svgRef.current?.getScreenCTM()): DrawingPoint | null => {
+    if (!svgRef.current || !matrix || !view) return null;
     const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
     return toStoredFrame(view.projection, [point.x, point.y]);
   };
 
-  const hitAt = (at: DrawingPoint, wantPoint: boolean): Hit | null => {
+  const hitAt = (at: DrawingPoint, wantPoint: boolean, matrix?: DOMMatrix | null): Hit | null => {
     if (!target || !view) return null;
-    const reach = HIT_PIXELS / scale();
+    const reach = HIT_PIXELS / scale(matrix ?? undefined);
     const points = [...target.points, ...target.bores.map((bore) => bore.center)];
     let best: DrawingPoint | null = null;
     for (const point of points) if (distance(point, at) <= reach && (!best || distance(point, at) < distance(best, at))) best = point;
@@ -223,14 +248,17 @@ export function DrawingDimensionsWindow({
   };
 
   const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
-    const at = toStored(event);
+    const matrix = svgRef.current?.getScreenCTM();
+    const at = toStored(event, matrix);
     if (!at) return;
     // The board's scale changes when dimensions widen it: the marks keep their size on screen.
-    const current = scale();
+    const current = scale(matrix);
     if (Math.abs(current - pixelsPerMm) > 1e-3) setPixelsPerMm(current);
     const needsPoint = Boolean(pending && !pending.b && pending.diameter === undefined);
-    setHover(pending?.b || pending?.diameter !== undefined ? null : hitAt(at, needsPoint));
-    setPointer(at);
+    const hit = pending?.b || pending?.diameter !== undefined ? null : hitAt(at, needsPoint, matrix);
+    setHover((before) => (sameHit(before, hit) ? before : hit));
+    // Only a dimension being made follows the pointer; without one the window stays as it is.
+    setPointer(pending ? at : null);
   };
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -258,6 +286,8 @@ export function DrawingDimensionsWindow({
     if (hit?.kind === "point") setPending({ a: hit.at });
     else if (hit?.kind === "rim") setPending({ a: hit.center, diameter: hit.diameter });
     else if (hit?.kind === "edge") setPending({ a: hit.a, b: hit.b });
+    // The new dimension follows the pointer from here, before it moves.
+    if (hit?.kind === "point" || hit?.kind === "rim" || hit?.kind === "edge") setPointer(at);
   };
 
   const remove = useCallback((index: number) => {
@@ -268,15 +298,33 @@ export function DrawingDimensionsWindow({
   // Keys stay in the window, before the editor's own shortcuts on the page hear them.
   const keys = useRef({ pending, chosen, remove, onClose, dimensions, onChange });
   keys.current = { pending, chosen, remove, onClose, dimensions, onChange };
+  // A window that holds the keys, as the guide does (aria-modal, useModalDialog): Ctrl+D, Ctrl+X, Ctrl+A, and Delete
+  // after a click beside the window, went on to the editor and changed the design behind it (Antigravity round 28).
+  // Escape from outside it steps back as Escape inside does.
+  useModalDialog(panelRef, {
+    ownEscapeInside: true,
+    onEscape: () => {
+      const current = keys.current;
+      if (current.pending) setPending(null);
+      else if (current.chosen !== null) setChosen(null);
+      else current.onClose();
+    },
+  });
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     panel.focus({ preventScroll: true });
     const onKeyDown = (event: KeyboardEvent) => {
+      // A key of a composition belongs to the field alone: not to this window, nor to the editor behind it.
+      if (event.isComposing || event.keyCode === 229) {
+        event.stopPropagation();
+        return;
+      }
       const current = keys.current;
       const typing = event.target instanceof HTMLElement && event.target.matches("input, select, textarea");
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+      // Without Alt: Ctrl+Alt is AltGr on many keyboards. By the letter typed, so it follows the keyboard layout.
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && pressedKey(event) === "z") {
         event.preventDefault();
         event.stopPropagation();
         const previous = undoRef.current.pop();
@@ -336,6 +384,7 @@ export function DrawingDimensionsWindow({
       className={`edge-modifier-panel drawing-dimensions-window ${movable.moved ? "floating" : ""} ${movable.dragging ? "moving" : ""}`}
       style={movable.style}
       role="dialog"
+      aria-modal="true"
       aria-label={title}
       tabIndex={-1}
       data-testid="drawing-dimensions-window"
@@ -388,7 +437,7 @@ export function DrawingDimensionsWindow({
                     onPointerDown={onPointerDown}
                     onContextMenu={(event) => { event.preventDefault(); setPending(null); }}
                   >
-                    {[...view.projection.lines].sort((a, b) => Number(b.hidden) - Number(a.hidden)).map((line, i) => (
+                    {drawnLines.map((line, i) => (
                       <line key={`l${i}`} className={line.hidden ? "drawing-dimensions-hidden" : "drawing-dimensions-edge"} x1={line.a[0]} y1={line.a[1]} x2={line.b[0]} y2={line.b[1]} />
                     ))}
                     {view.holes.map((hole, i) => (
@@ -440,7 +489,7 @@ export function DrawingDimensionsWindow({
             })}
           </ol>
           {staleCount ? (
-            <button type="button" className="drawing-dimensions-action" onClick={() => change(dimensions.filter((_, i) => fitting[i]))}>
+            <button type="button" className="drawing-dimensions-action" onClick={() => { change(dimensions.filter((_, i) => fitting[i])); setChosen(null); }}>
               {t("drawingDimensions.removeStale", { count: staleCount })}
             </button>
           ) : null}

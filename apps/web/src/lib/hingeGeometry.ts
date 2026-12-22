@@ -76,7 +76,10 @@ export const MAX_HINGE_CLEARANCE = 1;
 /** Folded down past lying flat, as far as a full turn from closed. */
 export const MIN_HINGE_ANGLE = -180;
 export const MAX_HINGE_ANGLE = 180;
-const MIN_LEAF = 0.4;
+export const MIN_HINGE_WIDTH = 1;
+export const MIN_HINGE_PIN_DIAMETER = 0.2;
+export const MIN_HINGE_LEAF_THICKNESS = 0.4;
+const MIN_LEAF = MIN_HINGE_LEAF_THICKNESS;
 const MIN_KNUCKLE_LENGTH = 1;
 /**
  * What a tiny hinge keeps of a knuckle's length, between bore and outside, and a cone's recess of the knuckle, when the
@@ -233,11 +236,23 @@ export function hingeKnucklesForWidth(width: number, maxWidth: number, clearance
   return normalizeHingeKnuckles(count, width, clearance, MAX_HINGE_KNUCKLES_BY_WIDTH);
 }
 
+/** The largest pin diameter that leaves a wall of at least MIN_LEAF around its bore in B's knuckles. */
+export function hingeMaxPinDiameter(height: number, clearance = DEFAULT_HINGE_CLEARANCE) {
+  const radius = Math.max(0.5, height / 2);
+  return Math.max(MIN_HINGE_PIN_DIAMETER, 2 * (radius - clearance - MIN_LEAF));
+}
+
 /** The pin keeps a wall of at least 0.4 mm around its bore in B's knuckles. */
 export function normalizeHingePinDiameter(value: number | undefined, height: number, clearance = DEFAULT_HINGE_CLEARANCE) {
+  const max = hingeMaxPinDiameter(height, clearance);
+  return clamp(finite(value, Math.min(DEFAULT_HINGE_PIN_DIAMETER, height * 0.4)), Math.min(MIN_HINGE_PIN_DIAMETER, max), max);
+}
+
+/** The largest leaf thickness that stays below B's bore (or within the knuckle for cone / raised leaves). */
+export function hingeMaxLeafThickness(height: number, pinDiameter: number, clearance = DEFAULT_HINGE_CLEARANCE, style: HingeStyle = "pin", raised = false) {
   const radius = Math.max(0.5, height / 2);
-  const max = Math.max(0.2, 2 * (radius - clearance - MIN_LEAF));
-  return clamp(finite(value, Math.min(DEFAULT_HINGE_PIN_DIAMETER, height * 0.4)), Math.min(0.2, max), max);
+  const base = style === "cone" ? Math.max(0.1, height) : Math.max(0.1, radius - pinDiameter / 2 - clearance);
+  return raised ? Math.min(base, Math.max(0.1, (height - clearance) / 2)) : base;
 }
 
 /**
@@ -245,8 +260,7 @@ export function normalizeHingePinDiameter(value: number | undefined, height: num
  * leaf may be as thick as the whole knuckle: flush with it (#907).
  */
 export function normalizeHingeLeafThickness(value: number | undefined, height: number, pinDiameter: number, clearance = DEFAULT_HINGE_CLEARANCE, style: HingeStyle = "pin") {
-  const radius = Math.max(0.5, height / 2);
-  const max = style === "cone" ? Math.max(0.1, height) : Math.max(0.1, radius - pinDiameter / 2 - clearance);
+  const max = hingeMaxLeafThickness(height, pinDiameter, clearance, style);
   return clamp(finite(value, DEFAULT_HINGE_LEAF_THICKNESS), Math.min(MIN_LEAF, max), max);
 }
 
@@ -378,7 +392,7 @@ export type HingeShapeFields = Pick<WorkplaneShape, "width" | "height"> & {
 
 /** Everything the body is built from, in the shape's own frame (x along the axis, y up from 0, z across). */
 export function hingePlan(shape: HingeShapeFields) {
-  const width = Math.max(1, shape.width);
+  const width = Math.max(MIN_HINGE_WIDTH, shape.width);
   const height = Math.max(1, shape.height);
   const radius = height / 2;
   // A tiny hinge with a large clearance had knuckles of no length or less, and a bore wider than its knuckle, an open
@@ -389,9 +403,11 @@ export function hingePlan(shape: HingeShapeFields) {
   // A cone hinge has no bore, but its recess is wider and deeper than the cone by (sqrt 2 - 1) times the clearance: that
   // has to leave a cone, however small, inside the knuckle's round end and short of its middle (see largestHingeCone).
   const recessGrowth = Math.SQRT2 - 1;
+  // A multiple of four puts a corner exactly at the bottom of every circle.
+  const sides = Math.max(16, Math.ceil(roundSideCount(shape.sides, height, height) / 4) * 4);
   const boreRoom = askedStyle === "cone"
     ? Math.min((radius - 2 * TINY_HINGE_KEEP) / recessGrowth, (width / (2 * fewestKnuckles) - 2 * TINY_HINGE_KEEP) / ((fewestKnuckles - 1) / (2 * fewestKnuckles) + recessGrowth))
-    : radius - 0.1 - TINY_HINGE_KEEP;
+    : (askedStyle === "snap" ? radius * Math.cos(Math.PI / sides) : radius) - 0.1 - TINY_HINGE_KEEP;
   const clearance = Math.max(MIN_HINGE_CLEARANCE, Math.min(normalizeHingeClearance(shape.hingeClearance), (width - fewestKnuckles * TINY_HINGE_KEEP) / (fewestKnuckles - 1), boreRoom));
   const pinDiameter = normalizeHingePinDiameter(shape.hingePinDiameter, height, clearance);
   const pinRadius = pinDiameter / 2;
@@ -450,8 +466,6 @@ export function hingePlan(shape: HingeShapeFields) {
     // rounding grain, and the seam came apart for a welder that compares coordinates exactly (Antigravity, 04.12.2026).
     return { x0, x1: index === knuckles - 1 ? width / 2 : x0 + knuckleLength, owner: index % 2 === 0 ? "a" as const : "b" as const };
   });
-  // A multiple of four puts a corner exactly at the bottom of every circle.
-  const sides = Math.max(16, Math.ceil(roundSideCount(shape.sides, height, height) / 4) * 4);
   const pinless = style === "pinless";
   const angle = normalizeHingeAngle(shape.hingeAngle);
   const fingers = leafStyle === "fingers";
@@ -500,6 +514,28 @@ export function hingeLeaves(plan: HingePlan) {
 }
 
 export type HingePlan = ReturnType<typeof hingePlan>;
+
+/**
+ * How far a negative-angle hinge's folded leaf dips below y = 0 in local coordinates, and therefore how much
+ * `putGeometryOnBase` and `bufferGeometryToMeshData` lift the mesh before mirror/rotation/elevation. Zero for flat and
+ * positive-angle hinges (leaf A and the knuckles rest on y = 0).
+ */
+export function hingeBaseOffset(plan: HingePlan): number {
+  if (plan.angle >= 0) return 0;
+  const turn = (plan.angle * Math.PI) / 180;
+  const sin = Math.sin(turn);
+  const cos = Math.cos(turn);
+  const half = plan.depth / 2;
+  let minY = 0;
+  for (const y of [plan.lift, plan.lift + plan.leaf]) {
+    const dy = y - plan.radius;
+    for (const z of [0, half]) {
+      const rotated = plan.radius + dy * cos + z * sin;
+      if (rotated < minY) minY = rotated;
+    }
+  }
+  return minY < -1e-6 ? -minY : 0;
+}
 
 type P = { u: number; v: number };
 
@@ -905,7 +941,7 @@ export type HingeLocalPart = Pick<WorkplaneShape, "kind" | "x" | "z" | "elevatio
  * hinge's clips are opened the same way, each on its own round the pin: a box
  * for the slot and two boxes turned 45 degrees for the lead-in.
  */
-export function hingeLocalParts(shape: HingeShapeFields): HingeLocalPart[] {
+export function hingeLocalParts(shape: HingeShapeFields, options?: { raisedBoreInset?: number }): HingeLocalPart[] {
   const plan = hingePlan(shape);
   const { width, depth, radius, leaf, leafStart: e, leafStartB: eB, lift, knuckleLength, pinRadius, boreRadius, cornerRadius: r } = plan;
   const half = depth / 2;
@@ -981,9 +1017,12 @@ export function hingeLocalParts(shape: HingeShapeFields): HingeLocalPart[] {
       parts.push({ kind: "tube", ...lying(center, radius * 2, knuckleLength), bevel: radius - boreRadius, ...own });
       if (pointed) parts.push(point(center, boreRadius, plan.tipB, index));
       // Raised, the strip under the knuckle starts in the tube's wall where the bore ends at the leaf's height nearest the
-      // axis, so the pin stays free and the leaf still reaches the knuckle.
+      // axis, so the pin stays free and the leaf still reaches the knuckle. When folded, exact tangency to the bore can
+      // make OCCT fuse invalid; callers may pass a small `raisedBoreInset` fallback to step slightly into the tube wall.
       const near = Math.max(0, lift - radius, radius - lift - leaf);
-      const from = lift > 0 ? Math.sqrt(Math.max(0, boreRadius * boreRadius - near * near)) : 0;
+      const tangentFrom = lift > 0 ? Math.sqrt(Math.max(0, boreRadius * boreRadius - near * near)) : 0;
+      const inset = lift > 0 && options?.raisedBoreInset ? Math.min(options.raisedBoreInset, (radius - boreRadius) * 0.25, Math.max(0, eB - tangentFrom - 0.05)) : 0;
+      const from = tangentFrom + inset;
       const under: HingeLocalPart = { kind: "box", x: center, z: (from + eB) / 2, elevation: lift, width: knuckleLength, depth: eB - from, height: leaf, ...own };
       parts.push(under);
       folding.add(under);
@@ -1015,4 +1054,50 @@ export function hingeLocalParts(shape: HingeShapeFields): HingeLocalPart[] {
     });
   }
   return parts;
+}
+
+/**
+ * A hinge scaled the same in all three directions (Keep proportions, a percentage, a handle with Shift, a group opened
+ * again, the AI tool; Discussion #2845) keeps its pin, leaf, cones, corners and knuckles in the same proportion to its
+ * knuckle: left in millimetres the pin stayed 3 mm in a hinge twice the size and rattled in its bores. A change of one
+ * size, or of two, is the user's own and leaves them alone. Sizes snapped to a grid are not quite alike, so the three
+ * may differ by `UNIFORM_SCALE_TOLERANCE`, as long as each of them really moved. The play is a printer's, not a size, and stays.
+ */
+const UNIFORM_SCALE_TOLERANCE = 0.05;
+
+export function hingeScaledPatch(shape: WorkplaneShape, patch: Partial<WorkplaneShape>): Partial<WorkplaneShape> {
+  if (shape.kind !== "hinge") return patch;
+  const ratio = (next: number | undefined, current: number | undefined) => (Number.isFinite(next) && (next as number) > 0 && (current ?? 0) > 0 ? (next as number) / (current as number) : NaN);
+  const factor = ratio(patch.height, shape.height);
+  const widthFactor = ratio(patch.width, shape.width);
+  const depthFactor = ratio(patch.depth, shape.depth ?? shape.size ?? shape.width);
+  if (!Number.isFinite(factor) || Math.abs(factor - 1) < 1e-6) return patch;
+  if (!Number.isFinite(widthFactor) || !Number.isFinite(depthFactor)) return patch;
+  // Every size has to have moved, the same way and by a like amount: a height alone changed by a few per cent (or one
+  // step of a drag along one axis) is not a scale all round, however close the other two stay to it.
+  const steps = [widthFactor, depthFactor, factor].map((value) => Math.log(value));
+  const magnitudes = steps.map((step) => Math.abs(step));
+  if (steps.some((step) => Math.sign(step) !== Math.sign(steps[2]!)) || Math.min(...magnitudes) < 0.5 * Math.max(...magnitudes)) return patch;
+  if (Math.abs(widthFactor / factor - 1) > UNIFORM_SCALE_TOLERANCE || Math.abs(depthFactor / factor - 1) > UNIFORM_SCALE_TOLERANCE || Math.abs(widthFactor / depthFactor - 1) > UNIFORM_SCALE_TOLERANCE) return patch;
+  const clearance = normalizeHingeClearance(shape.hingeClearance);
+  const style = normalizeHingeStyle(shape.hingeStyle, shape.hingePinless);
+  const height = patch.height as number;
+  const next: Partial<WorkplaneShape> = {};
+  const pin = normalizeHingePinDiameter(normalizeHingePinDiameter(shape.hingePinDiameter, shape.height, clearance) * factor, height, clearance);
+  next.hingePinDiameter = pin;
+  // A cone has one knuckle's length to grow in, not the whole hinge's.
+  const knuckle = normalizeHingeKnuckleWidth(shape.hingeKnuckleWidth);
+  const scaledKnuckle = knuckle !== undefined ? normalizeHingeKnuckleWidth(knuckle * factor) : undefined;
+  const knuckleLength = hingePlan({ ...shape, ...patch, hingePinDiameter: pin, ...(scaledKnuckle !== undefined && !("hingeKnuckleWidth" in patch) ? { hingeKnuckleWidth: scaledKnuckle } : {}) }).knuckleLength;
+  // The leaf is always written: left to its default it kept the old thickness while the pin grew.
+  const leaf = normalizeHingeLeafThickness(shape.hingeLeafThickness, shape.height, normalizeHingePinDiameter(shape.hingePinDiameter, shape.height, clearance), clearance, style) * factor;
+  const maxLeaf = hingeMaxLeafThickness(height, pin, clearance, style, shape.hingeLeafStyle === "raised");
+  next.hingeLeafThickness = clamp(leaf, Math.min(MIN_HINGE_LEAF_THICKNESS, maxLeaf), maxLeaf);
+  const cone = shape.hingeConeSize;
+  if (cone !== undefined && cone > 0) next.hingeConeSize = Math.max(0.6, Math.min(cone * factor, Math.max(0.6, hingeLargestConeSize(knuckleLength, height, clearance))));
+  const corner = shape.hingeCornerRadius;
+  if (corner !== undefined && corner > 0) next.hingeCornerRadius = corner * factor;
+  if (scaledKnuckle !== undefined) next.hingeKnuckleWidth = scaledKnuckle;
+  for (const key of Object.keys(next) as Array<keyof typeof next>) if (key in patch) delete next[key];
+  return { ...patch, ...next };
 }
