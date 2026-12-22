@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { CameraRig } from "@/components/workplane/cameraRig";
+import { applyViewCentre } from "@/components/workplane/viewCentre";
 import { frameBoundsInSpan, uncoveredSpan } from "@/lib/forkAiFraming";
 
 const canvas = { left: 0, top: 0, width: 1280, height: 800 };
@@ -80,6 +81,15 @@ describe("frameBoundsInSpan", () => {
       expect(seen.x).toBeGreaterThan(-1);
       expect(seen.x).toBeLessThan(spanRight);
     }
+  });
+
+  it("frames it beside the dock too while the properties panel has the lens shifted (upstream's viewCentre.ts)", () => {
+    const camera = new THREE.PerspectiveCamera(38, 1280 / 800, 0.1, 20000);
+    camera.position.set(300, 300, 300);
+    applyViewCentre(camera, 1280, 800, 320);
+    frameBoundsInSpan(rig(camera), bounds, canvas, { left: 0, width: 920 });
+    camera.updateMatrixWorld();
+    expect(bounds.getCenter(new THREE.Vector3()).project(camera).x).toBeCloseTo(spanMiddle, 2);
   });
 
   it("leaves the F key's framing as it is when nothing covers the view", () => {

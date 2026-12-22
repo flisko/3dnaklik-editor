@@ -31,6 +31,7 @@ if (!process.env.VITEST) register("./web-src-alias-hooks.mjs", import.meta.url);
 const { BRAND_NAME, brandText } = await import(webLib("brandName.ts"));
 const { UPSTREAM_SOURCE_URL, footerText, orderPrintUrl } = await import(webLib("forkFooter.ts"));
 const { LANGUAGE_INFO } = await import(webLib("languages.ts"));
+const { GUIDE_LANGUAGE_TEXTS } = await import(webLib("guideLanguageTexts.ts"));
 
 /** Where this installation runs (the same origin as `SITE_ORIGIN` in apps/web/src/lib/forkLanding.ts). */
 export const GUIDE_ORIGIN = "https://tools.3dnaklik.si";
@@ -143,7 +144,7 @@ export function guideFooter({ language, messages, environment, version }) {
   const external = ' rel="noopener"';
   const fork = footerText(language);
   const legal = LANGUAGE_INFO[language].legal;
-  const guide = { ...LANGUAGE_INFO.en.guide, ...LANGUAGE_INFO[language].guide };
+  const guide = { ...GUIDE_LANGUAGE_TEXTS.en, ...GUIDE_LANGUAGE_TEXTS[language] };
   const left = [
     link(orderPrintUrl(language), `${PRINTER_ICON}${escapeHtml(fork.orderPrint)}`, ` class="order-print" title="${escapeHtml(fork.orderPrintTitle)}"${external}`),
     link("/", escapeHtml(guide.openEditor)),
@@ -229,7 +230,7 @@ export const GUIDE_REWRITES = {
     ["What you build stays on your computer.", "What you build stays on your computer until you send it to 3DnaKlik for printing."],
     ["Open [layerling.com](https://layerling.com/).", "Open the [3DnaKlik 3D Editor](/)."],
     ["**layerling takes no responsibility for designs kept in the browser.**", "**They exist only in this browser: nobody else, 3DnaKlik included, has a copy.**"],
-    ["{{ui:common.theme}} at the very top chooses how layerling looks: as your system, light, dark or graphite.", "The 3DnaKlik 3D Editor has one look, dark in the colours of 3DnaKlik, so it has no theme button."],
+    ["{{ui:common.theme}} at the very top chooses how layerling looks: as your system, light, silver, dark or graphite.", "The 3DnaKlik 3D Editor has one look, dark in the colours of 3DnaKlik, so it has no theme button."],
     [
       "At the foot of the window: {{ui:dashboard.sponsor}} leads to the page where you can support the project; {{ui:dashboard.userGuide}} opens this guide; {{ui:dashboard.forum}} leads to the place for questions, ideas and bug reports (the discussions on GitHub, in German the forum of drucktipps3d); {{ui:editor.bugReport}} makes a ZIP for a bug report; {{ui:dashboard.projectOnGitHub}} leads to the project on GitHub, and the version number opens the release notes. The links to the imprint and the privacy policy belong to whoever runs the copy of layerling you use.",
       `At the foot of the window: **“${EN_FOOTER.orderPrint}”** opens the instant quote of 3DnaKlik, where you upload the exported STL or 3MF and get the price of the print; {{ui:dashboard.userGuide}} opens this guide; {{ui:editor.bugReport}} makes a ZIP for a bug report; **“${EN_FOOTER.sourceCode}”** leads to the source code of this editor, and **“${EN_FOOTER.builtOn}”** to layerling, the open-source editor it is built on; the version number opens the release notes of layerling, whose version numbers this editor carries. The links to the imprint and the privacy policy lead to the pages of 3DnaKlik, which runs this editor.`,
@@ -256,7 +257,7 @@ export const GUIDE_REWRITES = {
     ["and how to run it on your own computer.", "and how to run layerling, the editor it is built on, on your own computer."],
     ["On layerling.com and on other web servers an open page", "Here, as on other web servers, an open page"],
     [
-      "The colour scheme beside it offers {{ui:theme.short.system}} (follows the operating system), {{ui:theme.short.light}}, {{ui:theme.short.dark}} and {{ui:theme.short.graphite}}, a neutral dark grey.",
+      "The colour scheme beside it offers {{ui:theme.short.system}} (follows the operating system), {{ui:theme.short.light}}, {{ui:theme.short.silver}}, {{ui:theme.short.dark}} and {{ui:theme.short.graphite}}, a neutral dark grey.",
       "The editor has one look, dark in the colours of 3DnaKlik.",
     ],
     // 18 FAQ
@@ -276,7 +277,7 @@ export const GUIDE_REWRITES = {
     ["Kar zgradiš, ostane na tvojem računalniku.", "Kar zgradiš, ostane na tvojem računalniku, dokler modela ne pošlješ v tisk pri 3DnaKlik."],
     ["Odpri [layerling.com](https://layerling.com/).", "Odpri [3DnaKlik 3D urejevalnik](/)."],
     ["**layerling ne prevzema odgovornosti za načrte, shranjene v brskalniku.**", "**Obstajajo samo v tem brskalniku: nihče drug, niti 3DnaKlik, nima kopije.**"],
-    ["{{ui:common.theme}} čisto na vrhu določa videz layerlinga: kot sistem, svetel, temen ali grafiten.", "3DnaKlik 3D urejevalnik ima en sam videz, temen v barvah 3DnaKlik, zato gumba za temo nima."],
+    ["{{ui:common.theme}} čisto na vrhu določa videz layerlinga: kot sistem, svetel, srebrn, temen ali grafiten.", "3DnaKlik 3D urejevalnik ima en sam videz, temen v barvah 3DnaKlik, zato gumba za temo nima."],
     [
       "Na dnu okna: {{ui:dashboard.sponsor}} vodi na stran, kjer lahko podprete projekt; {{ui:dashboard.userGuide}} odpre ta priročnik; {{ui:dashboard.forum}} vodi na mesto za vprašanja, zamisli in poročila o napakah (razprave na GitHubu, v nemščini forum drucktipps3d); {{ui:editor.bugReport}} naredi ZIP za poročilo o napaki; {{ui:dashboard.projectOnGitHub}} vodi do projekta na GitHubu, številka različice pa odpre opombe ob izdaji. Povezavi na podatke o ponudniku in na varstvo zasebnosti pripadata tistemu, ki upravlja kopijo layerlinga, ki jo uporabljate.",
       `Na dnu okna: **„${SL_FOOTER.orderPrint}“** odpre stran s takojšnjo ponudbo 3DnaKlik, kamor naložiš izvoženi STL ali 3MF in dobiš ceno tiska; {{ui:dashboard.userGuide}} odpre ta priročnik; {{ui:editor.bugReport}} naredi ZIP za poročilo o napaki; **„${SL_FOOTER.sourceCode}“** vodi do izvorne kode tega urejevalnika, **„${SL_FOOTER.builtOn}“** pa do programa layerling, odprtokodnega urejevalnika, na katerem temelji; številka različice odpre opombe ob izdaji programa layerling, katerega številke različic nosi ta urejevalnik. Povezavi na podatke o ponudniku in na varstvo zasebnosti vodita na strani 3DnaKlik, ki upravlja ta urejevalnik.`,
@@ -300,7 +301,7 @@ export const GUIDE_REWRITES = {
     ["– in kako ga upravljaš na lastnem računalniku.", "– in kako na lastnem računalniku upravljaš layerling, na katerem temelji."],
     ["Na layerling.com in na drugih spletnih strežnikih odprta stran", "Tukaj in na drugih spletnih strežnikih odprta stran"],
     [
-      "Barvna shema ob njem ponuja {{ui:theme.short.system}} (sledi operacijskemu sistemu), {{ui:theme.short.light}}, {{ui:theme.short.dark}} in {{ui:theme.short.graphite}}, nevtralno temno sivo.",
+      "Barvna shema ob njem ponuja {{ui:theme.short.system}} (sledi operacijskemu sistemu), {{ui:theme.short.light}}, {{ui:theme.short.silver}}, {{ui:theme.short.dark}} in {{ui:theme.short.graphite}}, nevtralno temno sivo.",
       "Urejevalnik ima en sam videz, temen v barvah 3DnaKlik.",
     ],
     // 18 Pogosta vprašanja

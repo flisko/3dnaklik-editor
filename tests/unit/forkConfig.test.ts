@@ -55,8 +55,8 @@ describe("the 3DnaKlik installation", () => {
     expect(target?.bridgeUrl).toBe("https://3dnaklik.si/embed/editor-bridge");
     expect(target?.receiveUrl("sl")).toBe("https://3dnaklik.si/sl/tools/3d-editor/receive");
     expect(target?.receiveUrl("en")).toBe("https://3dnaklik.si/en/tools/3d-editor/receive");
-    // One line in the editor: upstream's link when something frames it, ours when nothing does.
-    expect(read("apps/web/src/components/LayerlingEditor.tsx")).toContain("createEmbedHostLink(window, setEmbedHost) ?? createSendBridgeLink(setEmbedHost)");
+    // On the page: upstream's link when something frames it, ours when nothing does.
+    expect(read("apps/web/src/app/page.tsx")).toMatch(/createEmbedHostLink\(window, setEmbedHost, \{[\s\S]{0,600}?\}\) \?\? createSendBridgeLink\(setEmbedHost\)/);
   });
 
   it("deploys the static export, framable only by 3dnaklik.si, open to search, with only versioned files cached for good", () => {
@@ -81,7 +81,7 @@ describe("the 3DnaKlik installation", () => {
 
   it("keeps every address vercel.json redirects away out of the offline copy, or the service worker never installs", () => {
     const redirected: string[] = JSON.parse(read("vercel.json")).redirects.map((rule: { source: string }) => rule.source);
-    expect(redirected).toEqual(["/support.html"]);
+    expect(redirected).toEqual(["/support.html", "/logos.html"]);
     expect(precachePaths(["index.html", ...redirected.map((source) => source.slice(1))])).toEqual(["/"]);
   });
 

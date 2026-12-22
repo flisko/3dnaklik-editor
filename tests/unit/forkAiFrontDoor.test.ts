@@ -415,7 +415,7 @@ describe("the front door on an empty design", () => {
     const viewport = readFileSync("apps/web/src/components/WorkplaneViewport.tsx", "utf8");
     expect(viewport).toContain('const ForkAiFrontDoor = forkDynamic(() => import("@/components/ForkAiFrontDoor").then((loaded) => loaded.ForkAiFrontDoor), { ssr: false });');
     expect(viewport).toContain("{!pickOnly && aiPanelEnabled() ? <ForkAiFrontDoor projectId={projectId} empty={shapes.length === 0} /> : null}");
-    expect(viewport).toContain('{shapes.length === 0 && !pickOnly ? <p className="workplane-empty-hint">{t("editor.emptyHint")}</p> : null}');
+    expect(viewport).toContain('{shapes.length === 0 && !pickOnly ? <p className="workplane-empty-hint">{t(emptyHintKey)}</p> : null}');
     const css = readFileSync("apps/web/src/components/forkAiFrontDoor.css", "utf8");
     expect(css).toMatch(/\.fork-ai-front-door \{[^}]*pointer-events: none;/);
     expect(css).toMatch(/\.fork-ai-front-door-card \{[^}]*pointer-events: auto;/);

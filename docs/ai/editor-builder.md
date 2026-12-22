@@ -82,7 +82,7 @@ Scene and selection
 Creating
 - `shape_settings` - the settings of a shape kind; ask before using any beyond the ones `create_shape` shows.
 - `create_shape` - every shape of the editor: basics, threads, springs, gears, hinges, Gridfinity, pegboard parts, screw holes, ports, enclosure parts, model-house parts, picture frames, loft, vase, pattern plate, text, sketch.
-- `text_block`, `layer_text`, `layer_icon`, `create_qr_code`, `create_sbc_board` (Raspberry Pi, ESP32, Arduino ... true to size), `create_fan`, `create_folding_handle`, `create_tool_insert`, `reference_image`.
+- `text_block`, `layer_text`, `layer_icon`, `create_qr_code`, `create_sbc_board` (Raspberry Pi, ESP32, Arduino ... true to size), `create_fan`, `create_folding_handle`, `create_energy_chain`, `create_tool_insert`, `reference_image`.
 - `sweep_sketch`, `loft_sketches`, `sketch_from_section`, `sketch_from_face`, `sketch_from_outline`.
 
 Changing and placing
@@ -102,6 +102,7 @@ Body features
 Checking and measuring
 - `check_print`, `check_layers`, `show_overhangs`, `check_clearance`, `printer_play`, `estimate_print`, `measurements`, `measure_angle`, `measure_section`.
 - `add_reference_points`, `list_reference_points`, `remove_reference_points` - marks in space, never printed.
+- `add_guide_lines`, `list_guide_lines`, `remove_guide_lines` - lines to line parts up on, never printed.
 
 View and pictures
 - `capture_image`, `set_section_view`, `show_workplane`.

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readChapters, renderBlocks, renderPrintAll } from "../../scripts/build-guide.mjs";
 // @ts-expect-error the guide brand is a plain .mjs module
 import { BRAND_STYLE, GUIDE_KEEP, GUIDE_ORIGIN, GUIDE_REWRITES, brandGuideStrings, brandSentence, guideBrand, guideFooter } from "../../scripts/guide-brand.mjs";
+import { GUIDE_LANGUAGE_TEXTS } from "@/lib/guideLanguageTexts";
 import { LANGUAGES, LANGUAGE_INFO } from "@/lib/languages";
 
 // 3DnaKlik fork: the user guide under this installation's name and look (scripts/guide-brand.mjs).
@@ -89,7 +90,7 @@ describe("the other languages", () => {
 
   it("carry the product's name in the title of the guide", () => {
     for (const code of LANGUAGES) {
-      const strings = brandGuideStrings(code, { ...LANGUAGE_INFO.en.guide, ...LANGUAGE_INFO[code].guide });
+      const strings = brandGuideStrings(code, { ...GUIDE_LANGUAGE_TEXTS.en, ...GUIDE_LANGUAGE_TEXTS[code] });
       expect(strings.site, code).toContain(code === "sl" ? "3DnaKlik 3D urejevalnik" : "3DnaKlik 3D Editor");
       expect(strings.site, code).not.toMatch(/layerling/i);
     }

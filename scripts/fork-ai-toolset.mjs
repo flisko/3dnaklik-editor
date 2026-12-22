@@ -43,7 +43,8 @@ export const EXCLUDED_TOOLS = [
   "list_attachments", "get_attachment", "add_attachment", "rename_attachment", "remove_attachment",
   "import_file", "import_mesh",
   "save_custom_shape", "insert_custom_shape", "delete_custom_shape", "list_custom_shapes",
-  "focus_mode", "detail_level", "saved_view",
+  "focus_mode", "view_mode", "detail_level", "saved_view",
+  "new_design_from_selection", // opens another design: the build would go on in the wrong one
   "add_font", "list_fonts",
 ];
 
@@ -51,7 +52,7 @@ export const EXCLUDED_TOOLS = [
 export const READ_ONLY_TOOLS = [
   "read_scene", "list_objects", "shape_settings", "list_edges", "list_faces", "check_print", "check_layers",
   "check_clearance", "show_overhangs", "estimate_print", "measure_section", "measurements", "measure_angle",
-  "capture_image", "inspect_errors", "list_reference_points", "select_objects", "set_section_view", "show_workplane",
+  "capture_image", "inspect_errors", "list_reference_points", "list_guide_lines", "select_objects", "set_section_view", "show_workplane",
 ];
 
 /** Arguments the browser fills in itself, so Claude never sees them. */
@@ -73,7 +74,8 @@ function sortKeys(value) {
 /** The milliseconds per tool name, read from the server's callTool (names without the prefix, 15000 left out). */
 export function parseTimeouts(serverSource) {
   const timeouts = {};
-  const pattern = /case "layerling_([a-z_]+)":\s*\n\s*return bridgeCommand\("[a-z_]+",[^\n]*\);/g;
+  // A comment may stand between the case and its call.
+  const pattern = /case "layerling_([a-z_]+)":\s*\n(?:\s*\/\/[^\n]*\n)*\s*return bridgeCommand\("[a-z_]+",[^\n]*\);/g;
   for (const match of serverSource.matchAll(pattern)) {
     const call = match[0].slice(match[0].indexOf("return bridgeCommand"));
     // Everything after the second argument: a number, or a ternary on the arguments (the larger value counts).

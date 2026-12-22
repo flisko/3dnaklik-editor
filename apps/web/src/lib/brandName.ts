@@ -42,8 +42,8 @@ const EN: Partial<Record<MessageKey, Rewrite>> = {
   ],
   "welcome.switchImport": [
     [
-      "not part of layerling and not yet tested by us, converts them into layerling files.",
-      "not part of this editor and not yet tested by us, converts them into layerling files (.lyl), which this editor opens.",
+      "not part of layerling, not tested by us and for which we take no responsibility, converts them into layerling files.",
+      "not part of this editor, not tested by us and for which we take no responsibility, converts them into layerling files (.lyl), which this editor opens.",
     ],
   ],
   "welcome.groupAiBody": [
@@ -127,6 +127,16 @@ const EN: Partial<Record<MessageKey, Rewrite>> = {
   ],
   "notice.newerDesignOpened": [["saved with layerling {saved}", "saved with version {saved} of the editor"]],
   "notice.backupNoDesigns": [["contains no layerling design", "contains no design of this editor"]],
+  "newerDesign.title": [["from a newer layerling", "from a newer version of the editor"]],
+  "newerDesign.body": [["You have layerling {current}.", "You have version {current} of the editor."]],
+  "lazyPanel.failed": [["This part of layerling", "This part of the editor"]],
+  "import.fromTinkercadHint": [["not part of layerling:", "not part of this editor:"]],
+  "workspace.spaceMouse3dxHint": [
+    ["can run layerling's commands", "can run the editor's commands"],
+    ["under Layerling.", "under 3DnaKlik."],
+  ],
+  "workspace.spaceMouse3dxConnected": [["under Layerling.", "under 3DnaKlik."]],
+  "crash.backupUnanswered": [["close other layerling tabs", "close the editor's other tabs"]],
   "mold.autoPartingHint": [["Layerling looks for", "The editor looks for"]],
   "mold.directionHint": [["Layerling rates", "The editor rates"]],
 };
@@ -156,8 +166,8 @@ const SL: Partial<Record<MessageKey, Rewrite>> = {
   ],
   "welcome.switchImport": [
     [
-      "ki ni del layerlinga in ga še nismo preizkusili, jih pretvori v datoteke layerlinga.",
-      "ki ni del tega urejevalnika in ga še nismo preizkusili, jih pretvori v datoteke layerling (.lyl), ki jih ta urejevalnik odpre.",
+      "ki ni del layerlinga, ga nismo preizkusili in zanj ne prevzemamo odgovornosti, jih pretvori v datoteke layerlinga.",
+      "ki ni del tega urejevalnika, ga nismo preizkusili in zanj ne prevzemamo odgovornosti, jih pretvori v datoteke layerling (.lyl), ki jih ta urejevalnik odpre.",
     ],
   ],
   "welcome.groupAiBody": [
@@ -167,11 +177,11 @@ const SL: Partial<Record<MessageKey, Rewrite>> = {
     ],
   ],
   "welcome.allFeatures": [["Vse, kar layerling zna", "Vse, kar zna urejevalnik"]],
-  // Upstream's Slovenian sentence here describes a desktop program that saves to disk; it is replaced as a whole.
   "welcome.localBody": [
+    ["Nameščen kot aplikacija se layerling zažene", "Nameščen kot aplikacija se urejevalnik zažene"],
     [
-      "To je samostojen program: teče na tvojem računalniku, brez brskalnika in brez interneta. Projekti se samodejno shranjujejo na disk (mapo in interval nastaviš v Nastavitvah programa). Za deljenje med računalniki izberi skupno mapo, na primer na iCloud Drive.",
-      "Kot nameščena aplikacija se urejevalnik zažene kot običajen program, z lastno ikono in oknom, tudi brez interneta – v Chromu ali Edgeu zadostuje en klik. Če ga želiš gostiti sam, da nič ne zapusti hiše, uporabi layerling, odprtokodni urejevalnik, na katerem temelji ta: v Windows zadostuje ena vrstica v PowerShellu, za NAS ali domači strežnik pa je na voljo slika Docker. Koraki so v poglavju vodnika o namestitvi in lastnem gostovanju.",
+      "Če ga raje gostiš sam, da nič ne zapusti hiše:",
+      "Če ga raje gostiš sam, da nič ne zapusti hiše, uporabi layerling, odprtokodni urejevalnik, na katerem temelji ta:",
     ],
   ],
   "welcome.videosTitle": [["Videi o programu layerling", "Videi o programu layerling, na katerem temelji ta urejevalnik"]],
@@ -225,7 +235,7 @@ const SL: Partial<Record<MessageKey, Rewrite>> = {
   "workspace.mouseSchemeLayerling": [["layerling (privzeto)", "Standardno (privzeto)"]],
   "workspace.importSettingsFailed": [["z nastavitvami layerlinga", "z nastavitvami urejevalnika"]],
   "workspace.usingDefaults": [["Privzete nastavitve programa Layerling", "Privzete nastavitve urejevalnika"]],
-  "edge.errorWorkerFailed": [["je bil Layerling pravkar", "je bil urejevalnik pravkar"]],
+  "edge.errorWorkerFailed": [["je bil layerling pravkar", "je bil urejevalnik pravkar"]],
   "error.svgEntities": [["ki je layerling ne more", "ki je urejevalnik ne more"]],
   "error.svgExternal": [["ki je layerling ne more", "ki je urejevalnik ne more"]],
   "error.serverListAll": [["Posodobite layerling", "Posodobite urejevalnik"]],
@@ -242,6 +252,16 @@ const SL: Partial<Record<MessageKey, Rewrite>> = {
   ],
   "notice.newerDesignOpened": [["z layerlingom {saved}", "z različico urejevalnika {saved}"]],
   "notice.backupNoDesigns": [["nobenega projekta Layerling", "nobenega projekta"]],
+  "newerDesign.title": [["iz novejšega layerlinga", "iz novejše različice urejevalnika"]],
+  "newerDesign.body": [["Imaš layerling {current}.", "Imaš različico urejevalnika {current}."]],
+  "lazyPanel.failed": [["Tega dela programa layerling", "Tega dela urejevalnika"]],
+  "import.fromTinkercadHint": [["Ni del layerlinga:", "Ni del tega urejevalnika:"]],
+  "workspace.spaceMouse3dxHint": [
+    ["izvajajo ukaze layerlinga", "izvajajo ukaze urejevalnika"],
+    ["pod Layerling.", "pod 3DnaKlik."],
+  ],
+  "workspace.spaceMouse3dxConnected": [["pod Layerling.", "pod 3DnaKlik."]],
+  "crash.backupUnanswered": [["druge zavihke layerling", "druge zavihke urejevalnika"]],
   "mold.autoPartingHint": [["Layerling poišče", "Urejevalnik poišče"]],
   "mold.directionHint": [["Layerling oceni", "Urejevalnik oceni"]],
 };

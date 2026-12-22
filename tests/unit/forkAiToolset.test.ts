@@ -59,9 +59,9 @@ describe("fork AI toolset", () => {
     expect(capture.description).toMatch(/taken clean/);
   });
 
-  it("keeps the core tools under 80 000 bytes", () => {
+  it("keeps the core tools under 100 000 bytes", () => {
     const core = (build().toolset.tools as Tool[]).filter((tool) => !tool.defer_loading);
-    expect(Buffer.byteLength(JSON.stringify(core))).toBeLessThan(80_000);
+    expect(Buffer.byteLength(JSON.stringify(core))).toBeLessThan(100_000);
   });
 
   it("keeps the system text short enough", () => {
@@ -83,6 +83,7 @@ describe("fork AI toolset", () => {
     }
     expect(timeouts).toEqual(expected);
     expect(timeouts.split_objects).toBe(240_000);
+    expect(timeouts.hollow_object).toBe(780_000);
     expect(timeouts.check_print).toBe(180_000);
     for (const name of Object.keys(timeouts)) expect(names.has(name)).toBe(true);
   });
@@ -115,7 +116,7 @@ describe("fork AI toolset", () => {
     const b = buildRuntime({ toolset, hash });
     expect(a.bytes.equals(b.bytes)).toBe(true);
     expect(a.hash).toBe(createHash("sha256").update(a.bytes).digest("hex").slice(0, 16));
-    expect(a.bytes.length).toBeLessThan(200_000);
+    expect(a.bytes.length).toBeLessThan(270_000);
     const runtime = JSON.parse(a.bytes.toString("utf8"));
     expect(runtime.version).toBe(1);
     expect(runtime.toolset).toBe(hash);
@@ -135,16 +136,16 @@ describe("fork AI toolset", () => {
     const { toolset, hash } = build();
     const included = (toolset.tools as Tool[]).map((tool) => tool.name).sort();
     expect(included).toEqual([
-      "add_reference_points", "add_to_group", "align_objects", "apply_edge_treatment", "array_objects", "boolean_cut",
+      "add_guide_lines", "add_reference_points", "add_to_group", "align_objects", "apply_edge_treatment", "array_objects", "boolean_cut",
       "build_plates", "bundle_objects", "capture_image", "change_edge_treatment", "check_clearance", "check_layers",
-      "check_print", "close_group", "cookie_cutter", "create_fan", "create_folding_handle", "create_qr_code",
+      "check_print", "close_group", "cookie_cutter", "create_energy_chain", "create_fan", "create_folding_handle", "create_qr_code",
       "create_sbc_board", "create_shape", "create_tool_insert", "cut_out", "delete_faces", "delete_objects",
       "estimate_print", "flexi_joints", "group_objects", "hide_others", "hollow_object", "hull_objects", "inspect_errors",
-      "intersect_objects", "lay_flat", "layer_icon", "layer_text", "list_edges", "list_faces", "list_objects",
+      "intersect_objects", "lay_flat", "layer_icon", "layer_text", "list_edges", "list_faces", "list_guide_lines", "list_objects",
       "list_reference_points", "loft_sketches", "magnet_pocket", "make_cable_channel", "make_exact", "make_lid",
       "make_mold", "mate_faces", "measure_angle", "measure_section", "measurements", "move_object", "offset_object",
       "open_group", "paint", "perforate_face", "place_on_face", "printer_play", "punch", "push_face", "read_scene",
-      "reference_image", "remove_reference_points", "scale_objects", "select_objects", "separate_parts",
+      "reference_image", "remove_guide_lines", "remove_reference_points", "scale_objects", "select_objects", "separate_parts",
       "set_section_view", "set_workplane", "shape_settings", "show_overhangs", "show_workplane", "simplify_mesh",
       "sketch_from_face", "sketch_from_outline", "sketch_from_section", "split_bolt", "split_objects", "stencil_bridges",
       "support_rib", "sweep_sketch", "take_out_of_group", "take_rotation_as_zero", "text_block", "texture_surface",
