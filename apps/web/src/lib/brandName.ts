@@ -337,7 +337,8 @@ export function brandText(language: Language, key: MessageKey, text: string): st
   if (LIGHT_THEME_ONLY.has(key)) return text.replace(TRAILING_BRACKET, "");
   // A language without its own sentence shows the English one, and with it our English wording.
   const wording = language === "en" || language === "sl" ? language : text === MESSAGES_EN[key] ? "en" : null;
-  const rewrite = wording ? BRAND_REWRITES[wording][key] : undefined;
+  // hasOwn: a key such as "constructor" is no sentence of ours.
+  const rewrite = wording && Object.hasOwn(BRAND_REWRITES[wording], key) ? BRAND_REWRITES[wording][key] : undefined;
   if (rewrite) return rewritten(text, rewrite);
   if (!MENTIONS_NAME.test(text) || UPSTREAM_SENTENCES.has(key)) return text;
   if (ENGLISH_ELSEWHERE.has(key)) return rewritten(MESSAGES_EN[key], EN[key] ?? []);

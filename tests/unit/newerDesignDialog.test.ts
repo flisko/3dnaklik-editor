@@ -35,13 +35,14 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+// 3DnaKlik fork: the window names version numbers without the original program's name.
 describe("the warning about a design of a newer layerling", () => {
   it("names the design and both versions and stays until it is closed", () => {
     const dialog = mount();
     expect(dialog()).toBeNull();
     act(() => warnOfNewerDesign("Gear", "99.0.0"));
-    expect(dialog()?.textContent).toContain("Gear (layerling 99.0.0)");
-    expect(dialog()?.textContent).toContain("layerling 1.0.0");
+    expect(dialog()?.textContent).toContain("Gear (99.0.0)");
+    expect(dialog()?.textContent).toContain("version 1.0.0 of the editor");
     expect(dialog()?.textContent).toMatch(/lost for good/);
     // A click beside the window does not close it.
     act(() => dialog()!.click());
@@ -58,7 +59,7 @@ describe("the warning about a design of a newer layerling", () => {
       warnOfNewerDesign("Gear", "99.0.0");
       warnOfNewerDesign("Lid", "98.0.0");
     });
-    expect([...dialog()!.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Gear (layerling 99.0.0)", "Lid (layerling 98.0.0)"]);
+    expect([...dialog()!.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Gear (99.0.0)", "Lid (98.0.0)"]);
   });
 
   it("is given on every way a design comes in", () => {

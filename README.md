@@ -50,7 +50,7 @@ fails after a merge, upstream added or reworded a sentence that names the progra
   `apps/web/public/manifest.webmanifest`, `robots.txt`, `view.html`, `scripts/social-card.html`, this section, and
   the upstream tests that check sentences naming the program (`tests/unit/webglErrorScreen.test.ts`,
   `tests/unit/lylNewerVersion.test.ts`, `tests/unit/importFromTinkercad.test.ts`,
-  `tests/unit/audit-gp24-04-safemode-storage.test.ts`, `tests/unit/audit-gp25-02-safemode-timeout-text.test.ts`), one that takes upstream's default plate for
+  `tests/unit/newerDesignDialog.test.ts`, `tests/unit/audit-gp24-04-safemode-storage.test.ts`, `tests/unit/audit-gp25-02-safemode-timeout-text.test.ts`), one that takes upstream's default plate for
   granted (`tests/unit/audit-gp24-05-shadow-frustum.test.ts`), the name the 3D mouse driver lists
   the editor under (`apps/web/src/lib/spaceMouseConnection.ts`), and one line in `scripts/generate-service-worker.mjs`: `/support.html` and `/logos.html`,
   which `vercel.json` redirects to upstream's own pages, stay out of the offline copy (a redirect to another site

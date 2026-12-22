@@ -34,17 +34,19 @@ describe("German is fetched like the other languages (Antigravity round 31, poin
 
   it("the start page waits for the language before it shows itself, at most a few seconds", () => {
     const page = source("apps/web/src/app/page.tsx");
-    expect(page).toContain("setLanguage(detectLanguage(), false),");
+    // 3DnaKlik fork: the promise is kept for the first design's name, and the race still waits for it.
+    expect(page).toContain("startLanguageRef.current = setLanguage(detectLanguage(), false);");
+    expect(page).toMatch(/languageReady = Promise\.race\(\[\s*startLanguageRef\.current,/);
     expect(page).toContain("void languageReady.then(() => setMounted(true));");
     expect(page).not.toContain('translate("de"');
   });
 
-  it("the German text for search engines is written by the server's layout", () => {
+  // 3DnaKlik fork: search engines get our own start page in English and Slovenian (lib/forkLanding.ts), no German text.
+  it("the layout brings no German sentences along", () => {
     const layout = source("apps/web/src/app/layout.tsx");
     expect(layout).not.toMatch(/^"use client"/m);
-    expect(layout).toContain('import { MESSAGES_DE } from "@/lib/messages.de";');
-    expect(layout).toContain("<GermanStaticIntro />");
-    expect(layout).toContain('<section lang="de">');
+    expect(layout).not.toContain("messages.de");
+    expect(layout).toContain('...landingMetadata("en")');
   });
 
   it("the geometry worker loads the language before it answers", () => {
