@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SafeModeScreen } from "@/components/SafeModeErrorBoundary";
+import { brandText } from "@/lib/brandName"; // 3DnaKlik fork: the sentence as this editor shows it
 import { MESSAGES_EN } from "@/lib/messages.en";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -103,7 +104,7 @@ describe("Audit gp24-04: SafeModeScreen backup download under refused, hung, or 
     });
 
     expect(button.disabled).toBe(false);
-    expect(host.textContent).toContain(MESSAGES_EN["crash.backupUnanswered"]);
+    expect(host.textContent).toContain(brandText("en", "crash.backupUnanswered", MESSAGES_EN["crash.backupUnanswered"]));
     expect(host.textContent).not.toContain(MESSAGES_EN["crash.backupMissing"]);
 
     // A late open that succeeds after the timeout must be closed immediately.

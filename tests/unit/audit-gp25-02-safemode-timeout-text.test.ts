@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SafeModeScreen } from "@/components/SafeModeErrorBoundary";
 import { LANGUAGES } from "@/lib/languages";
+import { brandText } from "@/lib/brandName"; // 3DnaKlik fork: the sentence as this editor shows it
 import { MESSAGES_EN } from "@/lib/messages.en";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -93,7 +94,7 @@ describe("Audit gp25-02 (c): SafeModeScreen shows unanswered-storage notice on o
       await flushMicrotasks();
     });
 
-    const expected = (MESSAGES_EN as Record<string, string>)[unansweredKey];
+    const expected = brandText("en", unansweredKey, MESSAGES_EN[unansweredKey]);
     expect(expected).toBeTruthy();
     expect(button.disabled).toBe(false);
     expect(host.textContent).toContain(expected);
@@ -162,7 +163,7 @@ describe("Audit gp25-02 (c): SafeModeScreen shows unanswered-storage notice on o
       await flushMicrotasks();
     });
 
-    const expected = (MESSAGES_EN as Record<string, string>)[unansweredKey];
+    const expected = brandText("en", unansweredKey, MESSAGES_EN[unansweredKey]);
     expect(expected).toBeTruthy();
     expect(button.disabled).toBe(false);
     expect(host.textContent).toContain(expected);
@@ -229,7 +230,7 @@ describe("Audit gp25-02 (c): SafeModeScreen shows unanswered-storage notice on o
 
     expect(close).toHaveBeenCalledTimes(1);
     expect(host.textContent).toContain(MESSAGES_EN["crash.backupMissing"]);
-    const unansweredText = (MESSAGES_EN as Record<string, string>)[unansweredKey];
+    const unansweredText = brandText("en", unansweredKey, MESSAGES_EN[unansweredKey]);
     if (unansweredText) expect(host.textContent).not.toContain(unansweredText);
   });
 
@@ -281,7 +282,7 @@ describe("Audit gp25-02 (c): SafeModeScreen shows unanswered-storage notice on o
     });
 
     expect(close).toHaveBeenCalledTimes(1);
-    expect(host.textContent).toContain((MESSAGES_EN as Record<string, string>)[unansweredKey]);
+    expect(host.textContent).toContain(brandText("en", unansweredKey, MESSAGES_EN[unansweredKey]));
     expect(host.textContent).not.toContain(MESSAGES_EN["crash.backupMissing"]);
   });
 
