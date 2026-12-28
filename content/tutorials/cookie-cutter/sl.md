@@ -22,8 +22,6 @@ Zvezda je dober prvi modelček, saj ti ni treba ničesar risati:
 
 Zvezdo nadomesti sveženj z imenom {{ui:cookieCutter.name}}. Del {{ui:cookieCutter.part.wall}} je visok 15 mm in ima na vrhu 0,4 mm široko rezilo, del {{ui:cookieCutter.part.rim}} je visok 2 mm in 4 mm širši od stene, majhne {{ui:cookieCutter.part.fillets}} pa ju povezujejo. Modelček že stoji na robu, tako kot se bo tiskal. Če je urejevalnik zate nov, osnove razloži vodič [3D modeliranje za začetnike](/vodici/3d-modeliranje-za-zacetnike.html).
 
-> **Hitrejša pot za preproste modelčke:** če želiš modelček iz imena, preproste oblike ali slike v približno minuti, ga [generator modelčkov za piškote 3DnaKlik](https://3dnaklik.si/sl/tools/cookie-cutter-generator) naredi brez modeliranja. Urejevalnik je za oblike, ki jih oblikuješ sam, sestaviš iz več delov ali jih želiš prilagoditi na desetinko milimetra.
-
 ## Kakšne mere naj ima modelček za piškote?
 
 Te vrednosti se zanesljivo natisnejo s šobo 0,4 mm in režejo razvaljano testo, debelo 3 do 8 mm:
@@ -84,7 +82,7 @@ Debelino stene, višino, rob in rezilo nastaviš pozneje, za vsak del posebej. D
 2. Izberi **STL** in klikni **Izvozi STL** ali pa pritisni **Pošlji v 3DnaKlik**, da se modelček odpre v takojšnji ponudbi 3DnaKlik. Nič ni naročeno, dokler ne zaključiš nakupa.
 3. V rezalniku pusti modelček z robom navzdol, kot ga je postavil urejevalnik. Podpor ne potrebuje, navadno tudi ne obroča za boljši oprijem (brim), saj ima dovolj široko vznožje.
 
-Najpogostejša izbira je PLA: je tog, preprost za tisk in pri plasteh 0,2 mm da čisto rezilo. Če modelčka ne želiš oblikovati sam, ima 3DnaKlik tudi [že natisnjene modelčke za piškote](https://3dnaklik.si/sl/modelcki-za-piskote).
+Najpogostejša izbira je PLA: je tog, preprost za tisk in pri plasteh 0,2 mm da čisto rezilo.
 
 ## So 3D natisnjeni modelčki za piškote varni za hrano?
 
@@ -92,7 +90,8 @@ Ne brez previdnosti. Natisnjen del je zgrajen iz plasti, testo pa se ujame v dro
 
 - Takoj po peki ga ročno umij v mlačni vodi z detergentom in ga pusti, da se posuši.
 - Ne daj ga v pomivalni stroj: PLA se zmehča že pri približno 55 do 60 °C in modelček se zvije.
-- Uporabi filament, ki se prodaja kot certificiran za stik z živili. 3DnaKlik svoje modelčke tiska iz PLA Pure, katerega surovina ima certifikat za stik z živili po uredbi EU 10/2011; certifikat velja za material, ne za natisnjen izdelek.
+- Preveri, kaj o stiku z živili navaja proizvajalec filamenta. Morebiten preizkus velja za filament, ne za natisnjen izdelek.
+- Izdelki, naročeni pri 3DnaKlik, niso namenjeni stiku z živili, razen če to izrecno potrdimo v ponudbi.
 
 ## Pogosta vprašanja
 

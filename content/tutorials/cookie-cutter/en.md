@@ -22,8 +22,6 @@ A star needs no drawing, so start with one:
 
 The star is replaced by a bundle called {{ui:cookieCutter.name}}. Its {{ui:cookieCutter.part.wall}} stands 15 mm high with a 0.4 mm cutting edge on top, its {{ui:cookieCutter.part.rim}} is 2 mm high and 4 mm wider than the wall, and small {{ui:cookieCutter.part.fillets}} join the two. It already stands on its rim, the way it prints. If the editor is new to you, [3D modeling for beginners](/tutorials/3d-modeling-for-beginners.html) covers the basics.
 
-> **A quicker way for simple cutters:** for a cutter from a name, a simple shape or a picture in about a minute, the [3DnaKlik cookie cutter generator](https://3dnaklik.si/en/tools/cookie-cutter-generator) does it without any modelling. The editor is for shapes you design yourself, combine from several parts or want to adjust to the tenth of a millimetre.
-
 ## Good dimensions for a 3D printed cookie cutter
 
 These values print reliably with a 0.4 mm nozzle and cut rolled dough 3 to 8 mm thick:
@@ -82,7 +80,7 @@ Wall thickness, height, rim and cutting edge are set afterwards, part by part. D
 2. Choose **STL** and click **Export STL**, or press **Send to 3DnaKlik** to open the 3DnaKlik instant quote with your cutter. Nothing is ordered until you check out.
 3. In the slicer, keep the cutter rim down, as the editor built it. It needs no supports, and the rim is usually wide enough to skip a brim.
 
-PLA is the usual choice: stiff, easy to print and with a clean edge at 0.2 mm layers. If you would rather not design one at all, 3DnaKlik also sells [ready-made cookie cutters](https://3dnaklik.si/en/modelcki-za-piskote).
+PLA is the usual choice: stiff, easy to print and with a clean edge at 0.2 mm layers.
 
 ## Are 3D printed cookie cutters food safe?
 
@@ -90,7 +88,8 @@ Not without care. A printed part is built from layers, and dough settles in the 
 
 - Wash it by hand in lukewarm soapy water right after baking and let it dry.
 - Do not put it in the dishwasher: PLA softens from about 55 to 60 °C and the cutter warps.
-- Use filament sold as certified for food contact. 3DnaKlik prints its cutters in PLA Pure, whose raw material is certified for food contact under EU regulation 10/2011; the certificate applies to the material, not to a printed part.
+- Check what the filament maker says about food contact. Any test covers the filament, not your printed part.
+- Prints ordered from 3DnaKlik are not intended for food contact unless we expressly confirm it in the offer.
 
 ## FAQ
 
